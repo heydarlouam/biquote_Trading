@@ -21,8 +21,9 @@ Set:
 - `BIQUOTE_HTTP_TIMEOUT_SECONDS`: request timeout for instrument metadata and reconnect history.
 - `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
+- `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to deny cross-origin browser API and WebSocket access.
 
-Do not commit `.env`, the SQLite database, account keys, admin keys or peppers.
+Do not commit `.env`, the SQLite database, account keys, admin keys or peppers. Do not use wildcard CORS origins; browser WebSocket Origin headers are checked against the same allowlist.
 
 ## 2. Start and stop
 
@@ -38,7 +39,7 @@ Or:
 
     uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1
 
-The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite.
+The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite.
 
 The service intentionally uses one worker. Do not increase Uvicorn workers or run multiple service instances: the in-memory account engines, quote store and event fanout are process-local.
 
