@@ -504,15 +504,27 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         last_account_touch = 0.0
         try:
             while True:
-                for event in event_engine.events:
-                    if event.sequence <= last_sequence:
-                        continue
-                    await websocket.send_json({
-                        "type": event.event_type, "sequence": event.sequence, "event_type": event.event_type,
-                        "occurred_at": event.occurred_at.isoformat(),
-                        "aggregate_id": event.aggregate_id, "payload": dict(event.payload),
-                    })
-                    last_sequence = event.sequence
+                if event_engine.store is not None:
+                    event_rows = event_engine.store.load_events_after(
+                        event_engine.account.account_id, last_sequence, limit=500
+                    )
+                    for event in event_rows:
+                        await websocket.send_json({
+                            "type": event["event_type"], "sequence": event["sequence"],
+                            "event_type": event["event_type"], "occurred_at": event["occurred_at"],
+                            "aggregate_id": event["aggregate_id"], "payload": event["payload"],
+                        })
+                        last_sequence = event["sequence"]
+                else:
+                    for event in event_engine.events:
+                        if event.sequence <= last_sequence:
+                            continue
+                        await websocket.send_json({
+                            "type": event.event_type, "sequence": event.sequence, "event_type": event.event_type,
+                            "occurred_at": event.occurred_at.isoformat(),
+                            "aggregate_id": event.aggregate_id, "payload": dict(event.payload),
+                        })
+                        last_sequence = event.sequence
                 if event_engine._deleted:
                     break
                 now = asyncio.get_running_loop().time()
