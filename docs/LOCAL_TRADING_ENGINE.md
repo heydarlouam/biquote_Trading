@@ -69,10 +69,16 @@ The optional FastAPI adapter is created with:
 
     app = create_app(engine, quote_store, instrument_catalogue, api_key=account_key)
 
-All endpoints except /health require X-API-Key. The current app is deliberately single-account. AccountRegistry can manage multiple local accounts, but an account-key-aware multi-tenant HTTP gateway is not yet implemented.
+For a multi-account service:
+
+    app = create_app(None, quote_store, instrument_catalogue,
+                     registry=registry, admin_key=os.environ["TRADING_ADMIN_KEY"])
+
+All endpoints except /health require X-API-Key. The app supports both single-account mode (one service API key) and registry-backed multi-account mode. In multi-account mode, POST /accounts is protected by X-Admin-Key and creates a one-time account key; all account routes resolve X-API-Key through AccountRegistry. The registry stores only HMAC hashes of account keys.
 
 Implemented routes:
 - GET /health
+- POST /accounts (admin key, registry mode)
 - GET/PATCH/DELETE /account
 - POST /account/reset
 - GET /instruments and GET /instruments/{symbol}
