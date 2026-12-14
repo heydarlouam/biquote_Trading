@@ -48,6 +48,8 @@ class TradingAccount:
             self.created_at = datetime.now(timezone.utc).isoformat()
         if self.balance < ZERO or self.initial_balance < ZERO:
             raise ValueError("invalid_request: initial balance cannot be negative")
+        if self.initial_balance > MAX_STARTING_BALANCE:
+            raise ValueError(f"invalid_request: starting balance cannot exceed {MAX_STARTING_BALANCE}")
         if self.currency != "USD":
             raise ValueError("invalid_request: Biquote Demo Trading accounts use USD currency only")
         if not self.account_id:
@@ -63,6 +65,8 @@ class TradingAccount:
         value = self.initial_balance if balance is None else decimal_value(balance, field="balance")
         if value < ZERO:
             raise ValueError("invalid_request: reset balance cannot be negative")
+        if value > MAX_STARTING_BALANCE:
+            raise ValueError(f"invalid_request: reset balance cannot exceed {MAX_STARTING_BALANCE}")
         self.balance = value
         self.initial_balance = value
         self.version += 1
