@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Persistence, accounts and HTTP API
+
+- Added SQLite account snapshots and append-only trade events committed in one transaction.
+- Added restart serialization/recovery for account settings, positions, pending orders, quotes, history, events and idempotency results.
+- Added fail-closed behavior after persistence errors.
+- Added multi-account registry with one-time generated account keys; only HMAC hashes are stored.
+- Added account creation defaults and balance/setting validation based on the recorded reference limits.
+- Added authenticated FastAPI routes for account settings/reset/delete, instrument catalogue, orders, positions, close-all and history.
+- Added account registry, persistence recovery and HTTP API tests.
+
 ## Unreleased — Local trading core
 
 - Added instrument metadata catalogue with source provenance and atomic replacement.
@@ -9,8 +19,7 @@
 - Added in-process trading engine for order placement, pending fills, full/partial closes, realized P/L, history and sequenced events.
 - Added SL/TP evaluation, margin checks, margin-call events, largest-loss-first stop-out and negative-balance reset.
 - Added in-process idempotency keys for placement and close operations.
-- Added unit tests for catalogue, FX, accounts and trading lifecycle.
-- Durable persistence, HTTP API and live SignalR conformance remain incomplete.
+- Added tests for catalogue, FX, accounts, order triggers and engine lifecycle.
 
 ## Unreleased — Market data adapter
 
@@ -18,17 +27,14 @@
 - Added source timestamp ordering protection while preserving same-second updates.
 - Added dynamic stale detection and subscription market-state updates.
 - Added SignalR tick client with automatic reconnect, resubscription and injectable history backfill.
-- Added 16 fake-transport unit tests; prior domain and market-data suites passed in GitHub Actions (29 total).
-- Documented unresolved live SignalR payload, Subscribe signature and history endpoint verification.
+- Added fake-transport unit tests and documented unresolved live SignalR payload, Subscribe signature and history endpoint verification.
 
 ## Unreleased — Domain foundation
 
 - Added Decimal-safe domain models for instruments, quotes and positions.
 - Added instrument volume validation and executable Bid/Ask close-side selection.
 - Added pure margin, position P/L and account-metrics calculations with explicit FX conversion inputs.
-- Added 13 unit tests for domain and valuation invariants; GitHub Actions passed.
-- Added automatic main-branch CI for domain tests.
-- Added implementation status documentation and updated the roadmap.
+- Added unit tests for domain and valuation invariants.
 
 ## 2026-12-14 — Discovery and live smoke tests
 
