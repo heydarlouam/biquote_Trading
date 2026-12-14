@@ -88,7 +88,7 @@ class TradingEngine:
         if self.store is not None:
             from .serialization import dump_engine
             try:
-                self.store.save_snapshot(self.account.account_id, dump_engine(self))
+                self.store.save_snapshot(self.account.account_id, dump_engine(self), len(self._events))
             except Exception:
                 self._persistence_failed = True
                 raise
@@ -103,7 +103,7 @@ class TradingEngine:
                     "sequence": event.sequence, "event_type": event.event_type,
                     "occurred_at": event.occurred_at.isoformat(), "aggregate_id": event.aggregate_id,
                     "payload": event.payload,
-                })
+                }, event.sequence - 1)
             except Exception:
                 self._persistence_failed = True
                 raise
