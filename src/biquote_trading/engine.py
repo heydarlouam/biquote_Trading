@@ -114,9 +114,12 @@ class TradingEngine:
         if currency == self.account.currency:
             return Decimal("1")
         if self.fx_rate_book is not None:
-            return self.fx_rate_book.conversion_rate(currency, self.account.currency)
+            try:
+                return self.fx_rate_book.conversion_rate(currency, self.account.currency)
+            except LookupError as exc:
+                raise LookupError(f"instrument_not_tradable: no fresh conversion path from {currency} to {self.account.currency}") from exc
         if currency not in self.conversion_rates:
-            raise LookupError(f"missing conversion rate from {currency} to {self.account.currency}")
+            raise LookupError(f"instrument_not_tradable: missing conversion rate from {currency} to {self.account.currency}")
         return decimal_value(self.conversion_rates[currency], field=f"conversion_rate_{currency}")
 
     def _ensure_active(self):
