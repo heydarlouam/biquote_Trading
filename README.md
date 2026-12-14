@@ -14,6 +14,7 @@ Python implementation intended to reproduce Biquote Demo Trading's publicly docu
 - [Roadmap and checkboxes](ROADMAP.md)
 - [Behavioral specification](docs/BIQUOTE_DEMO_TRADING_SPEC.md)
 - [Research register](docs/RESEARCH_NOTES.md)
+- [Swagger/OpenAPI review](docs/OPENAPI_REVIEW.md)
 - [Conformance test matrix](docs/TEST_MATRIX.md)
 - [Architecture decisions](docs/DECISIONS.md)
 - [Changelog](CHANGELOG.md)
