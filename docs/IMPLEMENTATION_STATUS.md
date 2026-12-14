@@ -25,12 +25,12 @@ Milestone: Local engine, durable persistence and multi-account API
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter with configurable REST history base URL and timeout.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
-- Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration and feed-aware `/ready` endpoint.
+- Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration, feed-aware `/ready` endpoint and explicit REST/WebSocket browser-origin allowlist.
 - Non-root Python container, persistent single-worker Docker Compose deployment and CI validation of Compose plus image build.
 
 ## Current API boundary
 
-The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. The service factory loads configured instrument metadata, wires a shared feed to all active account engines, and manages feed/store lifecycle through ASGI lifespan. Run one worker only: SQLite snapshots and account locks are process-local. WebSocket delivery is also process-local; cross-process locking/fanout, bounded retention and general per-request throttling remain outstanding.
+The FastAPI application supports a multi-account mode backed by AccountRegistry. Browser REST requests use the explicit `TRADING_CORS_ORIGINS` allowlist, and WebSocket Origin is checked against the same list. Account creation requires X-Admin-Key; trading routes accept the account's one-time X-API-Key or X-Demo-Key. The registry stores only HMAC hashes of account keys. The service factory loads configured instrument metadata, wires a shared feed to all active account engines, and manages feed/store lifecycle through ASGI lifespan. Run one worker only: SQLite snapshots and account locks are process-local. WebSocket delivery is also process-local; cross-process locking/fanout, bounded retention and general per-request throttling remain outstanding.
 
 ## Not yet live-verified
 
