@@ -145,7 +145,7 @@ class MultiAccountApiTests(unittest.TestCase):
         placed = self.client.post("/orders", headers=headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(placed.status_code, 200, placed.text)
+        self.assertEqual(placed.status_code, 201, placed.text)
         with self.client.websocket_connect("/ws/events?after=0", headers=headers) as websocket:
             event = websocket.receive_json()
             self.assertEqual(event["event_type"], "position_opened")
