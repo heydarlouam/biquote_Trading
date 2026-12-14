@@ -16,6 +16,7 @@ Python implementation intended to reproduce Biquote Demo Trading's publicly docu
 - [Research register](docs/RESEARCH_NOTES.md)
 - [Swagger/OpenAPI review](docs/OPENAPI_REVIEW.md)
 - [Conformance test matrix](docs/TEST_MATRIX.md)
+- [Disposable-account black-box runbook](docs/BLACK_BOX_RUNBOOK.md)
 - [Architecture decisions](docs/DECISIONS.md)
 - [Changelog](CHANGELOG.md)
 
