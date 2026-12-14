@@ -5,11 +5,11 @@ This document describes the local execution stack currently implemented in the r
 ## Runtime components
 
 - domain.py: immutable Decimal-safe Instrument, Quote, Position and Side types.
-- catalogue.py: trusted instrument metadata catalogue and freshness-aware FX conversion graph.
+- catalogue.py: trusted instrument metadata catalogue, official Biquote instrument provider and freshness-aware FX conversion graph.
 - accounts.py: local account balance and risk settings aggregate.
 - market_data.py: Biquote tick normalization and thread-safe latest quote storage.
 - signalr.py: SignalR transport adapter, reconnect resubscription and injected backfill hook.
-- runtime.py: feed lifecycle and quote-to-execution/risk orchestration.
+- runtime.py: feed lifecycle, quote-to-execution/risk orchestration and FX rate updates from six-character currency/asset pair symbols.
 - orders.py: market/pending order requests, pending triggers, executable pricing, partial close and SL/TP checks.
 - engine.py: single-account mutation boundary, matching, realized P/L, history, risk checks and event generation.
 - persistence.py: SQLite snapshots, account credential hashes and append-only event table.
