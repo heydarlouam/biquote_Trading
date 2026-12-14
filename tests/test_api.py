@@ -15,7 +15,8 @@ from biquote_trading.persistence import SQLiteStateStore
 from biquote_trading.registry import AccountRegistry
 from biquote_trading.api import create_app
 from biquote_trading.catalogue import InstrumentCatalogue, InstrumentMetadata
-from biquote_trading.domain import Instrument, Quote
+from biquote_trading.domain import Instrument, Quote, Side
+from biquote_trading.orders import OrderRequest, OrderType
 from biquote_trading.engine import TradingEngine
 from biquote_trading.market_data import QuoteStore
 
