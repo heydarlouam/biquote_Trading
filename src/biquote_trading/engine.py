@@ -313,6 +313,35 @@ class TradingEngine:
             self._emit("position_modified", position_id, symbol=old.position.instrument.symbol)
             return updated
 
+    def update_settings(self, settings, quotes: Mapping[str, Quote]):
+        """Apply account settings and re-margin every open position before accepting."""
+        with self._lock:
+            self._ensure_active()
+            rates = {p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency)
+                     for p in self._positions.values()}
+            adjusted = [
+                Position(x.position.instrument, x.position.side, x.position.volume,
+                         x.position.entry_price, settings.leverage)
+                for x in self._positions.values()
+            ]
+            metrics = calculate_account_metrics(
+                balance=self.account.balance, positions=adjusted, quotes=quotes,
+                conversion_rates=rates,
+            )
+            if metrics.margin_level is not None and metrics.margin_level <= settings.stop_out_level:
+                raise ValueError("settings would place the account immediately into stop-out")
+            self.account.update_settings(settings)
+            for position_id, opened in tuple(self._positions.items()):
+                adjusted_position = Position(opened.position.instrument, opened.position.side,
+                                             opened.position.volume, opened.position.entry_price,
+                                             settings.leverage)
+                self._positions[position_id] = OpenPosition(
+                    adjusted_position, opened.position_id, opened.stop_loss, opened.take_profit, opened.opened_at
+                )
+            self._emit("account_settings_updated", self.account.account_id,
+                       leverage=settings.leverage, stop_out_level=str(settings.stop_out_level),
+                       margin_call_level=str(settings.margin_call_level), name=settings.name)
+
     def reset(self, balance=None):
         """Reset local demo state: clear open/pending/history and set starting balance."""
         with self._lock:
