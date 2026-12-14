@@ -121,3 +121,7 @@ Live instrument metadata verification passed for all seven configured symbols at
 - [x] Live SignalR workflow run 4 received a live Tick for each of BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD on one SignalR connection; controlled stop/start resubscribed all symbols and invoked history backfill for each without test errors: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
 - [x] Updated `.env.example` to configure all seven verified target instruments.
 - [ ] Unexpected network interruption, signalrcore automatic reconnect and sustained reconnect/backfill soak remain unverified.
+
+## Web terminal
+
+A React + TypeScript browser terminal is available in [`web/`](web/). It covers user trading, account settings, positions, pending orders, history, admin account operations, backend health/readiness, WebSocket events, a read-only API smoke suite and an API explorer. See [Web Terminal setup and API coverage](docs/WEB_TERMINAL.md).
