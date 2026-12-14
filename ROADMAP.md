@@ -13,7 +13,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 | 6 Positions/lifecycle | Full/partial close, modify, close-all, SL/TP and history implemented |
 | 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
 | 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
-| 9 API compatibility | Registry-backed multi-account FastAPI gateway and environment-driven ASGI service factory implemented |
+| 9 API compatibility | Registry-backed gateway, `/api/demo` aliases, explicit CORS, browser WebSocket tickets and ASGI service factory implemented |
 | 10 Hardening/release | Runnable single-worker service and persistent Docker deployment exist; cross-process realtime, live feed, security and observability gates remain |
 
 ## Implemented milestones
@@ -35,6 +35,8 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] SQLite snapshot/event persistence, restart recovery and fail-closed persistence errors.
 - [x] Multi-account registry with one-time API keys stored as HMAC hashes.
 - [x] Admin-only account creation and per-account authenticated HTTP trading routes.
+- [x] Biquote-compatible `/api/demo` aliases and `X-Demo-Key` header support.
+- [x] Exact CORS origin allowlist and single-use browser WebSocket tickets.
 - [x] Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
 - [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
