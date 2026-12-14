@@ -63,3 +63,9 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - Keep Biquote as market-data source and behavioral reference; trading ledger is local.
 - Update roadmap, implementation status and changelog with each reviewed slice.
 - Commit directly to main; do not create side branches.
+
+
+## 2026-12-14 hardening progress
+- [x] Added deterministic thread-race regression tests for duplicate idempotent opens and duplicate closes.
+- [ ] Await CI verification for the new tests.
+- These tests do not remove the single-worker deployment restriction.
