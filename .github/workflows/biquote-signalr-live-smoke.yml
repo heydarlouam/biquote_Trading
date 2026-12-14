@@ -2,12 +2,6 @@ name: Live Biquote SignalR smoke
 
 on:
   workflow_dispatch:
-    inputs:
-      symbol:
-        description: Public Biquote symbol to subscribe to
-        required: true
-        default: XAUUSD
-        type: string
 
 permissions:
   contents: read
@@ -15,7 +9,7 @@ permissions:
 jobs:
   signalr-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -27,10 +21,10 @@ jobs:
           python-version: "3.12"
       - name: Install SignalR client
         run: python -m pip install -e ".[market-data]"
-      - name: Subscribe and wait for a live tick
+      - name: Subscribe all seven symbols on one connection and test reconnect backfill
         env:
           PYTHONPATH: src
           BIQUOTE_LIVE_SIGNALR: "1"
-          BIQUOTE_LIVE_SYMBOL: ${{ inputs.symbol }}
-          BIQUOTE_LIVE_TIMEOUT_SECONDS: "60"
+          BIQUOTE_LIVE_SYMBOLS: "BTCUSD,ETHUSD,UKOIL,US30,USOIL,XAGUSD,XAUUSD"
+          BIQUOTE_LIVE_TIMEOUT_SECONDS: "150"
         run: python -m unittest discover -s tests -p "test_biquote_signalr_live.py" -v
