@@ -36,7 +36,7 @@ class TradingRuntime:
             if self.fx_rate_book is not None and not quote.stale and quote.market_state == "open" and len(quote.symbol) == 6:
                 base, quote_currency = quote.symbol[:3], quote.symbol[3:]
                 if base.isalpha() and quote_currency.isalpha():
-                    self.fx_rate_book.update(FXRate(base, quote_currency, quote.mid, quote.timestamp))
+                    self.fx_rate_book.update(FXRate(base, quote_currency, (quote.bid + quote.ask) / 2, quote.timestamp))
             self.engine.process_quote(quote)
             snapshot = self.quotes.snapshot()
             positions = self.engine.positions
