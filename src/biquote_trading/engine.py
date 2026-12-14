@@ -15,7 +15,7 @@ from .accounts import TradingAccount
 from .domain import Position, Quote, Side, ZERO, decimal_value
 from .orders import (
     OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder,
-    close_position, opening_price, pending_triggered, triggered_exit, validate_pending_price,
+    close_position, opening_price, pending_triggered, triggered_exit, validate_pending_price, validate_stops,
 )
 from .valuation import calculate_account_metrics, calculate_position_pnl, calculate_margin
 
@@ -165,6 +165,7 @@ class TradingEngine:
         if len(self._positions) >= self.max_open_positions:
             raise ValueError("open position limit reached")
         price = opening_price(request.side, quote)
+        validate_stops(request.side, price, request.stop_loss, request.take_profit)
         rate = self._rate_for(request.instrument.profit_currency)
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
         available_quotes = dict(self._latest_quotes)
@@ -326,6 +327,8 @@ class TradingEngine:
                                    request.volume if volume is None else volume,
                                    request.price if price is None else price,
                                    stop_loss, take_profit, request.comment)
+            if updated.price is not None:
+                validate_stops(updated.side, updated.price, updated.stop_loss, updated.take_profit)
             replacement = PendingOrder(updated, old.order_id, old.created_at, old.status)
             self._pending[order_id] = replacement
             self._emit("order_modified", order_id, symbol=request.instrument.symbol)
@@ -338,6 +341,10 @@ class TradingEngine:
             old = self._positions.get(position_id)
             if old is None:
                 raise KeyError(position_id)
+            quote = self._latest_quotes.get(old.position.instrument.symbol)
+            if quote is None or quote.stale or quote.market_state != "open":
+                raise ValueError("market_closed: a fresh quote is required to modify position stops")
+            validate_stops(old.position.side, quote.executable_price(old.position.side), stop_loss, take_profit)
             updated = OpenPosition(old.position, old.position_id, stop_loss, take_profit, old.opened_at)
             self._positions[position_id] = updated
             self._emit("position_modified", position_id, symbol=old.position.instrument.symbol)
