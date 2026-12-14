@@ -138,5 +138,43 @@ class EngineTests(unittest.TestCase):
         self.assertIn("margin_call", [event.event_type for event in self.engine.events])
 
 
+    def test_modify_pending_order_preserves_price_and_clears_stops(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1990"),
+                               stop_loss=D("1980"), take_profit=D("2010"))
+        pending = self.engine.place_order(request, {"XAUUSD": self.quote})
+        updated = self.engine.modify_order(pending.order_id)
+        self.assertEqual(updated.request.price, D("1990"))
+        self.assertEqual(updated.request.volume, D("0.1"))
+        self.assertIsNone(updated.request.stop_loss)
+        self.assertIsNone(updated.request.take_profit)
+
+    def test_modify_position_replaces_stop_fields(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"),
+                               stop_loss=D("1990"), take_profit=D("2020"))
+        opened = self.engine.place_order(request, {"XAUUSD": self.quote})
+        updated = self.engine.modify_position(opened.position_id, stop_loss="1985")
+        self.assertEqual(updated.stop_loss, D("1985"))
+        self.assertIsNone(updated.take_profit)
+
+    def test_reset_clears_positions_pending_and_history(self):
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        self.engine.close(opened.position_id, q("2000", "2001"))
+        self.engine.place_order(OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1900")),
+                                {"XAUUSD": self.quote})
+        self.engine.reset("500")
+        self.assertEqual(self.account.balance, D("500"))
+        self.assertEqual(self.engine.positions, ())
+        self.assertEqual(self.engine.pending_orders, ())
+        self.assertEqual(self.engine.history, ())
+
+    def test_foreign_profit_currency_requires_explicit_fx(self):
+        eur_instrument = Instrument("EURJPY", D("100000"), "JPY", D("0.01"), D("0.01"), D("100"), 3)
+        engine = TradingEngine(TradingAccount(D("1000"), currency="USD"))
+        request = OrderRequest(eur_instrument, Side.BUY, OrderType.MARKET, D("0.01"))
+        quote = q("150", "150.01", symbol="EURJPY")
+        with self.assertRaises(LookupError):
+            engine.place_order(request, {"EURJPY": quote})
+
+
 if __name__ == "__main__":
     unittest.main()
