@@ -90,6 +90,7 @@
 
 ## Unreleased — Market history resilience
 - Historical REST backfill now validates each row independently; malformed timestamps or quote fields no longer abort the remaining response.
+- A valid history envelope containing an empty tick array now returns an empty result instead of raising a malformed-response error.
 - Rejects history rows whose normalized symbol does not match the requested symbol.
 - Added regression coverage for mixed valid and malformed rows.
-- Verified by CI run 410: 118 tests discovered, 110 passed and 8 opt-in live-smoke tests skipped; Docker Compose validation and production image build passed.
+- Verified by CI run 415: 119 tests discovered, 111 passed and 8 opt-in live-smoke tests skipped; Docker Compose validation and production image build passed.
