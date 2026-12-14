@@ -128,7 +128,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(instrument.status_code, 200)
         self.assertEqual(instrument.json()["contractSize"], "100")
         placed = self.client.post("/api/demo/orders", headers=headers, json={
-            "symbol": "XAUUSD", "side": "buy", "volume": "0.1"
+            "symbol": "XAUUSD", "side": "buy", "volume": 0.1
         })
         self.assertEqual(placed.status_code, 201, placed.text)
         self.assertIsNotNone(placed.json()["position"])
