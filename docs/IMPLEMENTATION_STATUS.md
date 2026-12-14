@@ -25,7 +25,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
-- Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store and `.env.example` configuration.
+- Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration and feed-aware `/ready` endpoint.
 
 ## Current API boundary
 
@@ -44,7 +44,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 - Cross-process database locking and concurrency tests.
 - Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 - General per-request rate limits, audit log and monitoring.
-- Deployment/readiness checks, load/soak and crash-injection testing.
+- Deployment topology, load/soak and crash-injection testing.
 - Review Biquote/upstream data redistribution restrictions.
 
 ## Install and test
