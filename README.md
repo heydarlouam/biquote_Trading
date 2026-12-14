@@ -15,7 +15,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
 - Biquote instrument contract provider using the official per-symbol demo instrument endpoint.
-- Account-scoped WebSocket event stream with authentication and sequence-based replay.
+- Account-scoped WebSocket event stream with authentication, sequence-based replay and one-time 30-second browser tickets (no API key in the WebSocket URL).
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
 - TradingRuntime fan-out of accepted feed ticks to every active account, including accounts created after feed startup.
 
