@@ -58,7 +58,7 @@ class AccountRegistry:
         if not initial.is_finite() or initial < 0 or initial > self.max_balance:
             raise ValueError(f"balance must be between 0 and {self.max_balance}")
         if currency != "USD":
-            raise ValueError("Biquote Demo Trading accounts use USD currency only")
+            raise ValueError("invalid_request: Biquote Demo Trading accounts use USD currency only")
         settings = AccountSettings(leverage, decimal_value(stop_out_level, field="stop_out_level"),
                                    decimal_value(margin_call_level, field="margin_call_level"), name)
         account = TradingAccount(initial, currency=currency, settings=settings)
