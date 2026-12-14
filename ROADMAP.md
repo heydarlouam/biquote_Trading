@@ -23,7 +23,7 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [x] Inventory account, order, position, history, instrument and realtime features.
 - [x] Identify Python SDK and inspect public method surface.
 - [x] Record initial rules, limits and error codes.
-- [ ] Archive complete current OpenAPI JSON/YAML and retain dated copy.
+- [ ] Commit a complete dated OpenAPI JSON snapshot to docs/reference/ (source was inspected live; snapshot not yet committed).
 - [x] Inspect SDK release notes, Python client, JavaScript client/types and demo-trade example.
 - [x] Inspect official Demo Trading reference and Playground endpoint inventory.
 - [x] Record SDK 0.4.0 and upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
