@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233116965.
+Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233468486.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
