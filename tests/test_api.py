@@ -182,7 +182,7 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
         created = self.create_account("Account A")
         self.assertTrue(created["accountKey"])
-        self.assertEqual(created["balance"], "1200")
+        self.assertEqual(created["account"]["balance"], "1200")
 
 
     def test_account_websocket_uses_account_key(self):
@@ -206,7 +206,7 @@ class MultiAccountApiTests(unittest.TestCase):
         placed = self.client.post("/orders", headers=headers_a, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(placed.status_code, 200, placed.text)
+        self.assertEqual(placed.status_code, 201, placed.text)
         self.assertEqual(len(self.client.get("/positions", headers=headers_a).json()), 1)
         self.assertEqual(self.client.get("/positions", headers=headers_b).json(), [])
         deleted = self.client.delete("/account", headers=headers_a)
