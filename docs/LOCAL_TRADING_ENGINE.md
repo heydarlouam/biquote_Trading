@@ -14,7 +14,7 @@ This document describes the local execution stack currently implemented in the r
 - persistence.py: SQLite snapshots, account credential hashes and append-only event table.
 - serialization.py: JSON-safe snapshot encoding and restart recovery.
 - registry.py: multi-account creation and API-key resolution.
-- api.py: optional FastAPI transport for one engine/account instance.
+- api.py: optional FastAPI transport with single-account and registry-backed multi-account modes plus authenticated WebSocket event replay.
 
 ## Account creation and credentials
 
@@ -89,6 +89,7 @@ Implemented routes:
 - POST /positions/{position_id}/close
 - POST /positions/close-all
 - GET /history
+- WebSocket /ws/events?after=SEQUENCE (account-key authenticated; replays events with larger sequence values)
 
 Financial numbers are accepted as decimal strings. Order placement and position close support Idempotency-Key. The API intentionally does not invent an instrument catalogue or FX feed; those must be injected by the host application.
 
@@ -103,7 +104,7 @@ The host application is responsible for:
 6. creating the FastAPI app and protecting the API key/pepper in secret storage;
 7. closing SQLiteStateStore cleanly at shutdown.
 
-The engine is not yet wired to run as a standalone daemon or worker. A production runner, health/readiness endpoints for feed and persistence, account-scoped realtime events and graceful shutdown remain integration tasks.
+The engine is not yet wired to run as a standalone daemon or worker. A production runner, health/readiness endpoints for feed and persistence, cross-process WebSocket fanout, bounded event retention and graceful shutdown remain integration tasks.
 
 ## Verification
 
