@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from biquote_trading.persistence import SQLiteStateStore
-from biquote_trading.registry import AccountRegistry
+from biquote_trading.registry import AccountLimitError, AccountRegistry
 
 
 PEPPER = "local-registry-test-pepper-with-at-least-32-bytes"
@@ -43,6 +43,34 @@ class AccountRegistryTests(unittest.TestCase):
                 registry.create_account(balance="10000001")
             with self.assertRaises(TypeError):
                 registry.create_account(balance=1.5)
+            store.close()
+
+
+    def test_daily_account_creation_limit_is_per_ip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "quota.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            for _ in range(20):
+                registry.create_account(client_ip="203.0.113.10")
+            with self.assertRaises(AccountLimitError):
+                registry.create_account(client_ip="203.0.113.10")
+            other = registry.create_account(client_ip="203.0.113.11")
+            self.assertTrue(other.account_key)
+            store.close()
+
+    def test_inactive_accounts_are_expired_after_thirty_days(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "expiry.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account()
+            store._connection.execute(
+                "UPDATE account_credentials SET last_used_at=datetime('now','-31 days') WHERE account_id=?",
+                (created.account_id,),
+            )
+            expired = registry.sweep_expired_accounts()
+            self.assertEqual(expired, (created.account_id,))
+            with self.assertRaises(KeyError):
+                registry.get_engine(created.account_key)
             store.close()
 
 
