@@ -7,7 +7,7 @@
    - README inspected.
    - Python package entry point inspected.
    - Python package and examples directory listings inspected.
-   - Exact release/version, full source/test coverage and commit are not yet recorded.
+   - Version 0.4.0 (2026-11-27) and upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f were recorded in discovery pass 2.
 2. Supplied Biquote Demo Trading documentation and API descriptions.
    - Used to draft the 15-operation inventory and behavioral specification.
    - Complete current OpenAPI and Playground captures are not yet archived here.
@@ -29,7 +29,7 @@
 ## Research queue
 - [ ] Archive current OpenAPI JSON/YAML, if available.
 - [ ] Save dated official Demo Trading docs.
-- [ ] Record exact PyPI SDK version, metadata and repository commit.
+- [x] Record SDK version 0.4.0, release date and upstream repository tree commit.
 - [ ] Inspect all SDK modules, tests and examples.
 - [ ] Enumerate Playground requests/responses for all 15 operations.
 - [ ] Capture sanitized success and failure fixture per endpoint.
@@ -49,7 +49,7 @@ Public API reachability does not imply redistribution rights. Review current Biq
 ## Discovery pass 2 — source evidence
 - Official docs page opened: https://api.biquote.io/docs/ (page identifies itself as v1.0).
 - Official Playground opened: https://api.biquote.io/playground/; its endpoint list includes all 15 Demo Trading operations and says requests run against production using a demo account opened there.
-- Swagger UI: https://biquote.io/swagger/index.html. Search-indexed OAS URL: https://biquote.io/swagger/v1/swagger.json. The indexed OAS operation list did not include Demo Trading endpoints, although the human reference and Playground do. Treat this as an OpenAPI coverage gap, not evidence that the routes do not exist.
+- Swagger UI: https://biquote.io/swagger/index.html. Full OAS JSON: https://biquote.io/swagger/v1/swagger.json. The complete JSON was opened and inspected on 2026-12-14 (2,681 lines); it DOES include the Demo Trading endpoints and request schemas. Earlier search-index output was incomplete and the previous apparent coverage-gap finding was withdrawn.
 - Paper trading guide: https://biquote.io/guides/paper-trading-api.html.
 - SDK 0.4.0 dated 2026-11-27; upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
 - Reviewed SDK changelog, Python README/source/pyproject, JS README/source/type declarations/package metadata, and examples/demo-trade.py.
@@ -79,3 +79,4 @@ Public API reachability does not imply redistribution rights. Review current Biq
 - DemoAccountCreated and DemoAccountDto response shapes are defined, but most other demo operations have only generic 200 response descriptions without response content schemas.
 - Swagger declares DELETE /api/demo/account as 200; human reference says 204 no body. Swagger declares POST /api/demo/orders as 200; human reference says 201. These conflicts require Playground/live verification.
 - The OpenAPI document did not expose X-Demo-Key as an explicit security scheme or operation header parameter in inspected output; actual header requirement is stated in human docs/SDK and must be retained.
+- Full OpenAPI JSON inspection supersedes the earlier incomplete search-index observation: all Demo Trading routes are present. Remaining OpenAPI limitation is response-schema/status/header detail, not missing paths.
