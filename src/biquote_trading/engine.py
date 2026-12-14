@@ -205,8 +205,9 @@ class TradingEngine:
                     self._pending.pop(order_id)
                     try:
                         opened = self._open(order.request, quote, reason="pending")
-                    except (ValueError, LookupError):
-                        self._emit("order_rejected", order_id, reason="insufficient_margin")
+                    except (ValueError, LookupError) as exc:
+                        reason = "limit_reached" if "limit" in str(exc) else "insufficient_margin"
+                        self._emit("order_rejected", order_id, reason=reason)
                     else:
                         self._emit("order_filled", order_id, position_id=opened.position_id)
             for position_id, opened in tuple(self._positions.items()):
