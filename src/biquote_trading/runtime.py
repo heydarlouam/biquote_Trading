@@ -6,6 +6,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from .engine import TradingEngine
 from .market_data import QuoteStore
+from .catalogue import FXRate, FXRateBook
 from .signalr import Backfill, BiquoteHistoryBackfill, BiquoteTickClient
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,7 @@ class TradingRuntime:
         self.engine = engine
         self.quotes = quote_store if quote_store is not None else QuoteStore()
         self._on_quote = on_quote
+        self.fx_rate_book: FXRateBook | None = engine.fx_rate_book
         self.client = BiquoteTickClient(
             symbols, hub_url=hub_url, quote_store=self.quotes,
             connection_factory=connection_factory,
@@ -31,6 +33,10 @@ class TradingRuntime:
 
     def _handle_quote(self, quote) -> None:
         try:
+            if self.fx_rate_book is not None and len(quote.symbol) == 6:
+                base, quote_currency = quote.symbol[:3], quote.symbol[3:]
+                if base.isalpha() and quote_currency.isalpha():
+                    self.fx_rate_book.update(FXRate(base, quote_currency, quote.mid, quote.timestamp))
             self.engine.process_quote(quote)
             snapshot = self.quotes.snapshot()
             positions = self.engine.positions
