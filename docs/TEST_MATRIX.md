@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 121 tests discovered; 113 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240662953.
+Latest complete CI run: 122 tests discovered; 114 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240962292.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -180,3 +180,11 @@ Not covered by these deterministic tests:
 - [x] Conflicting engine is fail-closed and the committed snapshot/event stream remains unchanged.
 - Verified in CI run 421: 121 tests, 113 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - This is a stale-writer safety gate, not multi-worker readiness: account caches, process-local locks and WebSocket fanout still require shared coordination.
+
+
+## Durable WebSocket event polling
+- [x] Event history can be read from an independent SQLite connection using a sequence cursor and bounded page size.
+- [x] WebSocket event delivery reads the durable event tail when a persistent store is configured, rather than relying only on the local engine event cache.
+- [x] Regression test verifies events written through one connection are visible through another connection and cursor/limit behavior is enforced.
+- Verified in CI run 428: 122 tests, 114 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- Account summary (`ReceiveAccount`) and engine ownership are still process-local; this does not authorize multi-worker deployment.
