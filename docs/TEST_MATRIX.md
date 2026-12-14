@@ -253,3 +253,10 @@ Not covered by these deterministic tests:
 - [x] All seven target instrument metadata requests passed at leverage 100: BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD, XAUUSD. All were tradable with valid contract size, volume bounds/step, digits and USD profit currency. Provenance: broker for BTCUSD/ETHUSD/UKOIL/US30/USOIL; config for XAGUSD/XAUUSD. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
 - [x] Live Python SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
 - [ ] Live streaming for all seven symbols on one connection and reconnect/backfill soak remain unverified.
+
+
+## 2026-12-14 live seven-symbol SignalR acceptance
+- [x] Added an opt-in live test that subscribes BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD through one BiquoteTickClient/SignalR connection and requires a live ReceiveTick for every symbol.
+- [x] The same live test performs a controlled client stop/start, exercising the on-open resubscribe path and invoking REST history backfill for each of the seven symbols.
+- [x] Live workflow run 4 passed: 2 tests, 32.780 seconds, OK. https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- [ ] A real unexpected network interruption followed by signalrcore automatic reconnect, prolonged soak, and long-gap backfill completeness remain unverified.
