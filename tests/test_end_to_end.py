@@ -128,16 +128,16 @@ class EndToEndTradingFlowTests(unittest.TestCase):
         with TestClient(app) as client:
             self.assertEqual(app.state.trading_runtime.client.symbols, SYMBOLS)
             self.assertEqual(connection.sent, [("Subscribe", [list(SYMBOLS)])])
-            instruments = client.get("/api/demo/instruments")
+            account_id, key = self.create_account(client)
+            auth = self.auth(key)
+            instruments = client.get("/api/demo/instruments", headers=auth)
             self.assertEqual(instruments.status_code, 200, instruments.text)
             self.assertEqual({item["symbol"] for item in instruments.json()}, set(SYMBOLS))
 
-            account_id, key = self.create_account(client)
-            auth = self.auth(key)
-
             for index, symbol in enumerate(SYMBOLS, start=1):
                 bid, ask = ("2000", "2001") if symbol == "XAUUSD" else ("100", "101")
-                connection.emit_tick(symbol, bid, ask, index)
+                sequence = 1 if symbol == "XAUUSD" else index + 1
+                connection.emit_tick(symbol, bid, ask, sequence)
             ready = client.get("/ready")
             self.assertEqual(ready.status_code, 200, ready.text)
             self.assertEqual(ready.json()["missing_or_stale_symbols"], [])
@@ -152,13 +152,13 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(pending.status_code, 201, pending.text)
             self.assertIsNotNone(pending.json()["order"])
 
-            connection.emit_tick("XAUUSD", "1997", "1998", 2)
+            connection.emit_tick("XAUUSD", "1997", "1998", 8)
             positions = client.get("/api/demo/positions", headers=auth)
             self.assertEqual(positions.status_code, 200, positions.text)
             self.assertEqual(len(positions.json()), 1)
             self.assertEqual(positions.json()[0]["openPrice"], "1998")
 
-            connection.emit_tick("XAUUSD", "2020", "2021", 3)
+            connection.emit_tick("XAUUSD", "2020", "2021", 9)
             self.assertEqual(client.get("/api/demo/positions", headers=auth).json(), [])
             history = client.get("/api/demo/history", headers=auth).json()
             self.assertEqual(history[0]["reason"], "take_profit")
@@ -171,7 +171,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             position_id = market.json()["position"]["id"]
             self.assertEqual(market.json()["position"]["openPrice"], "2021")
 
-            connection.emit_tick("XAUUSD", "2030", "2031", 4)
+            connection.emit_tick("XAUUSD", "2030", "2031", 10)
             account = client.get("/api/demo/account", headers=auth).json()
             self.assertEqual(account["floatingProfit"], "90.00")
             self.assertEqual(account["equity"], "1310.00")
@@ -201,7 +201,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(restored.json()[0]["id"], persisted_position_id)
             self.assertEqual(restored.json()[0]["openPrice"], "2031")
 
-            connection2.emit_tick("XAUUSD", "2035", "2036", 5)
+            connection2.emit_tick("XAUUSD", "2035", "2036", 11)
             refreshed = client.get("/api/demo/positions", headers=auth).json()
             self.assertEqual(refreshed[0]["currentPrice"], "2035")
             self.assertEqual(refreshed[0]["profit"], "40.00")
