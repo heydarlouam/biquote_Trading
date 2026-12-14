@@ -66,7 +66,7 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 - GET /history
 - WebSocket /ws/events?after=SEQUENCE
 
-All trading routes require X-API-Key. Admin account creation, key rotation and account deletion require X-Admin-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
+All trading routes require X-API-Key. Admin account creation, key rotation and account deletion require X-Admin-Key. The API accepts decimal strings and numeric JSON values (strings are recommended for exact client-side decimal handling). The Biquote-compatible route prefix is /api/demo; short local aliases remain available. Order placement and close accept Idempotency-Key.
 
 ## Important boundaries
 
