@@ -29,6 +29,7 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [x] Record SDK 0.4.0 and upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
 - [x] Inspect the full Swagger JSON and confirm Demo Trading routes/schemas are present; correct the earlier search-index interpretation.
 - [ ] Capture sanitized success/error fixtures for every endpoint from live Playground runs.
+- [x] Record one user-supplied observed account-creation response (HTTP 201) as a sanitized fixture; account key and identifiers redacted.
 - [x] Distinguish human API reference/Playground Demo Trading routes from the public Swagger OAS surface.
 - [x] Prepare a disposable-account black-box runbook with endpoint order, safety rules, probes and fixture schema; live account/baseline capture remains pending.
 - [ ] Verify precision, rounding and currency conversion.
