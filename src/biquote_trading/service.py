@@ -135,7 +135,8 @@ def create_service(
             max_balance=env.get("TRADING_MAX_BALANCE", "10000000"),
         )
         quotes = QuoteStore(
-            stale_after_seconds=env.get("QUOTE_STALE_AFTER_SECONDS", "300")
+            stale_after_seconds=env.get("QUOTE_STALE_AFTER_SECONDS", "300"),
+            persistence=store,
         )
         feed_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
         runtime = runtime_factory(
