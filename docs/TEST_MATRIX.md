@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 119 tests discovered; 111 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240174382.
+Latest complete CI run: 121 tests discovered; 113 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240662953.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -130,6 +130,7 @@ Covered locally:
 - [x] Position and pending-order caps.
 - [x] SQLite state/event recovery and idempotency after restart.
 - [x] Fail-closed behavior after persistence write failure.
+- [x] SQLite optimistic concurrency rejects stale event commits and snapshot-only writes across independent connections.
 - [x] Hashed account-key registry, restart lookup and revocation.
 - [x] API authentication, market order, close, close-all, unknown instrument and malformed decimal validation.
 - [x] Biquote-compatible `/api/demo` aliases and `X-Demo-Key` authentication in single- and multi-account modes.
@@ -171,3 +172,11 @@ Not covered by these deterministic tests:
 - [x] An empty `ticks` array in a valid history envelope returns an empty result.
 - [x] History records are normalized and symbol-checked independently before being returned.
 - Verified in CI run 415: 119 tests, 111 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+
+
+## SQLite optimistic concurrency
+- [x] A second engine loaded from a separate SQLite connection cannot overwrite a newer committed account state.
+- [x] A stale snapshot-only write is rejected when a newer event sequence exists.
+- [x] Conflicting engine is fail-closed and the committed snapshot/event stream remains unchanged.
+- Verified in CI run 421: 121 tests, 113 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- This is a stale-writer safety gate, not multi-worker readiness: account caches, process-local locks and WebSocket fanout still require shared coordination.
