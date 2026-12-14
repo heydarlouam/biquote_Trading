@@ -43,8 +43,8 @@ class TradingAccount:
         self.balance = decimal_value(self.balance, field="balance")
         if self.balance < ZERO:
             raise ValueError("initial balance cannot be negative")
-        if not self.currency or self.currency != self.currency.upper():
-            raise ValueError("currency must be an uppercase code")
+        if self.currency != "USD":
+            raise ValueError("Biquote Demo Trading accounts use USD currency only")
         if not self.account_id:
             raise ValueError("account_id is required")
 
