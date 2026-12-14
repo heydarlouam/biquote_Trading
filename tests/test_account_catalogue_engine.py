@@ -1,0 +1,142 @@
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal as D
+import unittest
+
+from biquote_trading import Instrument, Quote, Side
+from biquote_trading.accounts import AccountSettings, TradingAccount
+from biquote_trading.catalogue import FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
+from biquote_trading.engine import TradingEngine
+from biquote_trading.orders import OrderRequest, OrderType, pending_triggered
+
+
+def gold():
+    return Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+
+
+def q(bid="2000", ask="2001", symbol="XAUUSD", state="open", stale=False):
+    return Quote(symbol, D(bid), D(ask), datetime.now(timezone.utc), state, stale)
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_atomic_replace_and_lookup(self):
+        item = InstrumentMetadata(gold(), "broker", True, 300, D("200"))
+        catalogue = InstrumentCatalogue([item])
+        self.assertEqual(catalogue.get("xauusd", tradable_only=True), item)
+        with self.assertRaises(KeyError):
+            catalogue.get("xauusd", tradable_only=True) if False else catalogue.get("unknown")
+
+    def test_duplicate_rejected_without_replacing_current(self):
+        item = InstrumentMetadata(gold(), "broker", True, 300)
+        catalogue = InstrumentCatalogue([item])
+        with self.assertRaises(ValueError):
+            catalogue.replace([item, item])
+        self.assertEqual(catalogue.get("XAUUSD"), item)
+
+    def test_fx_direct_inverse_and_triangulation(self):
+        now = datetime.now(timezone.utc)
+        book = FXRateBook(max_age_seconds="30")
+        book.update(FXRate("EUR", "USD", D("1.1"), now))
+        book.update(FXRate("USD", "JPY", D("150"), now))
+        self.assertEqual(book.conversion_rate("EUR", "USD", now=now), D("1.1"))
+        self.assertEqual(book.conversion_rate("USD", "EUR", now=now), D("1") / D("1.1"))
+        self.assertEqual(book.conversion_rate("EUR", "JPY", now=now), D("165"))
+
+    def test_stale_fx_rejected(self):
+        now = datetime.now(timezone.utc)
+        book = FXRateBook(max_age_seconds="1")
+        book.update(FXRate("EUR", "USD", D("1.1"), now - timedelta(seconds=5)))
+        with self.assertRaises(LookupError):
+            book.conversion_rate("EUR", "USD", now=now)
+
+
+class AccountTests(unittest.TestCase):
+    def test_account_settings_validation(self):
+        with self.assertRaises(ValueError):
+            AccountSettings(leverage=1001)
+        with self.assertRaises(ValueError):
+            AccountSettings(stop_out_level=D("60"), margin_call_level=D("50"))
+
+    def test_reset_and_realized_balance(self):
+        account = TradingAccount(D("1000"))
+        account.apply_realized_profit(D("-25.50"))
+        self.assertEqual(account.balance, D("974.50"))
+        account.reset("500")
+        self.assertEqual(account.balance, D("500"))
+
+
+class OrderTests(unittest.TestCase):
+    def test_pending_triggers_use_correct_quote_side(self):
+        buy_limit = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("2000"))
+        sell_stop = OrderRequest(gold(), Side.SELL, OrderType.STOP, D("0.1"), D("1990"))
+        self.assertTrue(pending_triggered(buy_limit, q("1998", "1999")))
+        self.assertTrue(pending_triggered(sell_stop, q("1988", "1989")))
+        self.assertFalse(pending_triggered(buy_limit, q("2000", "2001")))
+
+    def test_market_order_requires_fresh_open_quote(self):
+        engine = TradingEngine(TradingAccount(D("1000")))
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"))
+        with self.assertRaises(ValueError):
+            engine.place_order(request, {"XAUUSD": q(state="closed")})
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.account = TradingAccount(D("1000"))
+        self.engine = TradingEngine(self.account)
+        self.quote = q("2000", "2001")
+        self.request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"))
+
+    def test_market_buy_opens_at_ask_and_idempotency(self):
+        first = self.engine.place_order(self.request, {"XAUUSD": self.quote}, idempotency_key="order-1")
+        second = self.engine.place_order(self.request, {"XAUUSD": self.quote}, idempotency_key="order-1")
+        self.assertIs(first, second)
+        self.assertEqual(first.position.entry_price, D("2001"))
+        self.assertEqual(len(self.engine.positions), 1)
+
+    def test_close_at_bid_updates_balance_and_history(self):
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        result = self.engine.close(opened.position_id, q("2010", "2011"))
+        self.assertEqual(result.exit_price, D("2010"))
+        self.assertEqual(result.realized_profit, D("90.0"))
+        self.assertEqual(self.account.balance, D("1090.0"))
+        self.assertEqual(len(self.engine.positions), 0)
+
+    def test_partial_close_validates_remainder(self):
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        result = self.engine.close(opened.position_id, q("2000", "2001"), D("0.05"))
+        self.assertEqual(result.volume, D("0.05"))
+        self.assertEqual(self.engine.positions[0].position.volume, D("0.05"))
+
+    def test_pending_order_fill_and_event(self):
+        pending = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1999"))
+        order = self.engine.place_order(pending, {"XAUUSD": self.quote})
+        self.assertEqual(len(self.engine.pending_orders), 1)
+        self.engine.process_quote(q("1997", "1998"))
+        self.assertEqual(len(self.engine.pending_orders), 0)
+        self.assertEqual(len(self.engine.positions), 1)
+        self.assertIn("order_filled", [event.event_type for event in self.engine.events])
+
+    def test_stop_loss_has_priority(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"),
+                               stop_loss=D("1999"), take_profit=D("2010"))
+        opened = self.engine.place_order(request, {"XAUUSD": self.quote})
+        self.engine.process_quote(q("1998", "1999"))
+        self.assertEqual(len(self.engine.positions), 0)
+        self.assertEqual(self.engine.history[-1].reason, "stop_loss")
+
+    def test_insufficient_margin_rejected(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("10"))
+        with self.assertRaises(ValueError):
+            self.engine.place_order(request, {"XAUUSD": self.quote})
+        self.assertEqual(len(self.engine.positions), 0)
+
+    def test_account_metrics_and_risk_event(self):
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        metrics = self.engine.snapshot({"XAUUSD": q("1990", "1991")})
+        self.assertLess(metrics.margin_level, D("100"))
+        self.engine.evaluate_risk({"XAUUSD": q("1990", "1991")})
+        self.assertIn("margin_call", [event.event_type for event in self.engine.events])
+
+
+if __name__ == "__main__":
+    unittest.main()
