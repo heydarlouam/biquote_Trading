@@ -74,6 +74,13 @@ class OpenPosition:
     opened_at: datetime = datetime.min.replace(tzinfo=timezone.utc)
 
     def __post_init__(self):
+        for field_name in ("stop_loss", "take_profit"):
+            value = getattr(self, field_name)
+            if value is not None:
+                value = decimal_value(value, field=field_name)
+                if value <= ZERO:
+                    raise ValueError(f"{field_name} must be positive")
+                object.__setattr__(self, field_name, value)
         if not self.position_id:
             object.__setattr__(self, "position_id", str(uuid4()))
         if self.opened_at == datetime.min.replace(tzinfo=timezone.utc):
