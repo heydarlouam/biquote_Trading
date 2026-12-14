@@ -88,3 +88,12 @@ Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-sm
 - Persistent WebSocket account summaries refresh the engine through the registry before each periodic `ReceiveAccount` message.
 - CI run 441 passed: 124 tests discovered, 116 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
 - This improves cross-process state visibility and stale-writer recovery but is not full multi-worker readiness: quote fanout, engine ownership/leases, and realtime lifecycle coordination still require implementation.
+
+
+## Exclusive feed-processing ownership
+- Added SQLite-backed account leases with atomic claim/renew semantics and bounded TTL.
+- Each AccountRegistry instance has a process-specific owner ID. `active_engines()`/`iter_engines()` only returns accounts for which that registry holds the lease, so feed ticks are handled by one process per account.
+- Leases expire after worker failure and can be claimed by another process; graceful `TradingRuntime.stop()` releases the current process's leases.
+- Regression coverage verifies two registries cannot own the same active account lease, ownership transfers after expiry/release, and runtime shutdown releases leases.
+- CI run 450 passed: 125 tests discovered, 117 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
+- Scope warning: this only coordinates feed-driven account processing. It does not establish full multi-worker readiness; API mutation routing, quote-store synchronization, account lease fencing during long operations, and cross-process realtime lifecycle still need hardening.
