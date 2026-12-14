@@ -124,7 +124,35 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.url.path.startswith(prefix + "/") and request.method in {"POST", "DELETE"}
                 for prefix in admin_prefixes
             )
-            if request.method == "OPTIONS" or request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
+            if request.method == "OPTIONS":
+                origin = request.headers.get("origin")
+                if not origin:
+                    return await call_next(request)
+                if origin not in (cors_origins or ()):
+                    return Response(status_code=403)
+                allowed_methods = {"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
+                requested_method = request.headers.get("access-control-request-method", "").upper()
+                if requested_method and requested_method not in allowed_methods:
+                    return Response(status_code=405)
+                allowed_headers = {
+                    "accept", "authorization", "content-type", "x-api-key",
+                    "x-demo-key", "x-admin-key", "idempotency-key",
+                }
+                requested_headers = {
+                    item.strip().lower()
+                    for item in request.headers.get("access-control-request-headers", "").split(",")
+                    if item.strip()
+                }
+                if not requested_headers.issubset(allowed_headers):
+                    return Response(status_code=400)
+                return Response(status_code=200, headers={
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Methods": ", ".join(sorted(allowed_methods)),
+                    "Access-Control-Allow-Headers": ", ".join(sorted(requested_headers)),
+                    "Access-Control-Max-Age": "600",
+                    "Vary": "Origin",
+                })
+            if request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
             try:
