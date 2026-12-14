@@ -52,5 +52,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
 
+    def test_close_all_endpoint(self):
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 200, placed.text)
+        response = self.client.post("/positions/close-all", headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
