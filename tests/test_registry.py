@@ -74,5 +74,20 @@ class AccountRegistryTests(unittest.TestCase):
             store.close()
 
 
+    def test_account_key_rotation_and_admin_revocation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "rotate.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account()
+            new_key = registry.rotate_account_key(created.account_id)
+            with self.assertRaises(KeyError):
+                registry.get_engine(created.account_key)
+            self.assertEqual(registry.get_engine(new_key).account.account_id, created.account_id)
+            registry.revoke_account(created.account_id)
+            with self.assertRaises(KeyError):
+                registry.get_engine(new_key)
+            store.close()
+
+
 if __name__ == "__main__":
     unittest.main()
