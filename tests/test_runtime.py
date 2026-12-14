@@ -1,0 +1,74 @@
+from datetime import datetime, timezone
+from decimal import Decimal as D
+import unittest
+
+from biquote_trading.accounts import TradingAccount
+from biquote_trading.domain import Instrument, Quote, Side
+from biquote_trading.engine import TradingEngine
+from biquote_trading.market_data import QuoteStore
+from biquote_trading.orders import OrderRequest, OrderType
+from biquote_trading.runtime import TradingRuntime
+
+
+class FakeConnection:
+    def __init__(self):
+        self.handlers = {}
+        self.open_handlers = []
+        self.sent = []
+        self.started = False
+
+    def on(self, name, callback):
+        self.handlers[name] = callback
+
+    def on_open(self, callback):
+        self.open_handlers.append(callback)
+
+    def on_close(self, callback):
+        pass
+
+    def on_error(self, callback):
+        pass
+
+    def start(self):
+        self.started = True
+        for callback in self.open_handlers:
+            callback()
+
+    def stop(self):
+        self.started = False
+
+    def send(self, method, args):
+        self.sent.append((method, args))
+
+    def emit(self, method, payload):
+        self.handlers[method](payload)
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_tick_feed_fills_pending_order_and_updates_quote_store(self):
+        instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+        quote_store = QuoteStore()
+        initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+        quote_store.update(initial)
+        engine = TradingEngine(TradingAccount(D("1000")))
+        pending = OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1999"))
+        engine.place_order(pending, {"XAUUSD": initial})
+        connection = FakeConnection()
+        runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quote_store,
+                                 connection_factory=lambda _url: connection)
+        runtime.start()
+        self.assertTrue(runtime.is_started)
+        self.assertEqual(connection.sent, [("Subscribe", ["XAUUSD"])])
+        connection.emit("ReceiveTick", [{
+            "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
+            "timestamp": datetime.now(timezone.utc).isoformat(), "marketState": "open", "stale": False,
+        }])
+        self.assertEqual(len(engine.pending_orders), 0)
+        self.assertEqual(len(engine.positions), 1)
+        self.assertEqual(quote_store.get("XAUUSD").ask, D("1998"))
+        runtime.stop()
+        self.assertFalse(runtime.is_started)
+
+
+if __name__ == "__main__":
+    unittest.main()
