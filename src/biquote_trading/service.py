@@ -125,6 +125,25 @@ def create_service(
             registry=registry,
             admin_key=admin_key,
         )
+        from fastapi.responses import JSONResponse
+
+        @app.get("/ready")
+        def readiness():
+            current = quotes.snapshot()
+            missing_or_stale = [
+                symbol for symbol in feed_symbols
+                if symbol not in current or current[symbol].stale
+            ]
+            ready = runtime.is_started and not missing_or_stale
+            return JSONResponse(
+                status_code=200 if ready else 503,
+                content={
+                    "status": "ready" if ready else "not_ready",
+                    "feed_started": runtime.is_started,
+                    "missing_or_stale_symbols": missing_or_stale,
+                },
+            )
+
         app.state.trading_registry = registry
         app.state.trading_quotes = quotes
         app.state.trading_catalogue = catalogue
