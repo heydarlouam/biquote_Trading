@@ -217,6 +217,26 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(created["account"]["balance"], "1200")
 
 
+    def test_websocket_refreshes_account_snapshot_committed_by_other_registry(self):
+        account = self.create_account("Cross process account")
+        other_store = SQLiteStateStore(Path(self.temp.name) / "multi.sqlite3")
+        other_registry = AccountRegistry(other_store, pepper="multi-account-test-pepper-32-characters-minimum")
+        other_engine = other_registry.get_engine_by_id(account["accountId"])
+        instrument = self.catalogue.get("XAUUSD").instrument
+        quote = self.quotes.snapshot()["XAUUSD"]
+        other_engine.place_order(
+            OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
+            {"XAUUSD": quote},
+        )
+
+        with self.client.websocket_connect("/ws/events?after=0", headers={"X-API-Key": account["accountKey"]}) as websocket:
+            event = websocket.receive_json()
+            self.assertEqual(event["event_type"], "position_opened")
+            account_update = websocket.receive_json()
+            self.assertEqual(account_update["type"], "ReceiveAccount")
+            self.assertEqual(account_update["account"]["openPositions"], 1)
+        other_store.close()
+
     def test_account_websocket_uses_account_key(self):
         account = self.create_account("Realtime account")
         headers = {"X-API-Key": account["accountKey"]}
