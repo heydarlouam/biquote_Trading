@@ -12,7 +12,7 @@ from threading import RLock
 from typing import Mapping
 
 from .accounts import TradingAccount
-from .domain import Position, Quote, Side, ZERO
+from .domain import Position, Quote, Side, ZERO, decimal_value
 from .orders import (
     OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder,
     close_position, opening_price, pending_triggered, triggered_exit,
@@ -69,7 +69,7 @@ class TradingEngine:
             return Decimal("1")
         if currency not in self.conversion_rates:
             raise LookupError(f"missing conversion rate from {currency} to {self.account.currency}")
-        return Decimal(str(self.conversion_rates[currency]))
+        return decimal_value(self.conversion_rates[currency], field=f"conversion_rate_{currency}")
 
     def _ensure_active(self):
         if self._deleted:
