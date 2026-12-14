@@ -34,7 +34,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 ## Not yet live-verified
 
-- Live SignalR handshake/interoperability and raw event payload fixtures (the documented Subscribe string-array signature is implemented).
+- Live SignalR handshake/interoperability and raw event payload fixtures (the documented Subscribe string-array signature is implemented; an opt-in manual public-hub smoke workflow is available).
 - Live verification of the documented tick-history response envelope and reconnect replay against the hub.
 - Sustained live reconnect soak and feed-latency characterization.
 - Stop-out threshold/tie-break and exact rounding behavior against controlled fixtures.
@@ -53,4 +53,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 108 tests discovered, 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234021012. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 109 tests discovered, 102 passed and 7 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234158867. Credentialed live smoke tests remain separate.
