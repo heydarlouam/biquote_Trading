@@ -105,7 +105,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
-            if request.url.path == "/health" or (request.url.path == "/accounts" and request.method == "POST"):
+            is_admin_route = request.url.path == "/accounts" and request.method == "POST"
+            is_admin_route = is_admin_route or (
+                request.url.path.startswith("/accounts/") and request.method in {"POST", "DELETE"}
+            )
+            if request.url.path == "/health" or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key")
             try:
