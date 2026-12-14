@@ -53,8 +53,14 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 115 tests discovered, 107 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49235584107. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 118 tests discovered, 110 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49239950490. Credentialed live smoke tests remain separate.
 
 
 ## Latest hardening work
 - Added `tests/test_engine_concurrency.py` covering concurrent idempotent order submission and concurrent duplicate close attempts. These tests assert one position/open event and one realized close/event respectively. They validate the existing per-engine lock only; cross-process safety remains explicitly unsupported.
+
+
+## Market-data hardening
+- Historical backfill validates each row independently and skips malformed timestamps, prices, quote ages, market states, and symbol mismatches without aborting the rest of the response.
+- The regression test confirms valid rows on both sides of malformed rows are retained and sorted.
+- CI run 410 passed all 110 deterministic tests; 8 live-only tests were skipped by configuration.
