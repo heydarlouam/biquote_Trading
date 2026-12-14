@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install project with market-data extra
-        run: python -m pip install -e ".[market-data]"
+        run: python -m pip install -e ".[market-data,api]"
       - name: Run local unit test suites
         env:
           PYTHONPATH: src
@@ -31,3 +31,4 @@ jobs:
           python -m unittest discover -s tests -p "test_market_data.py" -v
           python -m unittest discover -s tests -p "test_account_catalogue_engine.py" -v
           python -m unittest discover -s tests -p "test_persistence.py" -v
+          python -m unittest discover -s tests -p "test_api.py" -v
