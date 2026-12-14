@@ -38,7 +38,7 @@ class AccountRegistry:
             raise ValueError("pepper must contain at least 32 characters")
         self.store = store
         self._pepper = pepper.encode("utf-8")
-        self.conversion_rates = dict(conversion_rates or {})
+        self.conversion_rates = conversion_rates if hasattr(conversion_rates, "conversion_rate") else dict(conversion_rates or {})
         self.default_balance = decimal_value(default_balance, field="default_balance")
         self.max_balance = decimal_value(max_balance, field="max_balance")
         if self.default_balance < 0 or self.max_balance < self.default_balance:
