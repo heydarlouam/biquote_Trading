@@ -23,6 +23,10 @@ class CreatedAccount:
     balance: Decimal
 
 
+class AccountLimitError(ValueError):
+    """Raised when a source-defined account creation quota is exceeded."""
+
+
 class AccountRegistry:
     """Create and resolve independent local demo accounts using one-time API keys."""
 
@@ -44,7 +48,8 @@ class AccountRegistry:
 
     def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 100,
                        stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
-                       name: str | None = None, currency: str = "USD") -> CreatedAccount:
+                       name: str | None = None, currency: str = "USD",
+                       client_ip: str | None = None) -> CreatedAccount:
         initial = self.default_balance if balance is None else decimal_value(balance, field="balance")
         if not initial.is_finite() or initial < 0 or initial > self.max_balance:
             raise ValueError(f"balance must be between 0 and {self.max_balance}")
@@ -55,7 +60,14 @@ class AccountRegistry:
         account = TradingAccount(initial, currency=currency, settings=settings)
         engine = TradingEngine(account, conversion_rates=self.conversion_rates, store=self.store)
         raw_key = secrets.token_urlsafe(32)
-        self.store.register_account(account.account_id, self._key_hash(raw_key), dump_engine(engine))
+        ip_hash = hmac.new(self._pepper, ("ip:" + client_ip).encode("utf-8"), hashlib.sha256).hexdigest() if client_ip else None
+        try:
+            self.store.register_account(account.account_id, self._key_hash(raw_key), dump_engine(engine),
+                                        ip_hash=ip_hash, daily_limit=20)
+        except ValueError as exc:
+            if "account_limit" in str(exc):
+                raise AccountLimitError(str(exc)) from exc
+            raise
         self._engines[account.account_id] = engine
         return CreatedAccount(account.account_id, raw_key, name, currency, initial)
 
@@ -91,6 +103,15 @@ class AccountRegistry:
         engine.delete()
         self.store.revoke_account_key(account_id)
         self._engines.pop(account_id, None)
+
+    def sweep_expired_accounts(self, inactive_days: int = 30) -> tuple[str, ...]:
+        expired = self.store.expired_account_ids(inactive_days)
+        for account_id in expired:
+            engine = self._engines.pop(account_id, None)
+            if engine is not None and not engine._deleted:
+                engine.delete()
+            self.store.delete_account(account_id)
+        return expired
 
     def list_account_ids(self) -> tuple[str, ...]:
         return self.store.list_account_ids()
