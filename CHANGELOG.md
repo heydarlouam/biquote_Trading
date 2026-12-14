@@ -129,3 +129,11 @@
 - Added regression coverage for exclusive lease ownership, lease release and expiry-based failover.
 - Verified by CI run 450: 125 tests discovered, 117 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - This coordinates feed-driven account processing only; full multi-worker deployment remains disabled pending cross-process quote distribution and API mutation coordination.
+
+
+## Unreleased — Shared durable market quotes
+- Added SQLite-backed latest market quotes with Bid/Ask, source timestamp, market state and stale flag.
+- QuoteStore can now refresh from and persist to the shared database, making accepted feed updates visible to independent API/feed processes.
+- Durable quote upserts reject older source timestamps while accepting equal timestamps; market-state changes are persisted too.
+- Added independent-connection regression coverage for shared quote visibility and ordering.
+- Verified by CI run 460: 126 tests discovered, 118 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
