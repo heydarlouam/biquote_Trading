@@ -331,6 +331,7 @@ class TradingEngine:
         """Apply account settings and re-margin every open position before accepting."""
         with self._lock:
             self._ensure_active()
+            self._latest_quotes.update(quotes)
             rates = {p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency)
                      for p in self._positions.values()}
             adjusted = [
