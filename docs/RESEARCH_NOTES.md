@@ -45,3 +45,25 @@ Record UTC timestamp, source URL, SDK version/commit, sanitized request, respons
 
 ## Licensing caution
 Public API reachability does not imply redistribution rights. Review current Biquote and upstream provider terms before production use or exposing feed data to third parties.
+
+## Discovery pass 2 — source evidence
+- Official docs page opened: https://api.biquote.io/docs/ (page identifies itself as v1.0).
+- Official Playground opened: https://api.biquote.io/playground/; its endpoint list includes all 15 Demo Trading operations and says requests run against production using a demo account opened there.
+- Swagger UI: https://biquote.io/swagger/index.html. Search-indexed OAS URL: https://biquote.io/swagger/v1/swagger.json. The indexed OAS operation list did not include Demo Trading endpoints, although the human reference and Playground do. Treat this as an OpenAPI coverage gap, not evidence that the routes do not exist.
+- Paper trading guide: https://biquote.io/guides/paper-trading-api.html.
+- SDK 0.4.0 dated 2026-11-27; upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
+- Reviewed SDK changelog, Python README/source/pyproject, JS README/source/type declarations/package metadata, and examples/demo-trade.py.
+- SDK example checks instrument terms, requests a strict fresh tick, opens with SL/TP, polls account summary, closes if still open, prints history and deletes the demo account. It is an example, not a conformance test.
+- SDK repository tree contained no dedicated test directory.
+
+### Confirmed documentation refinements
+- Create account and place order: HTTP 201. Delete account: HTTP 204, no body.
+- Reset wipes positions, orders and history, then restores starting balance or a supplied balance.
+- Omitted price/volume on pending-order modification preserve current values; omitted stopLoss/takeProfit clear them.
+- Position stop modification also clears an omitted stop field.
+- closeAll closes only positions whose market is currently quoting.
+- Partial close must remove a valid instrument volume and leave a valid remainder.
+- Contract metadata fields include contractSize, profitCurrency, minVolume, volumeStep, maxVolume, digits, source, tradable, leverage and marginPerLot.
+- Profit currency is converted to USD using a live rate; missing conversion makes the instrument non-tradable.
+- SignalR ticks are sampled, bid/ask-change driven, have no sequence number and may be dropped under load. Reconnect requires resubscribe and tick-history backfill.
+- The SDK TypeScript type lists a reset deal reason not included in the human reference's reason list; verify live.
