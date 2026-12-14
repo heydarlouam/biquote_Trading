@@ -268,5 +268,29 @@ class EngineTests(unittest.TestCase):
             provider.fetch("XAUUSD")
 
 
+    def test_pending_insufficient_margin_emits_one_accurate_rejection(self):
+        pending = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("10"), D("1999"))
+        order = self.engine.place_order(pending, {"XAUUSD": self.quote})
+        self.engine.process_quote(q("1997", "1998"))
+        rejected = [event for event in self.engine.events if event.event_type == "order_rejected"]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0].aggregate_id, order.order_id)
+        self.assertEqual(rejected[0].payload["reason"], "insufficient_margin")
+        self.assertEqual(self.engine.positions, ())
+
+    def test_market_insufficient_margin_emits_one_rejection(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("10"))
+        with self.assertRaisesRegex(ValueError, "insufficient_margin"):
+            self.engine.place_order(request, {"XAUUSD": self.quote})
+        rejected = [event for event in self.engine.events if event.event_type == "order_rejected"]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0].payload["reason"], "insufficient_margin")
+
+    def test_deleted_engine_rejects_later_market_ticks(self):
+        self.engine.delete()
+        with self.assertRaisesRegex(RuntimeError, "deleted"):
+            self.engine.process_quote(q())
+
+
 if __name__ == "__main__":
     unittest.main()
