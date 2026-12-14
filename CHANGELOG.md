@@ -6,7 +6,8 @@
 - Accepted `X-Demo-Key` as a trading credential header alongside `X-API-Key`, including registry-backed requests and WebSockets.
 - Accepted exact decimal strings and JSON numeric values for documented decimal request fields; values are converted to `Decimal` before domain execution.
 - Added regression coverage for alias routing, demo-key authentication and numeric JSON decimal handling.
-- Latest CI run discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
+- Added an opt-in manual public SignalR smoke workflow to validate the live hub handshake, subscription and tick delivery without account credentials.
+- Latest CI run discovered 109 tests: 102 passed and 7 opt-in live-smoke tests skipped without live flags/secrets; Compose validation and Docker image build passed.
 
 
 ## Unreleased — Runnable multi-account service
