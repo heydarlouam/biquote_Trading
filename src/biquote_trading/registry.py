@@ -109,10 +109,36 @@ class AccountRegistry:
 
     def delete_account(self, account_key: str) -> None:
         engine = self.get_engine(account_key)
-        account_id = engine.account.account_id
-        engine.delete()
+        self.revoke_account(engine.account.account_id)
+
+    def rotate_account_key(self, account_id: str) -> str:
+        if account_id not in self.store.list_account_ids():
+            raise KeyError(account_id)
+        snapshot = self.store.load_snapshot(account_id)
+        if snapshot is None or snapshot.get("deleted"):
+            raise KeyError(account_id)
+        raw_key = secrets.token_urlsafe(32)
+        self.store.replace_account_key(account_id, self._key_hash(raw_key))
+        return raw_key
+
+    def revoke_account(self, account_id: str) -> None:
+        if account_id not in self.store.list_account_ids():
+            raise KeyError(account_id)
+        engine = self._engines.get(account_id)
+        if engine is None:
+            snapshot = self.store.load_snapshot(account_id)
+            if snapshot is None:
+                raise KeyError(account_id)
+            engine = TradingEngine(
+                TradingAccount(Decimal("0"), account_id=account_id),
+                conversion_rates=self.conversion_rates, store=self.store,
+            )
+        if not engine._deleted:
+            engine.delete()
         self.store.revoke_account_key(account_id)
         self._engines.pop(account_id, None)
+
+
 
     def sweep_expired_accounts(self, inactive_days: int = 30) -> tuple[str, ...]:
         expired = self.store.expired_account_ids(inactive_days)
