@@ -86,13 +86,20 @@ class BiquoteHistoryBackfill:
                 tick["timestamp"] = tick.get("time") or tick.get("lastQuoteAt")
             if not tick.get("timestamp"):
                 continue
-            timestamp = datetime.fromisoformat(str(tick["timestamp"]).replace("Z", "+00:00"))
-            if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            try:
+                # Validate each record independently. A malformed timestamp, price,
+                # quote age or market state must not discard the remaining history.
+                normalized = normalize_tick(tick)
+            except (TypeError, ValueError, ArithmeticError, OverflowError):
+                logger.debug("Skipping malformed historical tick for %s", symbol, exc_info=True)
                 continue
-            timestamp = timestamp.astimezone(timezone.utc)
+            if normalized.symbol != symbol.upper():
+                continue
+            timestamp = normalized.timestamp
             if timestamp < oldest_allowed or (since is not None and timestamp < since):
                 continue
             tick["timestamp"] = timestamp.isoformat()
+            tick["symbol"] = normalized.symbol
             tick.setdefault("marketState", "open")
             tick.setdefault("stale", False)
             result.append(tick)
