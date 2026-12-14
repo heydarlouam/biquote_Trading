@@ -217,7 +217,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(history[0]["reason"], "stop_out")
             account = client.get("/api/demo/account", headers=auth).json()
             self.assertEqual(account["openPositions"], 0)
-            self.assertEqual(account["balance"], "0.00")
+            self.assertEqual(D(account["balance"]), D("0"))
             events = [event.event_type for event in app.state.trading_registry.get_engine(key).events]
             self.assertIn("margin_call", events)
             self.assertIn("stop_out", events)
