@@ -6,10 +6,12 @@ on:
       account_id:
         description: Existing demo account identifier (used only for this run)
         required: true
+        default: "bqd_2e14b1b446f5c513e96d2b4b688f091f4bd3fb4fdbd9a6b4"
         type: string
       instrument_symbol:
         description: Optional symbol for an instrument lookup (for example XAUUSD)
-        required: false
+        required: true
+        default: "XAUUSD"
         type: string
 
 permissions:
