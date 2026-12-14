@@ -14,6 +14,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Idempotency keys and transactional SQLite state/event snapshots with restart recovery.
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
+- Account-scoped WebSocket event stream with authentication and sequence-based replay.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
 
 ## Quick start
@@ -44,7 +45,7 @@ Run with:
 
     uvicorn your_module:app --host 127.0.0.1 --port 8000
 
-The registry supports multiple independent accounts and restart recovery. Account-scoped WebSocket/realtime delivery, key rotation and administrative revocation are still separate release tasks.
+The registry supports multiple independent accounts and restart recovery. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor. Cross-process event fanout, key rotation, administrative revocation workflows and rate limiting remain release tasks.
 
 ## HTTP routes
 
@@ -56,6 +57,7 @@ The registry supports multiple independent accounts and restart recovery. Accoun
 - GET /positions, PATCH /positions/{position_id}
 - POST /positions/{position_id}/close, POST /positions/close-all
 - GET /history
+- WebSocket /ws/events?after=SEQUENCE
 
 All routes except health and admin-only account creation require X-API-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
 
@@ -66,7 +68,7 @@ All routes except health and admin-only account creation require X-API-Key. Exac
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
 - The SignalR adapter is covered by fake-transport tests only. Live Subscribe signature, raw event payloads and official history backfill remain unverified.
 - Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
-- Production deployment still needs account-scoped realtime delivery, key rotation/revocation administration, rate limits, monitoring and load/concurrency hardening.
+- Production deployment still needs cross-process realtime fanout, key rotation/revocation administration, rate limits, monitoring and load/concurrency hardening.
 
 ## Documentation
 
