@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 125 tests discovered; 117 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49241883803.
+Latest complete CI run: 126 tests discovered; 118 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49242294603.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -206,3 +206,11 @@ Not covered by these deterministic tests:
 - [x] Regression test covers exclusive ownership, graceful release and failover after lease expiry.
 - Verified in CI run 450: 125 tests, 117 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - This lease currently gates feed-driven market processing. It does not yet make API writes, quote distribution, or the whole deployment multi-worker safe.
+
+
+## Shared market quote persistence
+- [x] Latest Bid/Ask, source timestamp, market state and stale flag are persisted per symbol in SQLite.
+- [x] QuoteStore instances connected to independent SQLite connections observe each other's latest accepted quotes.
+- [x] Older source timestamps are rejected at the durable storage boundary; equal timestamps remain acceptable to match the feed contract.
+- [x] Market-state updates are persisted and visible to other QuoteStore instances.
+- Verified in CI run 460: 126 tests, 118 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
