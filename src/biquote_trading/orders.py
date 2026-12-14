@@ -106,7 +106,7 @@ def validate_pending_price(request: OrderRequest, quote: Quote) -> None:
     if request.order_type is OrderType.MARKET:
         return
     if quote.symbol != request.instrument.symbol:
-        raise ValueError("quote symbol does not match pending order")
+        raise ValueError("invalid_request: quote symbol does not match pending order")
     assert request.price is not None
     if request.order_type is OrderType.LIMIT:
         valid = request.price < quote.ask if request.side is Side.BUY else request.price > quote.bid
