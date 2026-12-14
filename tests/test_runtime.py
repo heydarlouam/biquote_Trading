@@ -1,8 +1,12 @@
 from datetime import datetime, timezone
 from decimal import Decimal as D
 import unittest
+import tempfile
+from pathlib import Path
 
 from biquote_trading.accounts import TradingAccount
+from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.registry import AccountRegistry
 from biquote_trading.domain import Instrument, Quote, Side
 from biquote_trading.catalogue import FXRateBook
 from biquote_trading.engine import TradingEngine
@@ -90,6 +94,36 @@ class RuntimeTests(unittest.TestCase):
         opened = engine.place_order(request, {"EURJPY": market})
         self.assertEqual(opened.position.instrument.profit_currency, "EUR")
         runtime.stop()
+
+
+    def test_registry_runtime_fans_ticks_out_to_all_accounts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "runtime-registry.sqlite3")
+            registry = AccountRegistry(store, pepper="runtime-registry-test-pepper-32-characters")
+            first = registry.create_account(balance="1000")
+            second = registry.create_account(balance="1000")
+            initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            quote_store = QuoteStore()
+            quote_store.update(initial)
+            for key in (first.account_key, second.account_key):
+                engine = registry.get_engine(key)
+                request = OrderRequest(
+                    Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2),
+                    Side.BUY, OrderType.LIMIT, D("0.1"), D("1999"),
+                )
+                engine.place_order(request, {"XAUUSD": initial})
+            connection = FakeConnection()
+            runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quote_store,
+                                     connection_factory=lambda _url: connection)
+            runtime.start()
+            connection.emit("ReceiveTick", [{
+                "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
+                "timestamp": datetime.now(timezone.utc).isoformat(), "marketState": "open", "stale": False,
+            }])
+            self.assertEqual(len(registry.iter_engines()), 2)
+            self.assertTrue(all(len(account_engine.positions) == 1 for account_engine in registry.iter_engines()))
+            runtime.stop()
+            store.close()
 
 
 if __name__ == "__main__":
