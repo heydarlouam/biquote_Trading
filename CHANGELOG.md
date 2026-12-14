@@ -86,3 +86,10 @@
 
 ## Unreleased
 - Added concurrent mutation regression tests for idempotent order placement and duplicate position close attempts.
+
+
+## Unreleased — Market history resilience
+- Historical REST backfill now validates each row independently; malformed timestamps or quote fields no longer abort the remaining response.
+- Rejects history rows whose normalized symbol does not match the requested symbol.
+- Added regression coverage for mixed valid and malformed rows.
+- Verified by CI run 410: 118 tests discovered, 110 passed and 8 opt-in live-smoke tests skipped; Docker Compose validation and production image build passed.
