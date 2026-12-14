@@ -10,6 +10,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] Missing `X-Demo-Key` is rejected.
 - [ ] Optional known-symbol instrument lookup succeeds.
 - Implementation: `tests/test_demo_api_readonly.py`; manual workflow: `.github/workflows/biquote-demo-smoke.yml`.
+- Public tick feed: `tests/test_biquote_signalr_live.py`; manual workflow: `.github/workflows/biquote-signalr-live-smoke.yml` (no demo key required).
 - Status: first live read-only smoke run passed 6/6 historically; rerun manually when the demo account is available.
 
 ## Accounts
@@ -150,8 +151,8 @@ Covered locally:
 - [x] Single, reason-accurate order rejection events and deleted-engine quote rejection.
 
 Not covered by these deterministic tests:
-- Live SignalR handshake, raw hub payloads and Subscribe signature.
-- Official tick-history backfill route.
+- Live SignalR handshake interoperability and raw ReceiveTick payload fixtures; manual workflow: `.github/workflows/biquote-signalr-live-smoke.yml`.
+- Live tick-history response-envelope conformance and reconnect replay against the public hub.
 - Cross-process races, concurrent SQLite writers and crash injection at every transition.
 - Exact reference rounding, stop-out tie-break/boundary and every status/null combination.
 - Production load, account-scoped realtime replay and multi-tenant HTTP routing.
