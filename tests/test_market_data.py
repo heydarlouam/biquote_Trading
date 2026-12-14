@@ -172,6 +172,46 @@ class SignalRClientTests(unittest.TestCase):
         self.assertEqual(self.states, [("XAUUSD", "closed")])
         self.assertEqual(self.quotes.get("XAUUSD").market_state, "closed")
 
+    def test_subscription_state_before_first_tick_is_retained_for_all_symbols(self):
+        symbols = ["BTCUSD", "ETHUSD", "UKOIL", "US30", "USOIL", "XAGUSD", "XAUUSD"]
+        connection = FakeConnection()
+        quotes = QuoteStore()
+        client = BiquoteTickClient(
+            symbols,
+            connection_factory=lambda _url: connection,
+            quote_store=quotes,
+            backfill=lambda _symbol, _since: (),
+        )
+        client.start()
+        connection.handlers["ReceiveSubscriptionState"](([
+            [{"symbol": symbol, "state": "open"} for symbol in symbols]
+        ],))
+
+        # The state event intentionally arrives before any quote exists.
+        self.assertEqual(len(quotes), 0)
+        first_ticks = [tick(symbol=symbol) for symbol in symbols]
+        for item in first_ticks:
+            item.pop("marketState")
+        connection.handlers["ReceiveTick"]((first_ticks,))
+        self.assertEqual(
+            {symbol: quote.market_state for symbol, quote in quotes.snapshot().items()},
+            {symbol: "open" for symbol in symbols},
+        )
+
+        # A later tick without marketState must not erase the cached state.
+        later_ticks = [
+            tick(symbol=symbol, bid="2000.5", timestamp="2026-12-14T06:00:01Z")
+            for symbol in symbols
+        ]
+        for item in later_ticks:
+            item.pop("marketState")
+        connection.handlers["ReceiveTick"]((later_ticks,))
+        self.assertEqual(
+            {symbol: quote.market_state for symbol, quote in quotes.snapshot().items()},
+            {symbol: "open" for symbol in symbols},
+        )
+        client.stop()
+
     def test_initial_connection_backfills_every_configured_symbol(self):
         self.client.start()
         self.client._backfill_thread.join(timeout=2)
