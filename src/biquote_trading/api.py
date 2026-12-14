@@ -142,7 +142,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="not_found") from exc
         except (ValueError, LookupError, InvalidOperation, TypeError) as exc:
             message = str(exc)
-            if message.startswith(("invalid_price:", "invalid_stops:", "invalid_volume:", "invalid_request:")):
+            if isinstance(exc, InvalidOperation) or message.startswith(("invalid_price:", "invalid_stops:", "invalid_volume:", "invalid_request:")):
                 status = 400
             elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:")):
                 status = 409
