@@ -350,6 +350,25 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     def health():
         return {"status": "ok", "market_quotes": len(quote_store)}
 
+    @app.get("/api/demo/quotes", dependencies=[Depends(authenticated)])
+    @app.get("/quotes", dependencies=[Depends(authenticated)])
+    def list_quotes():
+        snapshot = quote_snapshot()
+        return {
+            "count": len(snapshot),
+            "quotes": [
+                {
+                    "symbol": quote.symbol,
+                    "bid": str(quote.bid),
+                    "ask": str(quote.ask),
+                    "timestamp": quote.timestamp.isoformat(),
+                    "marketState": quote.market_state,
+                    "stale": quote.stale,
+                }
+                for _, quote in sorted(snapshot.items())
+            ],
+        }
+
     @app.get("/api/demo/account", dependencies=[Depends(authenticated)])
     @app.get("/account", dependencies=[Depends(authenticated)])
     def account_summary():
