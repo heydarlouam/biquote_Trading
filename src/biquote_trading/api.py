@@ -476,7 +476,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
         origin = websocket.headers.get("origin")
-        if cors_origins is not None and origin and origin not in cors_origins:
+        if origin and origin not in (cors_origins or ()):
             await websocket.close(code=1008)
             return
         key = websocket.headers.get("X-API-Key") or websocket.headers.get("X-Demo-Key")
