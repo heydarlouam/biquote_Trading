@@ -10,7 +10,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] Missing `X-Demo-Key` is rejected.
 - [ ] Optional known-symbol instrument lookup succeeds.
 - Implementation: `tests/test_demo_api_readonly.py`; manual workflow: `.github/workflows/biquote-demo-smoke.yml`.
-- Status: implemented, awaiting first live GitHub Actions run. Do not mark the cases passed before reviewing the run.
+- Status: first live read-only smoke run passed 6/6 historically; rerun manually when the demo account is available.
 
 ## Accounts
 - [ ] Create with defaults; capture response and one-time key behavior.
@@ -108,3 +108,32 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] SignalR suppresses unchanged bid/ask updates; timestamp precision and sampling behavior.
 - [ ] Reconnect resubscription plus history backfill; characterize missing/out-of-order updates.
 - [ ] SDK reset close reason discrepancy: runtime reason values vs TypeScript declarations.
+
+
+## Local implementation coverage
+
+Latest complete deterministic CI run: 63 tests passed (13 domain/valuation, 16 market-data, 24 account/catalogue/engine, 3 SQLite persistence, 5 HTTP API and 2 registry). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49228053821.
+
+Covered locally:
+- [x] Instrument catalogue duplicate rejection and atomic replacement.
+- [x] FX direct, inverse and triangulated conversion; stale-rate rejection.
+- [x] Account settings bounds, balance updates and reset.
+- [x] Market Buy opens at Ask; Buy position closes/marks at Bid.
+- [x] Buy Limit and Sell Stop trigger-side rules.
+- [x] Pending-order modification preserves omitted price/volume and clears omitted stops.
+- [x] Position modification replaces stop fields.
+- [x] Full/partial close, valid remainder, realized P/L and history.
+- [x] Pending order fill, SL priority, close-all market availability.
+- [x] Margin availability, Margin Call event, account leverage re-margining and stop-out guard.
+- [x] Position and pending-order caps.
+- [x] SQLite state/event recovery and idempotency after restart.
+- [x] Fail-closed behavior after persistence write failure.
+- [x] Hashed account-key registry, restart lookup and revocation.
+- [x] API authentication, market order, close, close-all, unknown instrument and malformed decimal validation.
+
+Not covered by these deterministic tests:
+- Live SignalR handshake, raw hub payloads and Subscribe signature.
+- Official tick-history backfill route.
+- Cross-process races, concurrent SQLite writers and crash injection at every transition.
+- Exact reference rounding, stop-out tie-break/boundary and every status/null combination.
+- Production load, account-scoped realtime replay and multi-tenant HTTP routing.
