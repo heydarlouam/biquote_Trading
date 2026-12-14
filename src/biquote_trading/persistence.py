@@ -230,6 +230,25 @@ class SQLiteStateStore:
             "aggregate_id": row[3], "payload": json.loads(row[4]),
         } for row in rows)
 
+    def load_events_after(self, account_id: str, sequence: int, limit: int = 500) -> tuple[dict, ...]:
+        """Read a bounded durable event page after a WebSocket replay cursor."""
+        if sequence < 0:
+            raise ValueError("sequence cannot be negative")
+        if not 1 <= limit <= 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        with self._lock:
+            rows = self._connection.execute("""
+                SELECT sequence, event_type, occurred_at, aggregate_id, payload
+                FROM trade_events
+                WHERE account_id=? AND sequence>?
+                ORDER BY sequence
+                LIMIT ?
+            """, (account_id, int(sequence), int(limit))).fetchall()
+        return tuple({
+            "sequence": row[0], "event_type": row[1], "occurred_at": row[2],
+            "aggregate_id": row[3], "payload": json.loads(row[4]),
+        } for row in rows)
+
     def close(self) -> None:
         with self._lock:
             self._connection.close()
