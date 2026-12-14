@@ -106,3 +106,11 @@ Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-sm
 - Durable upserts reject strictly older timestamps and accept equal timestamps, preserving existing SignalR tick ordering semantics.
 - CI run 460 passed: 126 tests discovered, 118 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
 - This shares quote state but does not yet solve all deployment concerns such as feed connection ownership, distributed feed health and lease fencing.
+
+
+## Account lease fencing at tick execution
+- Added a database check for the current unexpired account lease owner.
+- Runtime checks that ownership immediately before invoking `process_quote`; a process that has lost ownership skips the account rather than continuing on a stale engine reference.
+- Added regression coverage for ownership transfer between account discovery and tick execution.
+- CI run 469 passed: 127 tests discovered, 119 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
+- The check narrows the stale-owner window but is not a full fencing-token protocol for arbitrarily long operations; keep single-worker deployment restriction until full cross-process load and failure tests pass.
