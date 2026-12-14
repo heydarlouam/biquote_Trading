@@ -22,3 +22,8 @@
 - Corrected the research register and roadmap to reflect full Swagger JSON inspection: Demo Trading paths are present.
 - Added a disposable-account black-box runbook covering all Demo Trading operations, authentication, volume boundaries, execution, valuation, risk, realtime and sanitized fixtures.
 - Linked the runbook from README. No account was created and no live trading mutation was executed.
+
+## 2026-12-14 — First observed Playground fixture
+- Added a sanitized user-supplied capture for POST /api/demo/accounts (HTTP 201; balance 100 USD, leverage 300, stopOutLevel 0).
+- Recorded the custom account-creation case in the conformance matrix and roadmap.
+- Redacted the one-time account key and account identifiers; no credential was committed.
