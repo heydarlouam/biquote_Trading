@@ -17,43 +17,39 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Biquote instrument contract provider using the official per-symbol demo instrument endpoint.
 - Account-scoped WebSocket event stream with authentication and sequence-based replay.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
-- TradingRuntime wiring accepted feed ticks into order fills, SL/TP processing and account risk evaluation.
+- RegistryTradingRuntime fan-out of accepted feed ticks to every active account, including accounts created after feed startup.
 
 ## Quick start
 
-Install core, feed and API dependencies:
+Install the application, SignalR client and API dependencies:
 
     python -m pip install -e ".[market-data,api]"
 
-Create the persistent registry and authenticated multi-account API:
+Create the environment file and configure the required secrets and symbols:
 
-    import os
-    from biquote_trading import AccountRegistry, SQLiteStateStore, FXRateBook
-    from biquote_trading import QuoteStore, InstrumentCatalogue, BiquoteDemoInstrumentProvider
-    from biquote_trading import TradingRuntime, create_app
+    cp .env.example .env
 
-    store = SQLiteStateStore("data/trading.sqlite3")
-    fx_rates = FXRateBook(max_age_seconds="300")
-    registry = AccountRegistry(store, pepper=os.environ["ACCOUNT_KEY_PEPPER"],
-                               conversion_rates=fx_rates)
-    quotes = QuoteStore()
-    provider = BiquoteDemoInstrumentProvider()
-    catalogue = InstrumentCatalogue(provider.fetch_many(["XAUUSD", "BTCUSD"], leverage=100))
-    runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quotes)
-    runtime.start()
-    app = create_app(
-        None, quotes, catalogue,
-        registry=registry,
-        admin_key=os.environ["TRADING_ADMIN_KEY"],
-    )
+Edit `.env`:
+- Set `TRADING_ADMIN_KEY` to a random secret of at least 24 characters.
+- Set `ACCOUNT_KEY_PEPPER` to a separate random secret of at least 32 characters.
+- Set `BIQUOTE_SYMBOLS` to the exact symbols to trade. Instrument metadata is fetched from Biquote at startup; unsupported or incomplete metadata prevents startup.
+- If any configured instrument reports a non-USD `profitCurrency`, set `BIQUOTE_FX_SYMBOLS` to the actual Biquote USD conversion pair(s). The service does not guess FX symbols.
 
-Create accounts through POST /accounts using X-Admin-Key. The response includes a one-time account_key. Use that key as X-API-Key for all trading routes. Never log or commit account keys, admin keys or peppers.
+Start the complete service:
 
-Run with:
+    python -m biquote_trading
 
-    uvicorn your_module:app --host 127.0.0.1 --port 8000
+Equivalent Uvicorn command:
 
-The registry supports multiple independent accounts and restart recovery. It enforces 20 account creations per IP per UTC day and expires accounts after 30 days of inactivity. When instruments use non-USD profit currencies, include the required six-character currency pairs in the runtime subscription list; TradingRuntime refreshes the FXRateBook from those live ticks. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays trade events and streams account valuation once per second. Cross-process event fanout and general per-request throttling remain release tasks. Admin key rotation/revocation and the source-defined account-creation quota are implemented.
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1
+
+The service factory creates the SQLite registry, fetches the instrument catalogue, builds the authenticated FastAPI app, and starts/stops the shared Biquote feed with the ASGI lifecycle. The registry-wide runtime sends each accepted quote to every active account, including accounts created after the feed has started. Pending fills, SL/TP, account valuation and risk checks therefore run for all registered accounts.
+
+Create accounts through POST /accounts using X-Admin-Key. The response includes a one-time accountKey. Use that key as X-API-Key for that account's trading routes. Never log or commit account keys, admin keys or peppers.
+
+The registry enforces 20 account creations per IP per UTC day and expires accounts after 30 days of inactivity. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays account events and streams account valuation once per second.
+
+**Deployment boundary:** run one application worker. SQLite snapshots and account engine locks are currently process-local; multiple Uvicorn workers or multiple service instances are not safe until cross-process transaction locking and event fanout are implemented. Cross-process replay, general per-request throttling, audit logging and production monitoring remain release gates.
 
 ## HTTP routes
 
