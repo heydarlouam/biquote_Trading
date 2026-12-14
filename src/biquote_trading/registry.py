@@ -160,6 +160,10 @@ class AccountRegistry:
                 continue
         return tuple(engines)
 
+    def owns_processing_lease(self, account_id: str) -> bool:
+        """Return whether this process still owns an unexpired feed lease."""
+        return self.store.owns_account_lease(account_id, self._worker_id)
+
     def release_owned_leases(self) -> int:
         """Release market-processing ownership during graceful shutdown."""
         return self.store.release_account_leases(self._worker_id)
