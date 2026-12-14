@@ -87,6 +87,22 @@ class OpenPosition:
             object.__setattr__(self, "opened_at", datetime.now(timezone.utc))
 
 
+
+def validate_pending_price(request: OrderRequest, quote: Quote) -> None:
+    """Validate pending-order price is on the documented side of the current market."""
+    if request.order_type is OrderType.MARKET:
+        return
+    if quote.symbol != request.instrument.symbol:
+        raise ValueError("quote symbol does not match pending order")
+    assert request.price is not None
+    if request.order_type is OrderType.LIMIT:
+        valid = request.price < quote.ask if request.side is Side.BUY else request.price > quote.bid
+    else:
+        valid = request.price > quote.ask if request.side is Side.BUY else request.price < quote.bid
+    if not valid:
+        raise ValueError("invalid_price: pending price must be on the correct side of the market")
+
+
 def pending_triggered(request: OrderRequest, quote: Quote) -> bool:
     if request.instrument.symbol != quote.symbol:
         return False
