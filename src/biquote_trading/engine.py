@@ -371,8 +371,8 @@ class TradingEngine:
             old = self._positions.get(position_id)
             if old is None:
                 raise KeyError(position_id)
-            stop_loss = decimal_value(stop_loss, field="stop_loss") if stop_loss is not None else None
-            take_profit = decimal_value(take_profit, field="take_profit") if take_profit is not None else None
+            stop_loss = old.position.instrument.validate_price(stop_loss, field="stop_loss") if stop_loss is not None else None
+            take_profit = old.position.instrument.validate_price(take_profit, field="take_profit") if take_profit is not None else None
             quote = self._latest_quotes.get(old.position.instrument.symbol)
             if quote is None or quote.stale or quote.market_state != "open":
                 raise ValueError("market_closed: a fresh quote is required to modify position stops")
