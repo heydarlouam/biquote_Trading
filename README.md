@@ -13,7 +13,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Margin checks, Margin Call, largest-loss-first Stop Out and negative-balance reset.
 - Idempotency keys and transactional SQLite state/event snapshots with restart recovery.
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
-- Optional authenticated FastAPI adapter for account, instrument, order, position and history routes.
+- Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
 
 ## Quick start
@@ -22,35 +22,34 @@ Install core, feed and API dependencies:
 
     python -m pip install -e ".[market-data,api]"
 
-Create a persistent local account:
+Create the persistent registry and authenticated multi-account API:
 
     import os
     from biquote_trading import AccountRegistry, SQLiteStateStore
+    from biquote_trading import QuoteStore, InstrumentCatalogue, create_app
 
     store = SQLiteStateStore("data/trading.sqlite3")
     registry = AccountRegistry(store, pepper=os.environ["ACCOUNT_KEY_PEPPER"])
-    created = registry.create_account()
-    print(created.account_id)
-    print(created.account_key)  # return once; never log or commit this secret
-    engine = registry.get_engine(created.account_key)
-
-Create the HTTP application after loading your trusted instrument catalogue and starting the quote feed:
-
-    from biquote_trading import QuoteStore, InstrumentCatalogue, create_app
-
     quotes = QuoteStore()
     catalogue = InstrumentCatalogue()  # populate from a trusted instrument source
-    app = create_app(engine, quotes, catalogue, api_key=created.account_key)
+    app = create_app(
+        None, quotes, catalogue,
+        registry=registry,
+        admin_key=os.environ["TRADING_ADMIN_KEY"],
+    )
+
+Create accounts through POST /accounts using X-Admin-Key. The response includes a one-time account_key. Use that key as X-API-Key for all trading routes. Never log or commit account keys, admin keys or peppers.
 
 Run with:
 
     uvicorn your_module:app --host 127.0.0.1 --port 8000
 
-The HTTP adapter currently binds one engine/account per app instance. The registry supports multiple accounts and persistent recovery, but a multi-tenant HTTP gateway and account-scoped realtime transport are still separate integration work.
+The registry supports multiple independent accounts and restart recovery. Account-scoped WebSocket/realtime delivery, key rotation and administrative revocation are still separate release tasks.
 
 ## HTTP routes
 
 - GET /health
+- POST /accounts (admin key)
 - GET/PATCH/DELETE /account, POST /account/reset
 - GET /instruments, GET /instruments/{symbol}
 - GET/POST /orders, PATCH/DELETE /orders/{order_id}
@@ -58,7 +57,7 @@ The HTTP adapter currently binds one engine/account per app instance. The regist
 - POST /positions/{position_id}/close, POST /positions/close-all
 - GET /history
 
-All routes except health require X-API-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
+All routes except health and admin-only account creation require X-API-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
 
 ## Important boundaries
 
@@ -67,7 +66,7 @@ All routes except health require X-API-Key. Exact decimal values are sent as str
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
 - The SignalR adapter is covered by fake-transport tests only. Live Subscribe signature, raw event payloads and official history backfill remain unverified.
 - Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
-- The HTTP app is a single-account adapter, not yet a multi-tenant production gateway. Production deployment still needs account-scoped auth/rate limits, account realtime delivery, operational monitoring and load/concurrency hardening.
+- Production deployment still needs account-scoped realtime delivery, key rotation/revocation administration, rate limits, monitoring and load/concurrency hardening.
 
 ## Documentation
 
@@ -87,4 +86,4 @@ All routes except health require X-API-Key. Exact decimal values are sent as str
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Credentialed live Biquote smoke tests remain separate and must not run as part of ordinary local unit tests. Never commit API keys, account keys or peppers.
+Credentialed live Biquote smoke tests remain separate and must not run as part of ordinary local unit tests.
