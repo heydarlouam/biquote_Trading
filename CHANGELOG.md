@@ -120,3 +120,12 @@
 - Added regression coverage for cross-registry open/close visibility, stale writer recovery and WebSocket account summary refresh.
 - Verified by CI run 441: 124 tests discovered, 116 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - Cross-process quote fanout and account ownership/leases remain outstanding; deployment remains single-worker.
+
+
+## Unreleased — Exclusive account feed ownership
+- Added SQLite-backed account processing leases with atomic claim/renew operations and per-process owner IDs.
+- Registry feed iteration now returns only accounts whose market-processing lease is owned by that process.
+- Added TTL-based failover after worker loss and graceful lease release during runtime shutdown.
+- Added regression coverage for exclusive lease ownership, lease release and expiry-based failover.
+- Verified by CI run 450: 125 tests discovered, 117 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- This coordinates feed-driven account processing only; full multi-worker deployment remains disabled pending cross-process quote distribution and API mutation coordination.
