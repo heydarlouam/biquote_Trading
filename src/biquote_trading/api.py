@@ -288,10 +288,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         except KeyError as exc:
             raise HTTPException(status_code=400, detail="unknown_symbol") from exc
         request = guarded(lambda: OrderRequest(
-            item.instrument, Side(body.side), OrderType(body.type), Decimal(body.volume),
-            Decimal(body.price) if body.price is not None else None,
-            Decimal(body.stop_loss) if body.stop_loss is not None else None,
-            Decimal(body.take_profit) if body.take_profit is not None else None, body.comment,
+            item.instrument, Side(body.side), OrderType(body.type), decimal_value(body.volume, field="volume"),
+            decimal_value(body.price, field="price") if body.price is not None else None,
+            decimal_value(body.stop_loss, field="stop_loss") if body.stop_loss is not None else None,
+            decimal_value(body.take_profit, field="take_profit") if body.take_profit is not None else None, body.comment,
         ))
         result = guarded(lambda: engine.place_order(request, quote_snapshot(), idempotency_key=idempotency_key))
         if hasattr(result, "request"):
