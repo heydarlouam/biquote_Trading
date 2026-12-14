@@ -176,5 +176,28 @@ class EngineTests(unittest.TestCase):
             engine.place_order(request, {"EURJPY": quote})
 
 
+    def test_update_leverage_remargins_existing_positions(self):
+        from biquote_trading.accounts import AccountSettings
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        self.engine.update_settings(AccountSettings(300, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
+        self.assertEqual(self.engine.positions[0].position.leverage, 300)
+
+    def test_update_settings_rejected_if_it_causes_stopout(self):
+        from biquote_trading.accounts import AccountSettings
+        self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        with self.assertRaises(ValueError):
+            self.engine.update_settings(AccountSettings(1, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
+        self.assertEqual(self.account.settings.leverage, 100)
+
+    def test_close_all_skips_closed_market(self):
+        opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
+        results = self.engine.close_all({"XAUUSD": q("2000", "2001", state="closed")})
+        self.assertEqual(results, ())
+        self.assertEqual(len(self.engine.positions), 1)
+        results = self.engine.close_all({"XAUUSD": q("2000", "2001")})
+        self.assertEqual(len(results), 1)
+        self.assertEqual(len(self.engine.positions), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
