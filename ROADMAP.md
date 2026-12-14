@@ -42,6 +42,7 @@
 - [x] Reject strictly older source timestamps; preserve same-second updates.
 - [x] Handle subscription market state.
 - [x] SignalR connection adapter, reconnect resubscription and injected backfill hook.
+- [x] Market-data tests: 16/16 passed in GitHub Actions run 49224963461.
 - [ ] Verify live SignalR payload and Subscribe(symbol) invocation against hub.
 - [ ] Identify and implement official short-history backfill endpoint.
 - [ ] Run soak/reconnect test and measure tick lag/drop recovery.
