@@ -21,11 +21,12 @@ Milestone: Local engine, durable persistence and multi-account API
 - Fail-closed engine behavior after a persistence write failure.
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
+- Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 
 ## Current API boundary
 
-The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. Account-scoped WebSocket delivery, key rotation/revocation administration and rate limits remain outstanding.
+The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. WebSocket delivery is currently process-local and polls the in-memory event sequence; cross-process fanout, bounded retention, key rotation/revocation administration and rate limits remain outstanding.
 
 ## Not yet live-verified
 
@@ -38,7 +39,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 ## Production hardening still required
 
 - Cross-process database locking and concurrency tests.
-- Account-scoped WebSocket event delivery, replay and delivery guarantees.
+- Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 - Rate limits, key rotation/admin revocation, audit log and monitoring.
 - Deployment/readiness checks, load/soak and crash-injection testing.
 - Review Biquote/upstream data redistribution restrictions.
