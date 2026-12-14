@@ -4,6 +4,7 @@ from .domain import Instrument, Position, Quote, Side
 from .engine import ClosedTrade, TradeEvent, TradingEngine
 from .market_data import QuoteStore, QuoteUpdate, normalize_tick, parse_timestamp
 from .orders import OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder
+from .persistence import SQLiteStateStore
 from .signalr import BiquoteTickClient
 from .valuation import AccountMetrics, calculate_account_metrics, calculate_margin, calculate_position_pnl
 
@@ -12,7 +13,7 @@ __all__ = [
     "FXRate", "FXRateBook", "Instrument", "InstrumentCatalogue",
     "InstrumentMetadata", "OpenPosition", "OrderRequest", "OrderStatus",
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
-    "QuoteUpdate", "Side", "TradeEvent", "TradingAccount", "TradingEngine",
+    "QuoteUpdate", "SQLiteStateStore", "Side", "TradeEvent", "TradingAccount", "TradingEngine",
     "calculate_account_metrics", "calculate_margin", "calculate_position_pnl",
     "normalize_tick", "parse_timestamp",
 ]
