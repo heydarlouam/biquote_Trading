@@ -103,6 +103,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(reset.json()["balance"], "1000")
 
 
+
+    def test_public_instrument_contract_and_camel_case_order_fields(self):
+        instrument = self.client.get("/instruments/XAUUSD")
+        self.assertEqual(instrument.status_code, 200)
+        self.assertEqual(instrument.json()["contractSize"], "100")
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "volume": "0.1", "stopLoss": "1990"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+        self.assertEqual(placed.json()["position"]["stopLoss"], "1990")
+
     def test_invalid_stops_return_400(self):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1",
