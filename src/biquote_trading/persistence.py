@@ -105,7 +105,7 @@ class SQLiteStateStore:
                 cursor.execute("INSERT INTO account_snapshots(account_id, version, payload) VALUES(?, ?, ?)",
                                (account_id, int(snapshot["account"]["version"]), payload))
                 if ip_hash is not None:
-                    cursor.execute("DELETE FROM account_creation_events WHERE created_at < datetime('now','-30 days')")
+                    cursor.execute("DELETE FROM account_creation_events WHERE julianday(created_at) < julianday('now','-30 days')")
                     count = cursor.execute(
                         "SELECT COUNT(*) FROM account_creation_events WHERE ip_hash=? AND date(created_at)=date('now')",
                         (ip_hash,),
