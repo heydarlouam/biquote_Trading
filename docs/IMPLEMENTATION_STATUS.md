@@ -2,7 +2,7 @@
 
 Date: 2026-12-14
 Branch: main
-Milestone: Domain and valuation foundation
+Milestone: Domain and market-data foundation
 
 ## Implemented
 - Immutable instrument, quote and position domain objects.
@@ -11,8 +11,17 @@ Milestone: Domain and valuation foundation
 - Bid/Ask executable close-side selection.
 - Explicit FX conversion inputs; no guessed currency conversion.
 - Margin, floating P/L, equity, free margin and margin-level calculations.
-- Stale/closed quote rejection in valuation.
-- Unit tests covering domain invariants and core valuation.
+- Tick normalization using documented Biquote REST tick fields.
+- Thread-safe latest-quote store with dynamic stale checks and source timestamp ordering protection.
+- Subscription-state market status updates.
+- SignalR client registration, automatic reconnect, resubscription and injectable backfill hook.
+- Domain tests and mocked market-data/SignalR tests are included in main-branch CI.
+
+## Not yet verified against live Biquote
+- Exact SignalR Subscribe argument signature (current implementation invokes Subscribe(symbol)).
+- Exact ReceiveTick and ReceiveSubscriptionState payload fixture.
+- Official REST tick-history endpoint for reconnect backfill.
+- Live handshake, reconnect soak and feed latency.
 
 ## Deliberately not inferred
 - Per-instrument rounding and quantization rules.
@@ -23,9 +32,17 @@ Milestone: Domain and valuation foundation
 
 These require source-backed contract details or controlled black-box evidence before being treated as production rules.
 
-## Validation
-Run the suite:
+## Install and test
+SignalR dependency:
 
-    PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
+    python -m pip install -e ".[market-data]"
 
-The read-only live API checks are separate and require the existing demo account input.
+Domain tests:
+
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_domain_*.py" -v
+
+Market-data tests:
+
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_market_data.py" -v
+
+Live API smoke tests are separate and require the existing Demo account input.
