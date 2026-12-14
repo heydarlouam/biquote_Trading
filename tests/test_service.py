@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
-from datetime import datetime, timezone
 import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from biquote_trading.catalogue import InstrumentMetadata
 from biquote_trading.domain import Instrument, Quote
@@ -85,6 +85,50 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.status_code, 200)
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
+
+    def test_cors_preflight_allows_only_configured_origin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory, TRADING_CORS_ORIGINS="https://panel.example.test"),
+                provider=FakeProvider(), runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                allowed = client.options("/api/demo/account", headers={
+                    "Origin": "https://panel.example.test",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "x-demo-key",
+                })
+                self.assertEqual(allowed.status_code, 200)
+                self.assertEqual(
+                    allowed.headers.get("access-control-allow-origin"),
+                    "https://panel.example.test",
+                )
+                blocked = client.options("/api/demo/account", headers={
+                    "Origin": "https://attacker.example",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "x-demo-key",
+                })
+                self.assertEqual(blocked.status_code, 400)
+
+    def test_websocket_rejects_unlisted_browser_origin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory, TRADING_CORS_ORIGINS="https://panel.example.test"),
+                provider=FakeProvider(), runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                with self.assertRaises(WebSocketDisconnect) as raised:
+                    with client.websocket_connect(
+                        "/ws/events", headers={"Origin": "https://attacker.example"}
+                    ):
+                        pass
+                self.assertEqual(raised.exception.code, 1008)
+
+    def test_cors_rejects_wildcard_or_non_origin_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(directory, TRADING_CORS_ORIGINS="*")
+            with self.assertRaisesRegex(ValueError, "exact HTTP"):
+                create_service(env, provider=FakeProvider(), runtime_factory=RuntimeStub)
 
     def test_requires_explicit_fx_pair_for_non_usd_instrument(self):
         with tempfile.TemporaryDirectory() as directory:
