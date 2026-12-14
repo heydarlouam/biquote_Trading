@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from .domain import ZERO, decimal_value
 
+MAX_STARTING_BALANCE = Decimal("10000000")
+
 
 @dataclass(frozen=True, slots=True)
 class AccountSettings:
