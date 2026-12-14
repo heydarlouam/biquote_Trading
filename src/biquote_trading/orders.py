@@ -47,8 +47,6 @@ class OrderRequest:
             raise ValueError("pending order requires price")
         if self.order_type is OrderType.MARKET and self.price is not None:
             raise ValueError("market order cannot specify pending price")
-        if len(self.comment) > 256:
-            raise ValueError("comment is too long")
 
 
 @dataclass(frozen=True, slots=True)
