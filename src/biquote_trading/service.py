@@ -118,6 +118,10 @@ def create_service(
             feed_symbols,
             quote_store=quotes,
             hub_url=env.get("BIQUOTE_TICK_HUB_URL", "https://biquote.io/hubs/tick"),
+            backfill=BiquoteHistoryBackfill(
+                timeout=float(env.get("BIQUOTE_HTTP_TIMEOUT_SECONDS", "10")),
+                max_age_seconds=int(env.get("QUOTE_STALE_AFTER_SECONDS", "300")),
+            ),
         )
         app = create_app(
             None,
