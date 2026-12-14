@@ -149,3 +149,10 @@ The repository now includes:
 - API account/order/position/deal fields use the camelCase names used by the Biquote reference where practical. The local service intentionally keeps admin-protected account creation rather than exposing unauthenticated account creation.
 
 These are local implementation claims, not a claim that the live SignalR handshake or all Biquote response/error edge cases have been verified. See docs/TEST_MATRIX.md for deterministic coverage and outstanding live gates.
+
+
+## 15. Live instrument and SignalR evidence (2026-12-14)
+
+The live instrument metadata workflow passed for all seven target instruments at leverage 100: BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD. All were returned as tradable, with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency. Provenance was broker for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; provenance was config for XAGUSD and XAUUSD. Evidence: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
+
+The live SignalR smoke passed for XAUUSD: history returned valid rows, the Python client connected, subscribed and received a real ReceiveTick event within the configured timeout. Evidence: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842. This verifies one symbol only; all-seven simultaneous streaming and reconnect soak remain open.
