@@ -56,6 +56,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
 
+
+    def test_authenticated_websocket_replays_events(self):
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 200, placed.text)
+        with self.client.websocket_connect("/ws/events?after=0", headers=self.headers) as websocket:
+            event = websocket.receive_json()
+            self.assertEqual(event["event_type"], "position_opened")
+            self.assertEqual(event["sequence"], 1)
+
     def test_close_all_endpoint(self):
         placed = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
@@ -105,6 +116,19 @@ class MultiAccountApiTests(unittest.TestCase):
         created = self.create_account("Account A")
         self.assertTrue(created["account_key"])
         self.assertEqual(created["balance"], "1200")
+
+
+    def test_account_websocket_uses_account_key(self):
+        account = self.create_account("Realtime account")
+        headers = {"X-API-Key": account["account_key"]}
+        placed = self.client.post("/orders", headers=headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 200, placed.text)
+        with self.client.websocket_connect("/ws/events?after=0", headers=headers) as websocket:
+            event = websocket.receive_json()
+            self.assertEqual(event["event_type"], "position_opened")
+            self.assertEqual(event["aggregate_id"], placed.json()["id"])
 
     def test_account_keys_isolate_trading_state(self):
         a = self.create_account("Account A")
