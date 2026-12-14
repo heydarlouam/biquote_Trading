@@ -75,9 +75,10 @@ The image runs as a non-root user and persists SQLite data in the `trading-data`
 - GET /positions, PATCH /positions/{position_id}
 - POST /positions/{position_id}/close, POST /positions/close-all
 - GET /history
-- WebSocket /ws/events?after=SEQUENCE
+- POST /ws/ticket (authenticated; returns a single-use browser ticket valid for 30 seconds)
+- WebSocket /ws/events?after=SEQUENCE (native clients may use X-Demo-Key/X-API-Key; browser clients use ?ticket=)
 
-The original routes and Biquote-compatible `/api/demo` aliases are available. Trading routes accept either `X-API-Key` or `X-Demo-Key`; admin account creation, key rotation and account deletion require `X-Admin-Key`. The API accepts decimal strings and numeric JSON values (strings are recommended for exact client-side decimal handling). The Biquote-compatible route prefix is /api/demo; short local aliases remain available. Order placement and close accept Idempotency-Key.
+The original routes and Biquote-compatible `/api/demo` aliases are available. Trading routes accept either `X-API-Key` or `X-Demo-Key`; admin account creation, key rotation and account deletion require `X-Admin-Key`. Browser WebSocket clients first call `POST /ws/ticket` with their account key, then connect with the one-time 30-second ticket; configure `TRADING_CORS_ORIGINS` and redact ticket query strings from proxy access logs. The API accepts decimal strings and numeric JSON values (strings are recommended for exact client-side decimal handling). The Biquote-compatible route prefix is /api/demo; short local aliases remain available. Order placement and close accept Idempotency-Key.
 
 ## Important boundaries
 
