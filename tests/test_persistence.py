@@ -60,5 +60,23 @@ class SQLitePersistenceTests(unittest.TestCase):
             store.close()
 
 
+    def test_engine_fails_closed_after_store_commit_failure(self):
+        class BrokenStore:
+            def load_snapshot(self, _account_id):
+                return None
+            def load_events(self, _account_id):
+                return ()
+            def commit(self, *_args):
+                raise OSError("disk unavailable")
+            def save_snapshot(self, *_args):
+                raise OSError("disk unavailable")
+
+        engine = TradingEngine(TradingAccount(D("1000")), store=BrokenStore())
+        with self.assertRaises(OSError):
+            engine.place_order(request(), {"XAUUSD": quote()})
+        with self.assertRaises(RuntimeError):
+            engine.place_order(request(), {"XAUUSD": quote()})
+
+
 if __name__ == "__main__":
     unittest.main()
