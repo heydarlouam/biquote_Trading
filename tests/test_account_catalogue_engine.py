@@ -216,6 +216,13 @@ class EngineTests(unittest.TestCase):
             engine.place_order(request, {"XAUUSD": self.quote})
 
 
+
+    def test_order_prices_must_match_instrument_digits(self):
+        with self.assertRaisesRegex(ValueError, "invalid_price"):
+            OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("2000.001"))
+        with self.assertRaisesRegex(ValueError, "invalid_stops"):
+            OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"), stop_loss=D("1990.001"))
+
     def test_pending_order_price_must_be_on_correct_side(self):
         invalid = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("2001"))
         with self.assertRaisesRegex(ValueError, "invalid_price"):
