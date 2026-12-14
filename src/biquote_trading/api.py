@@ -100,6 +100,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class ResetAccountBody(StrictBody):
         balance: StrictStr | Decimal | None = None
 
+    class BalanceAdjustmentBody(StrictBody):
+        amount: StrictStr | Decimal
+        operation: Literal["credit", "debit"]
+
     class UpdateAccountBody(StrictBody):
         leverage: int | None = None
         stop_out_level: StrictStr | Decimal | None = Field(default=None, alias="stopOutLevel")
@@ -314,6 +318,16 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         return {"accountId": created.account_id, "accountKey": created.account_key,
                 "note": "Send this key in X-API-Key. It is shown once and cannot be recovered.",
                 "account": account_out(created_engine)}
+
+    @app.post("/api/demo/accounts/{account_id}/balance", dependencies=[Depends(admin_authenticated)])
+    @app.post("/accounts/{account_id}/balance", dependencies=[Depends(admin_authenticated)])
+    def adjust_account_balance(account_id: str, body: BalanceAdjustmentBody):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        target_engine = guarded(lambda: registry.adjust_balance(
+            account_id, body.amount, body.operation
+        ))
+        return account_out(target_engine)
 
     @app.post("/api/demo/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
