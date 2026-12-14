@@ -73,6 +73,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Market data and resilience
 - [ ] SignalR connect, subscribe and ReceiveTick parsing.
+- Manual public-hub smoke workflow: `.github/workflows/biquote-signalr-live-smoke.yml` (dispatch with a symbol; waits up to 60 seconds for a tick).
 - [ ] Bid <= Ask, symbol and source timestamp validation.
 - [ ] Reconnect and subscription restoration.
 - [ ] Gap detection/backfill.
@@ -112,7 +113,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234021012.
+Latest complete CI run: 109 tests discovered; 102 passed and 7 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234158867.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
