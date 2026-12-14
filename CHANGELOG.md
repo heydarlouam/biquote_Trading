@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Market data adapter
+- Added documented Biquote tick normalization and a thread-safe latest-quote store.
+- Added source timestamp ordering protection while preserving same-second updates.
+- Added dynamic stale detection and subscription market-state updates.
+- Added SignalR tick client with automatic reconnect, resubscription and injectable history backfill.
+- Added fake-transport unit tests and CI coverage for the market-data adapter.
+- Documented unresolved live SignalR payload, Subscribe signature and history endpoint verification.
+
 ## Unreleased — Domain foundation
 - Added Decimal-safe domain models for instruments, quotes and positions.
 - Added instrument volume validation and executable Bid/Ask close-side selection.
