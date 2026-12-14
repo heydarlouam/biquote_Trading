@@ -62,7 +62,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         leverage: int = 100
         stop_out_level: StrictStr = "50"
         margin_call_level: StrictStr = "100"
-        name: str = "Demo Account"
+        name: str | None = None
         currency: str = "USD"
 
     class PlaceOrderBody(StrictBody):
@@ -92,10 +92,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         balance: StrictStr | None = None
 
     class UpdateAccountBody(StrictBody):
-        leverage: int
-        stop_out_level: StrictStr
-        margin_call_level: StrictStr
-        name: str
+        leverage: int | None = None
+        stop_out_level: StrictStr | None = None
+        margin_call_level: StrictStr | None = None
+        name: str | None = None
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
 
@@ -192,8 +192,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.patch("/account", dependencies=[Depends(authenticated)])
     def update_account(body: UpdateAccountBody):
-        settings = guarded(lambda: AccountSettings(body.leverage, Decimal(body.stop_out_level),
-                                                   Decimal(body.margin_call_level), body.name))
+        current = engine.account.settings
+        settings = guarded(lambda: AccountSettings(
+            current.leverage if body.leverage is None else body.leverage,
+            current.stop_out_level if body.stop_out_level is None else Decimal(body.stop_out_level),
+            current.margin_call_level if body.margin_call_level is None else Decimal(body.margin_call_level),
+            body.name if "name" in body.model_fields_set else current.name,
+        ))
         guarded(lambda: engine.update_settings(settings, quote_snapshot()))
         return {"status": "updated"}
 
