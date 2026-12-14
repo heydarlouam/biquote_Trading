@@ -158,3 +158,9 @@ Not covered by these deterministic tests:
 - Cross-process races, concurrent SQLite writers and crash injection at every transition.
 - Exact reference rounding, stop-out tie-break/boundary and every status/null combination.
 - Production load, account-scoped realtime replay and multi-tenant HTTP routing.
+
+
+## Concurrency regression tests added
+- [x] 48 concurrent requests sharing one idempotency key produce exactly one position and one open event.
+- [x] 48 concurrent close attempts against one position realize profit exactly once and emit one close event.
+- These are in-process thread races; they do not prove cross-process or multi-worker safety.
