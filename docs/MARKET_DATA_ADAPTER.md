@@ -1,6 +1,6 @@
 # Market Data Adapter — Design and Evidence
 
-Status: Live SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing verified on 2026-12-14. All-seven simultaneous streaming and reconnect soak remain unverified.
+Status: Live SignalR streaming for all seven target symbols on one connection and controlled restart/resubscribe with per-symbol history-backfill attempts verified on 2026-12-14. Unexpected network interruption and automatic-reconnect soak remain unverified.
 Branch: main
 Official reference: https://biquote.io/docs/
 
@@ -29,8 +29,8 @@ The legacy SDK documentation also described ReceiveSubscriptionState. The adapte
 
 ## Still unverified
 
-1. Simultaneous live streaming for all seven target symbols on one connection.
-2. Reconnect soak, backfill gaps beyond the 1,000-tick window and exact event ordering.
+1. Automatic reconnect after an unexpected network interruption and sustained reconnect soak.
+2. Backfill gaps beyond the 1,000-tick window and exact event ordering under sustained load.
 3. The live hub emitted a ReceiveSubscriptionState event with a non-object payload during the smoke test; the adapter logged and ignored it. This legacy event is not relied on.
 
 ## Backfill behavior
@@ -55,4 +55,5 @@ These tests use fake SignalR transport and injected HTTP responses. They verify 
 ## 2026-12-14 live Biquote verification
 - [x] All seven target instrument metadata requests passed at leverage 100: BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD, XAUUSD. All were tradable with valid contract size, volume bounds/step, digits and USD profit currency. Provenance: broker for BTCUSD/ETHUSD/UKOIL/US30/USOIL; config for XAGUSD/XAUUSD. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
 - [x] Live Python SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
-- [ ] Live streaming for all seven symbols on one connection and reconnect/backfill soak remain unverified.
+- [x] Live run 4 received a Tick for each of BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD on one SignalR connection. A controlled stop/start exercised resubscription and called the history backfill for all seven symbols without test errors. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- [ ] Unexpected network interruption/automatic reconnect soak, backfill completeness over long gaps and sustained quote freshness remain unverified.
