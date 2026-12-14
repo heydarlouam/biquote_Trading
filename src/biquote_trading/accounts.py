@@ -46,7 +46,7 @@ class TradingAccount:
         self.initial_balance = self.balance if self.initial_balance is None else decimal_value(self.initial_balance, field="initial_balance")
         if self.created_at is None:
             self.created_at = datetime.now(timezone.utc).isoformat()
-        if self.balance < ZERO:
+        if self.balance < ZERO or self.initial_balance < ZERO:
             raise ValueError("initial balance cannot be negative")
         if self.currency != "USD":
             raise ValueError("Biquote Demo Trading accounts use USD currency only")
