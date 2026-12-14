@@ -3,6 +3,7 @@
 The HTTP layer is deliberately thin: all mutations delegate to TradingEngine.
 Numeric financial values are accepted as decimal strings to avoid JSON float loss.
 """
+import asyncio
 import hmac
 from contextvars import ContextVar
 from datetime import datetime
@@ -40,7 +41,7 @@ class _EngineProxy:
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
                api_key: str | None = None, registry=None, admin_key: str | None = None):
     try:
-        from fastapi import Depends, FastAPI, Header, HTTPException
+        from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
         from fastapi.responses import JSONResponse
         from pydantic import BaseModel, ConfigDict, StrictStr
     except ImportError as exc:
@@ -289,5 +290,41 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if not 1 <= limit <= 500:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
         return [trade_out(x) for x in reversed(engine.history[-limit:])]
+
+    @app.websocket("/ws/events")
+    async def account_event_stream(websocket: WebSocket, after: int = 0):
+        key = websocket.headers.get("X-API-Key")
+        if registry is not None:
+            try:
+                event_engine = registry.get_engine(key or "")
+            except (KeyError, RuntimeError):
+                await websocket.close(code=4401)
+                return
+        else:
+            if not key or not hmac.compare_digest(key, api_key):
+                await websocket.close(code=4401)
+                return
+            event_engine = engine
+        await websocket.accept()
+        last_sequence = max(0, after)
+        try:
+            while True:
+                for event in event_engine.events:
+                    if event.sequence <= last_sequence:
+                        continue
+                    await websocket.send_json({
+                        "sequence": event.sequence, "event_type": event.event_type,
+                        "occurred_at": event.occurred_at.isoformat(),
+                        "aggregate_id": event.aggregate_id, "payload": dict(event.payload),
+                    })
+                    last_sequence = event.sequence
+                if event_engine._deleted:
+                    break
+                await asyncio.sleep(0.1)
+        except WebSocketDisconnect:
+            return
+        finally:
+            if websocket.client_state.name == "CONNECTED":
+                await websocket.close()
 
     return app
