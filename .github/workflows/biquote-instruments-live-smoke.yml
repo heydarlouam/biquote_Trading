@@ -1,6 +1,8 @@
 name: Live Biquote target-instrument metadata
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       symbols:
