@@ -1,5 +1,10 @@
 # Project Roadmap and Progress
 
+## Active priority reset — 2026-12-14
+
+The active goal is a usable Biquote-style demo trading flow: create users, set/adjust virtual balances, publish Biquote instruments and live quotes, let users open/modify/cancel/close positions, and process all market-driven lifecycle events in the engine. Defer security/rate-limit expansion, observability, multi-worker architecture, load/soak and other production-hardening work. Do not spend implementation time on those items until the core trading flow is working end to end.
+
+
 Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 
 | Phase | Status |
