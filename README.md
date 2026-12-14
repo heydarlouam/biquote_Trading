@@ -53,7 +53,8 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 
 ## HTTP routes
 
-- GET /health
+- GET /health (liveness)
+- GET /ready (feed readiness; HTTP 503 until all configured feed symbols have fresh quotes)
 - POST /accounts (admin key)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)
