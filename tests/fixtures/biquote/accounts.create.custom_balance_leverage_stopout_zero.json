@@ -1,0 +1,60 @@
+{
+  "case_id": "accounts.create.custom_balance_leverage_stopout_zero",
+  "captured_at_utc": "2026-12-14T05:35:23.0173765Z",
+  "source": "https://api.biquote.io/playground/",
+  "evidence": "OBSERVED_USER_SUPPLIED",
+  "request": {
+    "method": "POST",
+    "path": "/api/demo/accounts",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "balance": 100,
+      "leverage": 300,
+      "stopOutLevel": 0
+    }
+  },
+  "response": {
+    "status": 201,
+    "elapsed_ms": 973,
+    "body": {
+      "accountId": "<REDACTED>",
+      "accountKey": "<REDACTED_SECRET>",
+      "note": "Send this key in the X-Demo-Key header. It is shown once and cannot be recovered.",
+      "account": {
+        "id": "<REDACTED>",
+        "name": null,
+        "currency": "USD",
+        "balance": 100,
+        "equity": 100,
+        "margin": 0,
+        "freeMargin": 100,
+        "marginLevel": null,
+        "floatingProfit": 0,
+        "leverage": 300,
+        "stopOutLevel": 0,
+        "marginCallLevel": 100,
+        "openPositions": 0,
+        "pendingOrders": 0,
+        "createdAt": "2026-12-14T05:35:23.0173765Z"
+      }
+    }
+  },
+  "state_before": null,
+  "state_after": {
+    "balance": 100,
+    "equity": 100,
+    "margin": 0,
+    "freeMargin": 100,
+    "marginLevel": null,
+    "floatingProfit": 0,
+    "leverage": 300,
+    "stopOutLevel": 0,
+    "marginCallLevel": 100,
+    "openPositions": 0,
+    "pendingOrders": 0
+  },
+  "events": [],
+  "conclusion": "The Playground returned HTTP 201 and an account summary matching the submitted balance, leverage and stop-out level. Account key and account identifiers are intentionally redacted. This is a user-supplied observed capture, not an independently replayed request."
+}
