@@ -89,10 +89,7 @@ class AccountRegistry:
             raise KeyError("invalid account key")
         return self.get_engine_by_id(account_id)
 
-    def get_engine_by_id(self, account_id: str) -> TradingEngine:
-        """Resolve an active engine internally without exposing account credentials."""
-        if account_id not in self.store.list_account_ids():
-            raise KeyError(account_id)
+    def _resolve_engine(self, account_id: str) -> TradingEngine:
         with self._lock:
             cached = self._engines.get(account_id)
             if cached is not None:
@@ -102,7 +99,7 @@ class AccountRegistry:
                 return cached
             snapshot = self.store.load_snapshot(account_id)
             if snapshot is None:
-                raise RuntimeError("account snapshot is missing")
+                raise KeyError(account_id)
             account = snapshot["account"]
             engine = TradingEngine(
                 TradingAccount(Decimal("0"), currency=account["currency"], account_id=account_id),
@@ -114,6 +111,12 @@ class AccountRegistry:
             self._engines[account_id] = engine
             return engine
 
+    def get_engine_by_id(self, account_id: str) -> TradingEngine:
+        """Resolve an active engine internally without exposing account credentials."""
+        if account_id not in self.store.list_account_ids():
+            raise KeyError(account_id)
+        return self._resolve_engine(account_id)
+
     def active_engines(self) -> tuple[TradingEngine, ...]:
         """Return every non-revoked account engine, loading accounts created by other requests."""
         now = time.monotonic()
@@ -122,10 +125,12 @@ class AccountRegistry:
                 if now - self._last_sweep >= 3600:
                     self.sweep_expired_accounts()
                     self._last_sweep = now
+        # Read the account index once per market tick, not once per account.
+        account_ids = self.store.list_account_ids()
         engines = []
-        for account_id in self.store.list_account_ids():
+        for account_id in account_ids:
             try:
-                engines.append(self.get_engine_by_id(account_id))
+                engines.append(self._resolve_engine(account_id))
             except KeyError:
                 continue
         return tuple(engines)
