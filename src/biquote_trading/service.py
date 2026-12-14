@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Mapping
+from urllib.parse import urlparse
 
 from .api import create_app
 from .catalogue import BiquoteDemoInstrumentProvider, FXRateBook, InstrumentCatalogue
@@ -52,6 +53,29 @@ def _has_usd_conversion_path(currency: str, symbols: tuple[str, ...]) -> bool:
     return False
 
 
+def _cors_origins(env: Mapping[str, str]) -> tuple[str, ...]:
+    origins = tuple(dict.fromkeys(
+        item.strip() for item in env.get("TRADING_CORS_ORIGINS", "").split(",") if item.strip()
+    ))
+    for origin in origins:
+        parsed = urlparse(origin)
+        normalized = f"{parsed.scheme}://{parsed.netloc}"
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or origin != normalized
+        ):
+            raise ValueError(
+                "TRADING_CORS_ORIGINS must contain exact HTTP(S) origins without paths or wildcards"
+            )
+    return origins
+
+
 def create_service(
     environ: Mapping[str, str] | None = None,
     *,
@@ -69,6 +93,7 @@ def create_service(
     pepper = _required(env, "ACCOUNT_KEY_PEPPER", 32)
     symbols = _csv(env, "BIQUOTE_SYMBOLS", required=True)
     fx_symbols = _csv(env, "BIQUOTE_FX_SYMBOLS")
+    cors_origins = _cors_origins(env)
     instrument_leverage = int(env.get("BIQUOTE_INSTRUMENT_LEVERAGE", "100"))
     if not 1 <= instrument_leverage <= 1000:
         raise ValueError("BIQUOTE_INSTRUMENT_LEVERAGE must be between 1 and 1000")
@@ -130,6 +155,7 @@ def create_service(
             catalogue,
             registry=registry,
             admin_key=admin_key,
+            cors_origins=cors_origins,
         )
         from fastapi.responses import JSONResponse
 
@@ -153,6 +179,7 @@ def create_service(
         app.state.trading_registry = registry
         app.state.trading_quotes = quotes
         app.state.trading_catalogue = catalogue
+        app.state.trading_cors_origins = cors_origins
         app.state.trading_runtime = runtime
         app.state.trading_store = store
         original_lifespan = app.router.lifespan_context
