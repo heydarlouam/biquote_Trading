@@ -45,8 +45,9 @@ class ClosedTrade:
 class TradingEngine:
     """One-account engine; callers should create one instance per account."""
 
-    def __init__(self, account: TradingAccount, *, conversion_rates=None):
+    def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None):
         self.account = account
+        self.store = store
         self.conversion_rates = dict(conversion_rates or {})
         self._positions: dict[str, OpenPosition] = {}
         self._latest_quotes: dict[str, Quote] = {}
@@ -57,10 +58,36 @@ class TradingEngine:
         self._lock = RLock()
         self._margin_call_active = False
         self._deleted = False
+        if self.store is not None:
+            from .serialization import restore_engine
+            saved = self.store.load_snapshot(self.account.account_id)
+            if saved is not None:
+                restore_engine(self, saved, self.store.load_events(self.account.account_id))
+
+    def _idempotency_descriptor(self, value):
+        if isinstance(value, OpenPosition):
+            return {"kind": "position", "id": value.position_id}
+        if isinstance(value, PendingOrder):
+            return {"kind": "order", "id": value.order_id}
+        if isinstance(value, ClosedTrade):
+            return {"kind": "trade", "id": value.position_id, "closed_at": value.closed_at.isoformat()}
+        raise TypeError("unsupported idempotency result type")
+
+    def _persist_snapshot(self):
+        if self.store is not None:
+            from .serialization import dump_engine
+            self.store.save_snapshot(self.account.account_id, dump_engine(self))
 
     def _emit(self, event_type: str, aggregate_id: str, **payload) -> TradeEvent:
         event = TradeEvent(len(self._events) + 1, event_type, datetime.now(timezone.utc), aggregate_id, payload)
         self._events.append(event)
+        if self.store is not None:
+            from .serialization import dump_engine
+            self.store.commit(self.account.account_id, dump_engine(self), {
+                "sequence": event.sequence, "event_type": event.event_type,
+                "occurred_at": event.occurred_at.isoformat(), "aggregate_id": event.aggregate_id,
+                "payload": event.payload,
+            })
         return event
 
     def _rate_for(self, currency: str) -> Decimal:
@@ -106,6 +133,7 @@ class TradingEngine:
                 result = self._open(request, quote, reason="market")
             if idempotency_key:
                 self._idempotency[idempotency_key] = result
+                self._persist_snapshot()
             return result
 
     def _open(self, request: OrderRequest, quote: Quote, *, reason: str):
@@ -162,6 +190,7 @@ class TradingEngine:
                 if reason:
                     self._close(position_id, quote, None, reason)
             # Risk checks require a complete quote map; caller invokes evaluate_risk explicitly.
+            self._persist_snapshot()
 
     def close(self, position_id: str, quote: Quote, volume: Decimal | str | None = None, *, idempotency_key: str | None = None):
         with self._lock:
@@ -171,6 +200,7 @@ class TradingEngine:
             result = self._close(position_id, quote, volume, "user")
             if idempotency_key:
                 self._idempotency[idempotency_key] = result
+                self._persist_snapshot()
             return result
 
     def _close(self, position_id: str, quote: Quote, volume, reason: str):
@@ -206,6 +236,7 @@ class TradingEngine:
             metrics = self.snapshot(self._latest_quotes)
             if metrics.margin_level is None:
                 self._margin_call_active = False
+                self._persist_snapshot()
                 return
             level = metrics.margin_level
             if level <= self.account.settings.margin_call_level and not self._margin_call_active:
@@ -237,6 +268,7 @@ class TradingEngine:
                 self.account.balance = ZERO
                 self.account.version += 1
                 self._emit("negative_balance_reset", self.account.account_id, loss=str(loss))
+            self._persist_snapshot()
 
     def modify_order(self, order_id: str, *, price=None, volume=None, stop_loss=None, take_profit=None):
         """Modify pending order. Omitted price/volume preserve; omitted stops clear."""
