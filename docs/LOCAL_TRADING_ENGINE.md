@@ -9,6 +9,7 @@ This document describes the local execution stack currently implemented in the r
 - accounts.py: local account balance and risk settings aggregate.
 - market_data.py: Biquote tick normalization and thread-safe latest quote storage.
 - signalr.py: SignalR transport adapter, reconnect resubscription and injected backfill hook.
+- runtime.py: feed lifecycle and quote-to-execution/risk orchestration.
 - orders.py: market/pending order requests, pending triggers, executable pricing, partial close and SL/TP checks.
 - engine.py: single-account mutation boundary, matching, realized P/L, history, risk checks and event generation.
 - persistence.py: SQLite snapshots, account credential hashes and append-only event table.
@@ -97,12 +98,11 @@ Financial numbers are accepted as decimal strings. Order placement and position 
 
 The host application is responsible for:
 1. loading verified instrument metadata;
-2. starting BiquoteTickClient and routing normalized quotes into QuoteStore;
+2. creating TradingRuntime with the verified symbol list, quote store and any verified backfill callback;
 3. supplying fresh FX conversion rates for foreign profit currencies;
-4. calling TradingEngine.process_quote for each relevant quote;
-5. calling TradingEngine.evaluate_risk with a complete fresh quote snapshot;
-6. creating the FastAPI app and protecting the API key/pepper in secret storage;
-7. closing SQLiteStateStore cleanly at shutdown.
+4. starting/stopping TradingRuntime with application lifecycle;
+5. creating the FastAPI app and protecting the admin key/account-key pepper in secret storage;
+6. closing SQLiteStateStore cleanly at shutdown.
 
 The engine is not yet wired to run as a standalone daemon or worker. A production runner, health/readiness endpoints for feed and persistence, cross-process WebSocket fanout, bounded event retention and graceful shutdown remain integration tasks.
 
