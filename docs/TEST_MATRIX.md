@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 126 tests discovered; 118 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49242294603.
+Latest complete CI run: 127 tests discovered; 119 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49242629259.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -214,3 +214,10 @@ Not covered by these deterministic tests:
 - [x] Older source timestamps are rejected at the durable storage boundary; equal timestamps remain acceptable to match the feed contract.
 - [x] Market-state updates are persisted and visible to other QuoteStore instances.
 - Verified in CI run 460: 126 tests, 118 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+
+
+## Account lease fencing
+- [x] Registry exposes a current/unexpired lease ownership check.
+- [x] Runtime verifies ownership immediately before processing each account's tick; a worker that lost its lease skips that account.
+- [x] Regression test forces lease loss between account discovery and tick execution and verifies no pending order is filled by the stale worker.
+- Verified in CI run 469: 127 tests, 119 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
