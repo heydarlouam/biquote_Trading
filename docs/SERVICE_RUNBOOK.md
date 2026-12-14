@@ -86,6 +86,9 @@ The registry enforces 20 account creations per source IP per UTC day and expires
 ## 6. Health and verification
 
     curl http://127.0.0.1:8000/health
+    curl -i http://127.0.0.1:8000/ready
+
+`/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR runtime has started and every configured feed symbol has a fresh quote; it returns HTTP 200 when trading data is ready.
 
 Run deterministic tests:
 
