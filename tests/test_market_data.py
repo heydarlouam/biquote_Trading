@@ -1,0 +1,164 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal as D
+import unittest
+
+from biquote_trading.market_data import QuoteStore, normalize_tick, parse_timestamp
+from biquote_trading.signalr import BiquoteTickClient
+
+
+def tick(symbol="XAUUSD", bid="2000", ask="2001", timestamp="2026-12-14T06:00:00Z", **extra):
+    return {
+        "symbol": symbol, "bid": bid, "ask": ask, "mid": "2000.5",
+        "timestamp": timestamp, "marketState": "open", "stale": False,
+        "quoteAgeSeconds": 0, **extra,
+    }
+
+
+class FakeConnection:
+    def __init__(self):
+        self.handlers = {}
+        self.sent = []
+        self.started = False
+        self.stopped = False
+
+    def on(self, name, callback):
+        self.handlers[name] = callback
+
+    def on_open(self, callback):
+        self.open_callback = callback
+
+    def on_close(self, callback):
+        self.close_callback = callback
+
+    def on_error(self, callback):
+        self.error_callback = callback
+
+    def start(self):
+        self.started = True
+        self.open_callback()
+
+    def send(self, method, args):
+        self.sent.append((method, args))
+
+    def stop(self):
+        self.stopped = True
+
+
+class MarketDataTests(unittest.TestCase):
+    def test_normalizes_documented_tick(self):
+        q = normalize_tick(tick())
+        self.assertEqual(q.symbol, "XAUUSD")
+        self.assertEqual(q.bid, D("2000"))
+        self.assertEqual(q.ask, D("2001"))
+        self.assertEqual(q.timestamp, datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc))
+
+    def test_timestamp_requires_timezone(self):
+        with self.assertRaises(ValueError):
+            parse_timestamp("2026-12-14T06:00:00")
+
+    def test_last_quote_at_fallback(self):
+        payload = tick()
+        payload.pop("timestamp")
+        q = normalize_tick(payload)
+        self.assertEqual(q.timestamp, datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc))
+
+    def test_quote_age_over_five_minutes_is_stale(self):
+        q = normalize_tick(tick(quoteAgeSeconds=301))
+        self.assertTrue(q.stale)
+
+    def test_server_stale_flag_is_preserved(self):
+        self.assertTrue(normalize_tick(tick(stale=True)).stale)
+
+    def test_store_rejects_strictly_older_tick(self):
+        store = QuoteStore()
+        first = normalize_tick(tick(timestamp="2026-12-14T06:00:02Z"))
+        older = normalize_tick(tick(bid="1999", timestamp="2026-12-14T06:00:01Z"))
+        self.assertTrue(store.update(first).accepted)
+        result = store.update(older)
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "out_of_order")
+        self.assertEqual(store.get("XAUUSD").bid, D("2000"))
+
+    def test_store_accepts_same_second_timestamp(self):
+        store = QuoteStore()
+        store.update(normalize_tick(tick()))
+        newer = normalize_tick(tick(bid="2000.1", timestamp="2026-12-14T06:00:00Z"))
+        self.assertTrue(store.update(newer).accepted)
+        self.assertEqual(store.get("XAUUSD").bid, D("2000.1"))
+
+    def test_store_marks_old_quote_stale_at_read_time(self):
+        store = QuoteStore(stale_after_seconds=300)
+        old = normalize_tick(tick(timestamp="2026-12-14T05:54:00Z"))
+        store.update(old)
+        now = datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc)
+        self.assertTrue(store.get("XAUUSD", now=now).stale)
+
+    def test_snapshot_is_symbol_keyed(self):
+        store = QuoteStore()
+        store.update(normalize_tick(tick()))
+        self.assertIn("XAUUSD", store.snapshot())
+
+
+class SignalRClientTests(unittest.TestCase):
+    def setUp(self):
+        self.connection = FakeConnection()
+        self.quotes = QuoteStore()
+        self.received = []
+        self.states = []
+        self.backfills = []
+        self.client = BiquoteTickClient(
+            ["xauusd", "BTCUSD"],
+            connection_factory=lambda _url: self.connection,
+            quote_store=self.quotes,
+            on_quote=self.received.append,
+            on_state=lambda symbol, state: self.states.append((symbol, state)),
+            backfill=lambda symbol, since: self.backfills.append((symbol, since)) or [],
+        )
+
+    def test_start_subscribes_all_symbols(self):
+        self.client.start()
+        self.assertEqual(
+            self.connection.sent,
+            [("Subscribe", ["XAUUSD"]), ("Subscribe", ["BTCUSD"])],
+        )
+
+    def test_receive_tick_updates_store_and_callback(self):
+        self.client.start()
+        self.connection.handlers["ReceiveTick"]([tick()])
+        self.assertEqual(len(self.received), 1)
+        self.assertEqual(self.quotes.get("XAUUSD").bid, D("2000"))
+
+    def test_unsubscribed_symbol_is_ignored(self):
+        self.client.start()
+        self.connection.handlers["ReceiveTick"]([tick(symbol="EURUSD")])
+        self.assertEqual(len(self.received), 0)
+
+    def test_subscription_state_is_reported(self):
+        self.client.start()
+        self.connection.handlers["ReceiveSubscriptionState"]([{"symbol": "XAUUSD", "marketState": "closed"}])
+        self.assertEqual(self.states, [("XAUUSD", "closed")])
+
+    def test_reconnect_resubscribes_and_backfills_from_last_timestamp(self):
+        self.client.start()
+        self.connection.handlers["ReceiveTick"]([tick()])
+        self.connection.open_callback()
+        self.assertEqual(len(self.connection.sent), 4)
+        self.assertEqual(self.backfills[0][0], "XAUUSD")
+        self.assertEqual(
+            self.backfills[0][1],
+            datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc),
+        )
+
+    def test_stop_stops_transport(self):
+        self.client.start()
+        self.client.stop()
+        self.assertTrue(self.connection.stopped)
+        self.assertFalse(self.client.is_started)
+
+    def test_invalid_hub_url_rejected(self):
+        with self.assertRaises(ValueError):
+            BiquoteTickClient(["XAUUSD"], hub_url="not-a-url")
+
+
+if __name__ == "__main__":
+    unittest.main()
