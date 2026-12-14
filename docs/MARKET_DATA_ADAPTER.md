@@ -1,6 +1,6 @@
 # Market Data Adapter — Design and Evidence
 
-Status: Live SignalR streaming for all seven target symbols on one connection and controlled restart/resubscribe with per-symbol history-backfill attempts verified on 2026-12-14. Unexpected network interruption and automatic-reconnect soak remain unverified.
+Status: Live SignalR streaming for all seven target symbols on one connection and controlled restart/resubscribe with per-symbol history-backfill attempts verified on 2026-12-14. The adapter now parses batched/nested SignalR event arguments and runs history backfill after initial connect and reconnect. Unexpected network interruption and automatic-reconnect soak remain unverified.
 Branch: main
 Official reference: https://biquote.io/docs/
 
@@ -14,14 +14,14 @@ Official reference: https://biquote.io/docs/
 
 The current tick model includes symbol, bid, ask, mid, timestamp, marketState, stale, quoteAgeSeconds and lastQuoteAt. Source timestamps have whole-second precision and there are no sequence numbers. Reconnect therefore resubscribes and backfills recent history.
 
-The legacy SDK documentation also described ReceiveSubscriptionState. The adapter keeps an optional handler for this event, but does not depend on it because it is not part of the current public hub contract.
+The legacy SDK documentation also described ReceiveSubscriptionState. Live verification observed this event as a nested array of state objects. The adapter accepts that shape (as well as a single object) and applies the reported state when a quote is already available. Execution remains fail-closed when market state is unknown.
 
 ## Implemented
 
 - normalize_tick: validates symbol, Bid/Ask, timezone-aware timestamp and stale metadata.
 - QuoteStore: thread-safe latest quote store with a five-minute stale/closed threshold.
 - Strictly older source timestamps are rejected; equal timestamps are accepted because source timestamp precision is only one second.
-- BiquoteTickClient: subscribes all symbols in one string-array invocation, unsubscribes on stop and resubscribes on reconnect.
+- BiquoteTickClient: subscribes all symbols in one string-array invocation, handles SignalR tuple/list wrappers and multi-tick batches, unsubscribes on stop, and resubscribes on reconnect.\n- Initial-connect and reconnect history backfills run on a daemon worker so REST history requests do not block the SignalR receive callback.
 - BiquoteHistoryBackfill: fetches up to 1,000 historical ticks, filters to the reconnect cursor and the last five minutes, and returns them oldest first.
 - TradingRuntime: routes accepted quotes into pending-order fills, SL/TP checks and account risk evaluation.
 - SignalR dependency is optional: pip install -e ".[market-data]".
@@ -35,7 +35,7 @@ The legacy SDK documentation also described ReceiveSubscriptionState. The adapte
 
 ## Backfill behavior
 
-The callback receives a symbol and the last stored source timestamp (or None if no quote exists). BiquoteHistoryBackfill requests the documented REST history endpoint, filters out records older than the reconnect cursor and older than five minutes, normalizes missing symbol/marketState/stale fields, and yields oldest-first mappings accepted by normalize_tick.
+The callback receives a symbol and the last stored source timestamp (or None if no quote exists). BiquoteHistoryBackfill requests the documented REST history endpoint, filters out records older than the cursor and older than the configured maximum age, normalizes missing symbol and stale fields, and yields oldest-first mappings accepted by normalize_tick. It does not invent `marketState=open`: when history omits market state, the quote remains `unknown` until an authoritative live tick or subscription-state event supplies it. If a known state already exists for the symbol, backfill preserves it.
 
 ## Local validation
 

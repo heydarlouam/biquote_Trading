@@ -150,9 +150,15 @@ class SignalRClientTests(unittest.TestCase):
 
     def test_receive_tick_updates_store_and_callback(self):
         self.client.start()
-        self.connection.handlers["ReceiveTick"]([tick()])
+        self.connection.handlers["ReceiveTick"](([tick()],))
         self.assertEqual(len(self.received), 1)
         self.assertEqual(self.quotes.get("XAUUSD").bid, D("2000"))
+
+    def test_receive_tick_accepts_nested_batch_with_multiple_symbols(self):
+        self.client.start()
+        self.connection.handlers["ReceiveTick"](([[tick(), tick(symbol="BTCUSD")]],))
+        self.assertEqual({quote.symbol for quote in self.received}, {"XAUUSD", "BTCUSD"})
+        self.assertEqual(len(self.quotes), 2)
 
     def test_unsubscribed_symbol_is_ignored(self):
         self.client.start()
@@ -162,18 +168,28 @@ class SignalRClientTests(unittest.TestCase):
     def test_subscription_state_is_reported_and_applied(self):
         self.client.start()
         self.connection.handlers["ReceiveTick"]([tick()])
-        self.connection.handlers["ReceiveSubscriptionState"]([{"symbol": "XAUUSD", "marketState": "closed"}])
+        self.connection.handlers["ReceiveSubscriptionState"](([[{"symbol": "XAUUSD", "state": "closed"}]],))
         self.assertEqual(self.states, [("XAUUSD", "closed")])
         self.assertEqual(self.quotes.get("XAUUSD").market_state, "closed")
 
+    def test_initial_connection_backfills_every_configured_symbol(self):
+        self.client.start()
+        self.client._backfill_thread.join(timeout=2)
+        self.assertEqual(
+            self.backfills,
+            [("XAUUSD", None), ("BTCUSD", None)],
+        )
+
     def test_reconnect_resubscribes_and_backfills_from_last_timestamp(self):
         self.client.start()
+        self.client._backfill_thread.join(timeout=2)
         self.connection.handlers["ReceiveTick"]([tick()])
         self.connection.open_callback()
+        self.client._backfill_thread.join(timeout=2)
         self.assertEqual(len(self.connection.sent), 2)
-        self.assertEqual(self.backfills[0][0], "XAUUSD")
+        self.assertEqual(self.backfills[2][0], "XAUUSD")
         self.assertEqual(
-            self.backfills[0][1],
+            self.backfills[2][1],
             datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc),
         )
 
@@ -214,7 +230,8 @@ class SignalRClientTests(unittest.TestCase):
         result = backfill("XAUUSD", now - timedelta(seconds=20))
         self.assertEqual(len(result), 2)
         self.assertEqual([x["bid"] for x in result], [D("2000.1"), D("2000.2")])
-        self.assertTrue(all(x["marketState"] == "open" for x in result))
+        self.assertTrue(all("marketState" not in row for row in result))
+        self.assertEqual(normalize_tick(result[0]).market_state, "unknown")
         self.assertIn("https://mirror.biquote.test/api/XAUUSD/history?count=50", requests[0][0])
 
     def test_history_backfill_skips_malformed_rows_and_keeps_valid_rows(self):

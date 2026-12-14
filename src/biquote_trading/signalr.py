@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from threading import RLock
+from threading import RLock, Thread
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
@@ -44,7 +44,7 @@ def _signalrcore_factory(url: str):
 
 
 class BiquoteHistoryBackfill:
-    """Fetch and normalize recent historical ticks after a SignalR reconnect."""
+    """Fetch and normalize recent historical ticks after connect or reconnect."""
 
     def __init__(self, *, base_url: str = "https://biquote.io", count: int = 1000,
                  timeout: float = 10.0, max_age_seconds: int = 300, opener=None):
@@ -104,7 +104,6 @@ class BiquoteHistoryBackfill:
                 continue
             tick["timestamp"] = timestamp.isoformat()
             tick["symbol"] = normalized.symbol
-            tick.setdefault("marketState", "open")
             tick.setdefault("stale", False)
             result.append(tick)
         result.sort(key=lambda item: item["timestamp"])
@@ -145,7 +144,6 @@ class BiquoteTickClient:
         self._connection: Any | None = None
         self._lock = RLock()
         self._started = False
-        self._connected_once = False
         self._closed_by_user = False
 
     def start(self) -> None:
@@ -186,15 +184,31 @@ class BiquoteTickClient:
     def _handle_open(self) -> None:
         with self._lock:
             connection = self._connection
-            reconnect = self._connected_once
-            self._connected_once = True
             closed_by_user = self._closed_by_user
         if connection is None or closed_by_user:
             return
         # Hub contract takes one string[] argument, not one symbol per invocation.
         connection.send(self._subscribe_method, [list(self.symbols)])
-        if reconnect:
-            self._run_backfill()
+        # History is a recovery/fallback path, not a reason to block the hub's
+        # receive thread. Run it after every successful connection, including
+        # the first one, while live SignalR events continue to be processed.
+        self._start_backfill()
+
+    def _start_backfill(self) -> None:
+        if self._backfill is None:
+            return
+        with self._lock:
+            current = getattr(self, "_backfill_thread", None)
+            if current is not None and current.is_alive():
+                logger.debug("Skipping overlapping Biquote history backfill")
+                return
+            thread = Thread(
+                target=self._run_backfill,
+                name="biquote-history-backfill",
+                daemon=True,
+            )
+            self._backfill_thread = thread
+        thread.start()
 
     def _run_backfill(self) -> None:
         if self._backfill is None:
@@ -208,24 +222,46 @@ class BiquoteTickClient:
                 logger.exception("Market-data backfill failed for %s", symbol)
 
     @staticmethod
-    def _unwrap_message(args: Any) -> Mapping[str, Any]:
-        value = args
-        if isinstance(value, (list, tuple)):
-            if len(value) != 1:
-                raise ValueError("expected one SignalR event argument")
-            value = value[0]
-        if not isinstance(value, Mapping):
-            raise ValueError("SignalR event payload must be an object")
-        return value
+    def _unwrap_messages(args: Any) -> tuple[Mapping[str, Any], ...]:
+        """Flatten SignalR's argument wrapper and batched/nested event arrays.
+
+        signalrcore delivers the hub arguments as a tuple. Biquote sends
+        ReceiveTick as an array of tick objects and may wrap
+        ReceiveSubscriptionState in an additional array.
+        """
+        messages: list[Mapping[str, Any]] = []
+        pending = [args]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, Mapping):
+                messages.append(value)
+            elif isinstance(value, (list, tuple)):
+                pending.extend(reversed(value))
+        if not messages:
+            raise ValueError("SignalR event payload contains no objects")
+        return tuple(messages)
 
     def _handle_tick(self, args: Any) -> None:
         try:
-            payload = self._unwrap_message(args)
-            self._accept_tick(payload, source="signalr")
+            payloads = self._unwrap_messages(args)
         except Exception:
             logger.exception("Ignoring malformed Biquote ReceiveTick event")
+            return
+        for payload in payloads:
+            try:
+                self._accept_tick(payload, source="signalr")
+            except Exception:
+                logger.exception("Ignoring malformed Biquote ReceiveTick item")
 
     def _accept_tick(self, payload: Mapping[str, Any], *, source: str) -> None:
+        # REST history does not necessarily include marketState. Never infer
+        # that a market is open; preserve a state already learned from a live
+        # tick or subscription-state event, otherwise leave it unknown.
+        if source == "backfill" and not payload.get("marketState"):
+            symbol = payload.get("symbol")
+            current = self.quotes.get(symbol) if isinstance(symbol, str) else None
+            if current is not None:
+                payload = {**payload, "marketState": current.market_state}
         quote = normalize_tick(payload)
         if quote.symbol not in self.symbols:
             logger.debug("Ignoring unsubscribed symbol %s from %s", quote.symbol, source)
