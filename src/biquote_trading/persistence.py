@@ -135,6 +135,15 @@ class SQLiteStateStore:
                 )
         return row[0] if row else None
 
+    def touch_account(self, account_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE account_credentials SET last_used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                "WHERE account_id=? AND revoked=0",
+                (account_id,),
+            )
+            return cursor.rowcount == 1
+
     def replace_account_key(self, account_id: str, key_hash: str) -> None:
         with self._lock:
             cursor = self._connection.execute(
