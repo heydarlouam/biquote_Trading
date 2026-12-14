@@ -31,7 +31,9 @@ Inspected Biquote client methods include tick/latest/OHLC/symbols/search/active/
 
 ## 3. Market data and SignalR
 - Tick hub: https://biquote.io/hubs/tick
-- Client Subscribe; tick callback ReceiveTick.
+- Client Subscribe(symbols: string[]) with all symbols passed as one array argument; Unsubscribe(symbols: string[]) removes the same array.
+- Tick callback ReceiveTick.
+- REST tick history: GET /api/{symbol}/history?count=1..1000; records are oldest-first, newest last.
 - Account realtime: SubscribeAccount(accountKey), ReceiveTrade and ReceiveAccount; snapshots described as approximately once per second.
 - CFD last/volume may be zero; use bid/ask or mid.
 - Payload may include marketState, stale and quoteAgeSeconds.
@@ -129,6 +131,21 @@ Implement trading locally. Biquote is the market-data source and reference, not 
 - After reconnect, clients must resubscribe and backfill short gaps from the symbol tick-history endpoint.
 - Tick subscription seeding includes a subscription-state event with open/closed/unknown state according to the SDK changelog.
 - Account subscription uses SubscribeAccount(accountKey), ReceiveTrade and ReceiveAccount. Account snapshots are approximately once per second; clients must subscribe again after reconnect.
+- ReceiveSubscriptionState is retained as a legacy SDK/observed event handler, not treated as part of the current public tick hub contract.
 
 ## 13. SDK implementation notes
 The Python client is a thin requests.Session wrapper with configurable base URL, optional X-API-Key and 10-second default timeout. BiquoteError exposes status, path, code and detail. Account-scoped calls send X-Demo-Key. The JavaScript package uses global fetch, has zero declared runtime dependencies and requires Node >=18. The SDK does not implement a local matching engine or account SignalR consumer.
+
+
+## 14. Local implementation alignment (2026-12-14)
+
+The repository now includes:
+- BiquoteDemoInstrumentProvider calling GET /api/demo/instruments/{symbol}?leverage=...
+- BiquoteTickClient using the documented single-array Subscribe/Unsubscribe invocation.
+- BiquoteHistoryBackfill calling the official symbol history endpoint after reconnect, limited to 1,000 records and a five-minute replay window.
+- TradingRuntime connecting tick events to pending fills, SL/TP evaluation, risk evaluation and FXRateBook updates from six-character currency/asset pairs.
+- AccountRegistry enforcing USD accounts, default 10,000/max 10,000,000 starting balance, 20 creations per IP per UTC day and 30-day inactivity expiry.
+- Admin-only account creation, per-account HMAC-key authentication, key rotation/revocation, and an account-scoped WebSocket event/valuation stream.
+- API account/order/position/deal fields use the camelCase names used by the Biquote reference where practical. The local service intentionally keeps admin-protected account creation rather than exposing unauthenticated account creation.
+
+These are local implementation claims, not a claim that the live SignalR handshake or all Biquote response/error edge cases have been verified. See docs/TEST_MATRIX.md for deterministic coverage and outstanding live gates.
