@@ -229,6 +229,21 @@ class SignalRClientTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual([row["bid"] for row in result], ["2000.1", "2000.3"])
 
+    def test_history_backfill_accepts_empty_ticks_envelope(self):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return b'{"ticks": []}'
+
+        backfill = BiquoteHistoryBackfill(
+            base_url="https://mirror.biquote.test",
+            opener=lambda _request, timeout: Response(),
+        )
+        self.assertEqual(backfill("XAUUSD", None), ())
+
     def test_history_backfill_rejects_invalid_count(self):
         with self.assertRaises(ValueError):
             BiquoteHistoryBackfill(count=1001)
