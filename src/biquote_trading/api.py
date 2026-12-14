@@ -124,7 +124,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.url.path.startswith(prefix + "/") and request.method in {"POST", "DELETE"}
                 for prefix in admin_prefixes
             )
-            if request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
+            if request.method == "OPTIONS" or request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
             try:
