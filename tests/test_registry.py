@@ -98,12 +98,16 @@ class AccountRegistryTests(unittest.TestCase):
             owned_a = registry_a.iter_engines()
             self.assertEqual(len(owned_a), 1)
             self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
+            self.assertTrue(registry_a.owns_processing_lease(created.account_id))
+            self.assertFalse(registry_b.owns_processing_lease(created.account_id))
             self.assertEqual(registry_b.iter_engines(), ())
 
             self.assertEqual(registry_a.release_owned_leases(), 1)
             owned_b = registry_b.iter_engines()
             self.assertEqual(len(owned_b), 1)
             self.assertEqual(store_b.account_lease_owner(created.account_id), registry_b._worker_id)
+            self.assertTrue(registry_b.owns_processing_lease(created.account_id))
+            self.assertFalse(registry_a.owns_processing_lease(created.account_id))
 
             store_b._connection.execute(
                 "UPDATE account_credentials SET lease_until=datetime('now','-1 seconds') WHERE account_id=?",
@@ -112,6 +116,8 @@ class AccountRegistryTests(unittest.TestCase):
             owned_a_after_expiry = registry_a.iter_engines()
             self.assertEqual(len(owned_a_after_expiry), 1)
             self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
+            self.assertTrue(registry_a.owns_processing_lease(created.account_id))
+            self.assertFalse(registry_b.owns_processing_lease(created.account_id))
             self.assertEqual(registry_b.iter_engines(), ())
 
             registry_a.release_owned_leases()
