@@ -2,6 +2,16 @@
 
 Check a scenario only after an automated test exists, passes, and its result is recorded. Initial expectations are provisional until verified against the reference.
 
+## Read-only live API smoke tests
+- [ ] Existing account summary: `GET /api/demo/account` returns JSON with core fields.
+- [ ] Existing account positions: `GET /api/demo/positions` succeeds.
+- [ ] Existing account orders: `GET /api/demo/orders` succeeds.
+- [ ] Existing account history: `GET /api/demo/history` succeeds.
+- [ ] Missing `X-Demo-Key` is rejected.
+- [ ] Optional known-symbol instrument lookup succeeds.
+- Implementation: `tests/test_demo_api_readonly.py`; manual workflow: `.github/workflows/biquote-demo-smoke.yml`.
+- Status: implemented, awaiting first live GitHub Actions run. Do not mark the cases passed before reviewing the run.
+
 ## Accounts
 - [ ] Create with defaults; capture response and one-time key behavior.
 - [x] Create with custom balance/leverage/risk settings — one observed Playground capture (balance=100, leverage=300, stopOutLevel=0; HTTP 201); sanitized fixture: `tests/fixtures/biquote/accounts.create.custom_balance_leverage_stopout_zero.json`.
