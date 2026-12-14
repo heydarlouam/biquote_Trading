@@ -228,6 +228,14 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid_price"):
             self.engine.place_order(invalid, {"XAUUSD": self.quote})
 
+
+    def test_starting_balance_cap_applies_to_creation_and_reset(self):
+        with self.assertRaisesRegex(ValueError, "10000000"):
+            TradingAccount(D("10000001"))
+        account = TradingAccount(D("1000"))
+        with self.assertRaisesRegex(ValueError, "10000000"):
+            account.reset("10000001")
+
     def test_account_currency_is_usd_only(self):
         with self.assertRaises(ValueError):
             TradingAccount(D("1000"), currency="EUR")
