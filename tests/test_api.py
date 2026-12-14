@@ -71,9 +71,9 @@ class ApiTests(unittest.TestCase):
         placed = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(placed.status_code, 200, placed.text)
+        self.assertEqual(placed.status_code, 201, placed.text)
         response = self.client.post("/positions/close-all", headers=self.headers)
-        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(len(response.json()["deals"]), 1)
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
@@ -116,7 +116,7 @@ class MultiAccountApiTests(unittest.TestCase):
         response = self.client.post("/accounts", headers={
             "X-Admin-Key": "admin-secret-key-at-least-24-characters"
         }, json={"balance": "1200", "name": name})
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
     def test_account_creation_is_admin_only(self):
