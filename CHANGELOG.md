@@ -10,6 +10,7 @@
 - Added authenticated FastAPI routes for account settings/reset/delete, instrument catalogue, orders, positions, close-all and history.
 - Added registry-backed admin account creation and per-account API-key isolation.
 - Added authenticated account-scoped WebSocket event replay using a sequence cursor.
+- Added TradingRuntime to route accepted feed ticks into order fills, SL/TP checks and account risk evaluation.
 - Added account registry, persistence recovery and HTTP API tests.
 
 ## Unreleased — Local trading core
