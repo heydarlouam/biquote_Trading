@@ -82,6 +82,27 @@ class ServiceFactoryTests(unittest.TestCase):
             self.assertEqual(app.state.trading_runtime.symbols, ("EURJPY", "USDJPY"))
             app.state.trading_store.close()
 
+
+    def test_accepts_triangulated_fx_conversion_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(
+                directory, BIQUOTE_SYMBOLS="EURJPY", BIQUOTE_FX_SYMBOLS="EURGBP,GBPUSD"
+            )
+            app = create_service(
+                env, provider=FakeProvider("EUR"), runtime_factory=RuntimeStub
+            )
+            self.assertEqual(app.state.trading_runtime.symbols, ("EURJPY", "EURGBP", "GBPUSD"))
+            app.state.trading_store.close()
+
+    def test_trade_symbol_can_supply_its_own_fx_conversion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(directory, BIQUOTE_SYMBOLS="EURUSD")
+            app = create_service(
+                env, provider=FakeProvider("EUR"), runtime_factory=RuntimeStub
+            )
+            self.assertEqual(app.state.trading_runtime.symbols, ("EURUSD",))
+            app.state.trading_store.close()
+
     def test_required_secrets_fail_fast(self):
         with tempfile.TemporaryDirectory() as directory:
             env = self.environment(directory)
