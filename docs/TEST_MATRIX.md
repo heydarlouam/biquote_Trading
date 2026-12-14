@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete deterministic CI run: 63 tests passed (13 domain/valuation, 16 market-data, 24 account/catalogue/engine, 3 SQLite persistence, 5 HTTP API and 2 registry). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49228053821.
+Latest complete deterministic CI run: 65 tests passed (13 domain/valuation, 16 market-data, 24 account/catalogue/engine, 3 SQLite persistence, 7 HTTP API including multi-account isolation, and 2 registry). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49228346628.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -130,6 +130,7 @@ Covered locally:
 - [x] Fail-closed behavior after persistence write failure.
 - [x] Hashed account-key registry, restart lookup and revocation.
 - [x] API authentication, market order, close, close-all, unknown instrument and malformed decimal validation.
+- [x] Admin-only account creation, per-account API key isolation and account-key revocation.
 
 Not covered by these deterministic tests:
 - Live SignalR handshake, raw hub payloads and Subscribe signature.
