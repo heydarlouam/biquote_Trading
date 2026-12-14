@@ -11,7 +11,7 @@ from typing import Literal
 
 from .accounts import AccountSettings
 from .catalogue import InstrumentCatalogue
-from .domain import Side
+from .domain import Side, decimal_value
 from .market_data import QuoteStore
 from .orders import OrderRequest, OrderType
 from .registry import AccountLimitError
@@ -243,8 +243,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         current = engine.account.settings
         settings = guarded(lambda: AccountSettings(
             current.leverage if body.leverage is None else body.leverage,
-            current.stop_out_level if body.stop_out_level is None else Decimal(body.stop_out_level),
-            current.margin_call_level if body.margin_call_level is None else Decimal(body.margin_call_level),
+            current.stop_out_level if body.stop_out_level is None else decimal_value(body.stop_out_level, field="stop_out_level"),
+            current.margin_call_level if body.margin_call_level is None else decimal_value(body.margin_call_level, field="margin_call_level"),
             body.name if "name" in body.model_fields_set else current.name,
         ))
         guarded(lambda: engine.update_settings(settings, quote_snapshot()))
