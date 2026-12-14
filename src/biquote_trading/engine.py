@@ -127,16 +127,17 @@ class TradingEngine:
             if request.order_type is not OrderType.MARKET:
                 pending = PendingOrder(request)
                 self._pending[pending.order_id] = pending
+                if idempotency_key:
+                    self._idempotency[idempotency_key] = pending
                 self._emit("order_placed", pending.order_id, symbol=request.instrument.symbol, status="pending")
                 result = pending
             else:
-                result = self._open(request, quote, reason="market")
+                result = self._open(request, quote, reason="market", idempotency_key=idempotency_key)
             if idempotency_key:
-                self._idempotency[idempotency_key] = result
                 self._persist_snapshot()
             return result
 
-    def _open(self, request: OrderRequest, quote: Quote, *, reason: str):
+    def _open(self, request: OrderRequest, quote: Quote, *, reason: str, idempotency_key: str | None = None):
         self._ensure_active()
         if not request.instrument.tradable:
             raise ValueError("instrument is not tradable")
@@ -157,6 +158,8 @@ class TradingEngine:
         position = Position(request.instrument, request.side, request.volume, price, self.account.settings.leverage)
         opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit)
         self._positions[opened.position_id] = opened
+        if idempotency_key:
+            self._idempotency[idempotency_key] = opened
         self._emit("position_opened", opened.position_id, symbol=request.instrument.symbol, side=request.side.value,
                    volume=str(request.volume), price=str(price), reason=reason)
         return opened
@@ -177,13 +180,12 @@ class TradingEngine:
             self._latest_quotes[quote.symbol] = quote
             for order_id, order in tuple(self._pending.items()):
                 if pending_triggered(order.request, quote):
+                    self._pending.pop(order_id)
                     try:
                         opened = self._open(order.request, quote, reason="pending")
                     except (ValueError, LookupError):
-                        self._pending.pop(order_id)
                         self._emit("order_rejected", order_id, reason="insufficient_margin")
                     else:
-                        self._pending.pop(order_id)
                         self._emit("order_filled", order_id, position_id=opened.position_id)
             for position_id, opened in tuple(self._positions.items()):
                 reason = triggered_exit(opened, quote)
@@ -197,13 +199,12 @@ class TradingEngine:
             self._ensure_active()
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._idempotency[idempotency_key]
-            result = self._close(position_id, quote, volume, "user")
+            result = self._close(position_id, quote, volume, "user", idempotency_key=idempotency_key)
             if idempotency_key:
-                self._idempotency[idempotency_key] = result
                 self._persist_snapshot()
             return result
 
-    def _close(self, position_id: str, quote: Quote, volume, reason: str):
+    def _close(self, position_id: str, quote: Quote, volume, reason: str, *, idempotency_key: str | None = None):
         opened = self._positions.get(position_id)
         if opened is None:
             raise KeyError(position_id)
@@ -225,6 +226,8 @@ class TradingEngine:
             reduced = Position(opened.position.instrument, opened.position.side, remaining,
                                opened.position.entry_price, opened.position.leverage)
             self._positions[position_id] = OpenPosition(reduced, position_id, opened.stop_loss, opened.take_profit, opened.opened_at)
+        if idempotency_key:
+            self._idempotency[idempotency_key] = self._history[-1]
         self._emit("position_closed" if full else "position_partially_closed", position_id,
                    symbol=opened.position.instrument.symbol, volume=str(closed_volume),
                    price=str(exit_price), profit=str(pnl), reason=reason)
@@ -317,9 +320,8 @@ class TradingEngine:
             self._ensure_active()
             self._positions.clear()
             self._pending.clear()
-            self._emit("account_deleted", self.account.account_id)
             self._deleted = True
-            self._persist_snapshot()
+            self._emit("account_deleted", self.account.account_id)
 
     @property
     def positions(self) -> tuple[OpenPosition, ...]:
