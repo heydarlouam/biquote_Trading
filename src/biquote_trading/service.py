@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Mapping
 
@@ -107,9 +108,24 @@ def create_service(
         app.state.trading_catalogue = catalogue
         app.state.trading_runtime = runtime
         app.state.trading_store = store
-        app.add_event_handler("startup", runtime.start)
-        app.add_event_handler("shutdown", runtime.stop)
-        app.add_event_handler("shutdown", store.close)
+        original_lifespan = app.router.lifespan_context
+
+        @asynccontextmanager
+        async def service_lifespan(application):
+            try:
+                async with original_lifespan(application):
+                    started = False
+                    try:
+                        runtime.start()
+                        started = True
+                        yield
+                    finally:
+                        if started:
+                            runtime.stop()
+            finally:
+                store.close()
+
+        app.router.lifespan_context = service_lifespan
         return app
     except Exception:
         store.close()
