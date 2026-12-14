@@ -30,6 +30,27 @@ def _csv(env: Mapping[str, str], key: str, *, required: bool = False) -> tuple[s
     return values
 
 
+def _has_usd_conversion_path(currency: str, symbols: tuple[str, ...]) -> bool:
+    graph: dict[str, set[str]] = {}
+    for symbol in symbols:
+        if len(symbol) != 6 or not symbol.isalpha():
+            continue
+        base, quote = symbol[:3], symbol[3:]
+        graph.setdefault(base, set()).add(quote)
+        graph.setdefault(quote, set()).add(base)
+    pending = [currency]
+    visited = {currency}
+    while pending:
+        current = pending.pop()
+        if current == "USD":
+            return True
+        for neighbor in graph.get(current, ()):
+            if neighbor not in visited:
+                visited.add(neighbor)
+                pending.append(neighbor)
+    return False
+
+
 def create_service(
     environ: Mapping[str, str] | None = None,
     *,
@@ -64,9 +85,10 @@ def create_service(
         for item in catalogue.list(tradable_only=True)
         if item.instrument.profit_currency != "USD"
     })
+    configured_rate_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
     missing_fx = [
         currency for currency in non_usd
-        if not ({currency + "USD", "USD" + currency} & set(fx_symbols))
+        if not _has_usd_conversion_path(currency, configured_rate_symbols)
     ]
     if missing_fx:
         raise ValueError(
