@@ -284,6 +284,20 @@ class TradingEngine:
                 self._emit("negative_balance_reset", self.account.account_id, loss=str(loss))
             self._persist_snapshot()
 
+    def close_all(self, quotes: Mapping[str, Quote]):
+        """Close all currently quoting positions; skip unavailable/closed markets."""
+        with self._lock:
+            self._ensure_active()
+            self._latest_quotes.update(quotes)
+            closed = []
+            for position_id, opened in tuple(self._positions.items()):
+                quote = quotes.get(opened.position.instrument.symbol)
+                if quote is None or quote.stale or quote.market_state != "open":
+                    continue
+                closed.append(self._close(position_id, quote, None, "user"))
+            self._persist_snapshot()
+            return tuple(closed)
+
     def modify_order(self, order_id: str, *, price=None, volume=None, stop_loss=None, take_profit=None):
         """Modify pending order. Omitted price/volume preserve; omitted stops clear."""
         with self._lock:
