@@ -1,12 +1,11 @@
-"""Optional authenticated FastAPI adapter for a single local demo account.
+"""Optional authenticated FastAPI adapter for local single- and multi-account demo trading.
 
-The HTTP layer is deliberately thin: all mutations delegate to TradingEngine.
+The transport is deliberately thin: all mutations delegate to TradingEngine.
 Numeric financial values are accepted as decimal strings to avoid JSON float loss.
 """
 import asyncio
 import hmac
 from contextvars import ContextVar
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
