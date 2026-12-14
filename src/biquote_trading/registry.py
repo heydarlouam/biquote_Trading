@@ -46,6 +46,8 @@ class AccountRegistry:
         self._engines: dict[str, TradingEngine] = {}
         self._lock = RLock()
         self._last_sweep = 0.0
+        self._worker_id = secrets.token_urlsafe(24)
+        self.lease_ttl_seconds = 15
 
     def _key_hash(self, key: str) -> str:
         return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -149,10 +151,18 @@ class AccountRegistry:
         engines = []
         for account_id in account_ids:
             try:
+                if not self.store.claim_account_lease(
+                    account_id, self._worker_id, self.lease_ttl_seconds
+                ):
+                    continue
                 engines.append(self._resolve_engine(account_id))
             except KeyError:
                 continue
         return tuple(engines)
+
+    def release_owned_leases(self) -> int:
+        """Release market-processing ownership during graceful shutdown."""
+        return self.store.release_account_leases(self._worker_id)
 
     def delete_account(self, account_key: str) -> None:
         engine = self.get_engine(account_key)
