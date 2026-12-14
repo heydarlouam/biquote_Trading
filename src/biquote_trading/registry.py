@@ -182,6 +182,12 @@ class AccountRegistry:
         self.store.replace_account_key(account_id, self._key_hash(raw_key))
         return raw_key
 
+    def adjust_balance(self, account_id: str, amount, operation: str):
+        """Credit or debit an existing account without clearing positions/history."""
+        engine = self.get_engine_by_id(account_id)
+        engine.adjust_balance(amount, operation)
+        return engine
+
     def revoke_account(self, account_id: str) -> None:
         if account_id not in self.store.list_account_ids():
             raise KeyError(account_id)
