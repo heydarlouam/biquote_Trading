@@ -1,17 +1,18 @@
 """Biquote SignalR tick-hub adapter.
 
-The public integration contract documents /hubs/tick, Subscribe, ReceiveTick and
-ReceiveSubscriptionState. The Python SDK is REST-only, so SignalR transport is
-isolated behind an injectable connection factory and covered with fake-transport
-tests. No REST history route is guessed: callers may inject a backfill function.
+The public integration contract documents /hubs/tick, Subscribe(string[]), Unsubscribe(string[])
+and ReceiveTick. REST tick history is available at /api/{symbol}/history.
 """
 from __future__ import annotations
 
+import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from threading import RLock
 from typing import Any, Callable, Iterable, Mapping
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
+from urllib.request import Request, urlopen
 
 from .market_data import QuoteStore, normalize_tick
 
@@ -42,6 +43,59 @@ def _signalrcore_factory(url: str):
     )
 
 
+class BiquoteHistoryBackfill:
+    """Fetch and normalize recent historical ticks after a SignalR reconnect."""
+
+    def __init__(self, *, count: int = 100, timeout: float = 10.0,
+                 max_age_seconds: int = 300, opener=None):
+        if not 1 <= count <= 1000:
+            raise ValueError("history count must be between 1 and 1000")
+        if timeout <= 0 or max_age_seconds <= 0:
+            raise ValueError("timeout and max_age_seconds must be positive")
+        self.count = count
+        self.timeout = timeout
+        self.max_age_seconds = max_age_seconds
+        self._opener = opener or urlopen
+
+    def __call__(self, symbol: str, since: datetime | None):
+        url = f"https://biquote.io/api/{quote(symbol, safe='')}/history?count={self.count}"
+        request = Request(url, headers={"Accept": "application/json", "User-Agent": "biquote-trading-engine/0.1"})
+        with self._opener(request, timeout=self.timeout) as response:
+            payload = json.loads(response.read(), parse_float=Decimal)
+        if isinstance(payload, list):
+            rows = payload
+        elif isinstance(payload, Mapping):
+            rows = payload.get("ticks") or payload.get("items") or payload.get("data")
+        else:
+            rows = None
+        if not isinstance(rows, list):
+            raise ValueError("historical tick response must contain a tick array")
+        now = datetime.now(timezone.utc)
+        oldest_allowed = now - timedelta(seconds=self.max_age_seconds)
+        result = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            tick = dict(row)
+            tick.setdefault("symbol", symbol.upper())
+            if not tick.get("timestamp"):
+                tick["timestamp"] = tick.get("time") or tick.get("lastQuoteAt")
+            if not tick.get("timestamp"):
+                continue
+            timestamp = datetime.fromisoformat(str(tick["timestamp"]).replace("Z", "+00:00"))
+            if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                continue
+            timestamp = timestamp.astimezone(timezone.utc)
+            if timestamp < oldest_allowed or (since is not None and timestamp < since):
+                continue
+            tick["timestamp"] = timestamp.isoformat()
+            tick.setdefault("marketState", "open")
+            tick.setdefault("stale", False)
+            result.append(tick)
+        result.sort(key=lambda item: item["timestamp"])
+        return tuple(result)
+
+
 class BiquoteTickClient:
     """Subscribe to configured symbols and maintain their latest normalized quotes."""
 
@@ -56,6 +110,7 @@ class BiquoteTickClient:
         on_quote: QuoteCallback | None = None,
         on_state: StateCallback | None = None,
         subscribe_method: str = "Subscribe",
+        unsubscribe_method: str = "Unsubscribe",
     ):
         parsed = urlparse(hub_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -71,6 +126,7 @@ class BiquoteTickClient:
         self._on_quote_callback = on_quote
         self._on_state_callback = on_state
         self._subscribe_method = subscribe_method
+        self._unsubscribe_method = unsubscribe_method
         self._connection: Any | None = None
         self._lock = RLock()
         self._started = False
@@ -106,6 +162,10 @@ class BiquoteTickClient:
             self._started = False
             self._connection = None
         if connection is not None:
+            try:
+                connection.send(self._unsubscribe_method, [list(self.symbols)])
+            except Exception:
+                logger.debug("Could not unsubscribe cleanly; stopping SignalR transport", exc_info=True)
             connection.stop()
 
     def _handle_open(self) -> None:
@@ -116,9 +176,8 @@ class BiquoteTickClient:
             closed_by_user = self._closed_by_user
         if connection is None or closed_by_user:
             return
-        for symbol in self.symbols:
-            # SignalR hub method signature: Subscribe(symbol).
-            connection.send(self._subscribe_method, [symbol])
+        # Hub contract takes one string[] argument, not one symbol per invocation.
+        connection.send(self._subscribe_method, [list(self.symbols)])
         if reconnect:
             self._run_backfill()
 
