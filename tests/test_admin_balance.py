@@ -1,0 +1,127 @@
+from datetime import datetime, timezone
+from decimal import Decimal as D
+import tempfile
+import unittest
+
+try:
+    from fastapi.testclient import TestClient
+except ImportError:
+    TestClient = None
+
+from biquote_trading.api import create_app
+from biquote_trading.catalogue import InstrumentCatalogue, InstrumentMetadata
+from biquote_trading.domain import Instrument, Quote
+from biquote_trading.market_data import QuoteStore
+from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.registry import AccountRegistry
+
+
+ADMIN_KEY = "admin-test-key-with-at-least-24-characters"
+PEPPER = "account-key-pepper-with-at-least-32-characters"
+
+
+@unittest.skipIf(TestClient is None, "Install the optional API dependencies")
+class AdminBalanceApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = SQLiteStateStore(f"{self.temp.name}/trading.sqlite3")
+        self.registry = AccountRegistry(self.store, pepper=PEPPER)
+        instrument = Instrument(
+            "XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2
+        )
+        catalogue = InstrumentCatalogue([
+            InstrumentMetadata(instrument, "broker", True, 300)
+        ])
+        self.quotes = QuoteStore()
+        self.quotes.update(Quote(
+            "XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)
+        ))
+        self.client = TestClient(create_app(
+            None, self.quotes, catalogue, registry=self.registry, admin_key=ADMIN_KEY
+        ))
+        self.admin_headers = {"X-Admin-Key": ADMIN_KEY}
+
+    def tearDown(self):
+        self.store.close()
+        self.temp.cleanup()
+
+    def create_account(self):
+        response = self.client.post(
+            "/api/demo/accounts",
+            headers=self.admin_headers,
+            json={"balance": "1000", "name": "Balance test"},
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()
+
+    def test_admin_can_credit_and_debit_existing_account(self):
+        created = self.create_account()
+        account_id = created["accountId"]
+
+        credited = self.client.post(
+            f"/api/demo/accounts/{account_id}/balance",
+            headers=self.admin_headers,
+            json={"amount": "500", "operation": "credit"},
+        )
+        self.assertEqual(credited.status_code, 200, credited.text)
+        self.assertEqual(credited.json()["balance"], "1500")
+
+        debited = self.client.post(
+            f"/api/demo/accounts/{account_id}/balance",
+            headers=self.admin_headers,
+            json={"amount": "200", "operation": "debit"},
+        )
+        self.assertEqual(debited.status_code, 200, debited.text)
+        self.assertEqual(debited.json()["balance"], "1300")
+
+        events = self.store.load_events(account_id)
+        self.assertEqual(
+            [event["event_type"] for event in events],
+            ["balance_adjusted", "balance_adjusted"],
+        )
+
+    def test_balance_adjustment_does_not_reset_open_positions(self):
+        created = self.create_account()
+        account_id = created["accountId"]
+        user_headers = {"X-Demo-Key": created["accountKey"]}
+        opened = self.client.post(
+            "/api/demo/orders",
+            headers=user_headers,
+            json={"symbol": "XAUUSD", "side": "buy", "volume": "0.1"},
+        )
+        self.assertEqual(opened.status_code, 201, opened.text)
+
+        adjusted = self.client.post(
+            f"/api/demo/accounts/{account_id}/balance",
+            headers=self.admin_headers,
+            json={"amount": "250", "operation": "credit"},
+        )
+        self.assertEqual(adjusted.status_code, 200, adjusted.text)
+        positions = self.client.get("/api/demo/positions", headers=user_headers)
+        self.assertEqual(positions.status_code, 200, positions.text)
+        self.assertEqual(len(positions.json()), 1)
+        self.assertEqual(adjusted.json()["balance"], "1250")
+
+    def test_debit_cannot_make_balance_negative(self):
+        created = self.create_account()
+        response = self.client.post(
+            f"/api/demo/accounts/{created['accountId']}/balance",
+            headers=self.admin_headers,
+            json={"amount": "1001", "operation": "debit"},
+        )
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(
+            self.registry.get_engine_by_id(created["accountId"]).account.balance, D("1000")
+        )
+
+    def test_balance_adjustment_requires_admin_credentials(self):
+        created = self.create_account()
+        response = self.client.post(
+            f"/api/demo/accounts/{created['accountId']}/balance",
+            json={"amount": "100", "operation": "credit"},
+        )
+        self.assertEqual(response.status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
