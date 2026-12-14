@@ -67,3 +67,15 @@ Public API reachability does not imply redistribution rights. Review current Biq
 - Profit currency is converted to USD using a live rate; missing conversion makes the instrument non-tradable.
 - SignalR ticks are sampled, bid/ask-change driven, have no sequence number and may be dropped under load. Reconnect requires resubscribe and tick-history backfill.
 - The SDK TypeScript type lists a reset deal reason not included in the human reference's reason list; verify live.
+
+## OpenAPI contract findings
+- OpenAPI 3.0.1, API version v1.0, server https://biquote.io.
+- Demo paths are present under /api/demo: account create/get/patch/delete/reset; orders create/list/modify/cancel; positions list/modify/close/close-all; history; instrument lookup.
+- Request schemas present: CreateAccountBody, UpdateAccountBody, ResetAccountBody, PlaceOrderBody, ModifyOrderBody, ModifyPositionBody, ClosePositionBody.
+- CreateAccountBody fields: balance number, leverage integer, stopOutLevel number, marginCallLevel number, name string; all nullable/optional in schema; additionalProperties false.
+- PlaceOrderBody fields: symbol, side, type, volume, price, stopLoss, takeProfit, comment; volume required by type (not nullable), most others nullable; additionalProperties false.
+- ModifyOrderBody: price, volume, stopLoss, takeProfit nullable; ModifyPositionBody: stopLoss/takeProfit nullable; ClosePositionBody: volume nullable; additionalProperties false.
+- UpdateAccountBody: leverage, stopOutLevel, marginCallLevel, name; ResetAccountBody: balance.
+- DemoAccountCreated and DemoAccountDto response shapes are defined, but most other demo operations have only generic 200 response descriptions without response content schemas.
+- Swagger declares DELETE /api/demo/account as 200; human reference says 204 no body. Swagger declares POST /api/demo/orders as 200; human reference says 201. These conflicts require Playground/live verification.
+- The OpenAPI document did not expose X-Demo-Key as an explicit security scheme or operation header parameter in inspected output; actual header requirement is stated in human docs/SDK and must be retained.
