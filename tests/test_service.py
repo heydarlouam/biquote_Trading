@@ -60,14 +60,18 @@ class ServiceFactoryTests(unittest.TestCase):
     def test_builds_authenticated_app_and_lifecycle_hooks(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
-                self.environment(directory),
+                self.environment(
+                    directory,
+                    BIQUOTE_HTTP_TIMEOUT_SECONDS="3.5",
+                    QUOTE_STALE_AFTER_SECONDS="120",
+                ),
                 provider=FakeProvider(),
                 runtime_factory=RuntimeStub,
             )
             runtime = app.state.trading_runtime
             self.assertEqual(runtime.symbols, ("XAUUSD",))
-            self.assertEqual(runtime.kwargs["backfill"].timeout, 10.0)
-            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 300)
+            self.assertEqual(runtime.kwargs["backfill"].timeout, 3.5)
+            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 120)
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertTrue(runtime.started)
