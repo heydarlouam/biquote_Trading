@@ -21,7 +21,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Fail-closed engine behavior after a persistence write failure.
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
 - Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
-- Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
+- Admin-only account creation and registry-backed per-account authenticated FastAPI routes, with local `/api/demo` compatibility aliases and `X-Demo-Key`/`X-API-Key` trading authentication.
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
@@ -52,4 +52,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 106 tests discovered, 100 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49232548391. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 108 tests discovered, 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233116965. Credentialed live smoke tests remain separate.
