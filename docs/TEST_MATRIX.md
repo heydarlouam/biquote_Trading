@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete deterministic CI run: 86 tests passed (13 domain/valuation, 18 market-data, 29 account/catalogue/engine, 3 SQLite persistence, 16 HTTP API, 5 registry and 2 feed-runtime/FX integration). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231071880.
+Latest complete deterministic CI run: 97 tests passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231830789.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -137,6 +137,7 @@ Covered locally:
 - [x] Live FXRateBook refresh from currency-pair ticks and non-USD profit conversion.
 - [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
 - [x] Account initial-balance persistence/reset and unique deal IDs across restart.
+- [x] Instrument price precision and starting-balance cap enforcement.
 
 Not covered by these deterministic tests:
 - Live SignalR handshake, raw hub payloads and Subscribe signature.
