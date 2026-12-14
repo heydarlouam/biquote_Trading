@@ -8,6 +8,10 @@ from threading import RLock
 from typing import Mapping
 
 
+class ConcurrentWriteError(RuntimeError):
+    """Raised when a stale engine tries to overwrite a newer account state."""
+
+
 class SQLiteStateStore:
     """Small SQLite store; each state snapshot and its event commit atomically."""
 
@@ -58,13 +62,25 @@ class SQLiteStateStore:
             pass
         self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
 
-    def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object]) -> None:
+    def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object], expected_sequence: int) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
         event_payload = json.dumps(event["payload"], separators=(",", ":"), sort_keys=True)
         with self._lock:
             cursor = self._connection.cursor()
             try:
                 cursor.execute("BEGIN IMMEDIATE")
+                current_sequence = cursor.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) FROM trade_events WHERE account_id=?",
+                    (account_id,),
+                ).fetchone()[0]
+                if int(current_sequence) != int(expected_sequence):
+                    raise ConcurrentWriteError(
+                        f"stale account state for {account_id}: expected event sequence "
+                        f"{expected_sequence}, found {current_sequence}"
+                    )
+                event_sequence = int(event["sequence"])
+                if event_sequence != int(expected_sequence) + 1:
+                    raise ValueError("event sequence must immediately follow expected_sequence")
                 cursor.execute("""
                     INSERT INTO account_snapshots(account_id, version, payload)
                     VALUES(?, ?, ?)
@@ -84,16 +100,34 @@ class SQLiteStateStore:
             finally:
                 cursor.close()
 
-    def save_snapshot(self, account_id: str, snapshot: Mapping[str, object]) -> None:
+    def save_snapshot(self, account_id: str, snapshot: Mapping[str, object], expected_sequence: int) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
         with self._lock:
-            self._connection.execute("""
-                INSERT INTO account_snapshots(account_id, version, payload)
-                VALUES(?, ?, ?)
-                ON CONFLICT(account_id) DO UPDATE SET
-                    version=excluded.version, payload=excluded.payload,
-                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            """, (account_id, int(snapshot["account"]["version"]), payload))
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                current_sequence = cursor.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) FROM trade_events WHERE account_id=?",
+                    (account_id,),
+                ).fetchone()[0]
+                if int(current_sequence) != int(expected_sequence):
+                    raise ConcurrentWriteError(
+                        f"stale account snapshot for {account_id}: expected event sequence "
+                        f"{expected_sequence}, found {current_sequence}"
+                    )
+                cursor.execute("""
+                    INSERT INTO account_snapshots(account_id, version, payload)
+                    VALUES(?, ?, ?)
+                    ON CONFLICT(account_id) DO UPDATE SET
+                        version=excluded.version, payload=excluded.payload,
+                        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                """, (account_id, int(snapshot["account"]["version"]), payload))
+                cursor.execute("COMMIT")
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
 
     def register_account(self, account_id: str, key_hash: str, snapshot: Mapping[str, object], *,
                          ip_hash: str | None = None, daily_limit: int = 20) -> None:
