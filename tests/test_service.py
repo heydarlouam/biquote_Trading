@@ -110,6 +110,30 @@ class ServiceFactoryTests(unittest.TestCase):
                 })
                 self.assertEqual(blocked.status_code, 400)
 
+    def test_browser_websocket_uses_short_lived_ticket_and_allowed_origin(self):
+        origin = "https://panel.example.test"
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory, TRADING_CORS_ORIGINS=origin),
+                provider=FakeProvider(), runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                created = client.post("/accounts", headers={
+                    "X-Admin-Key": "admin-secret-key-at-least-24-characters"
+                }, json={"balance": "1000"})
+                self.assertEqual(created.status_code, 201, created.text)
+                ticket_response = client.post("/ws/ticket", headers={
+                    "X-Demo-Key": created.json()["accountKey"]
+                })
+                self.assertEqual(ticket_response.status_code, 200, ticket_response.text)
+                ticket = ticket_response.json()["ticket"]
+                with client.websocket_connect(
+                    f"/ws/events?ticket={ticket}",
+                    headers={"Origin": origin},
+                ) as websocket:
+                    message = websocket.receive_json()
+                    self.assertEqual(message["type"], "ReceiveAccount")
+
     def test_websocket_rejects_unlisted_browser_origin(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
