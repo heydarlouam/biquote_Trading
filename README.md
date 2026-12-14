@@ -39,7 +39,7 @@ Create the persistent registry and authenticated multi-account API:
     quotes = QuoteStore()
     provider = BiquoteDemoInstrumentProvider()
     catalogue = InstrumentCatalogue(provider.fetch_many(["XAUUSD", "BTCUSD"], leverage=100))
-    runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quotes)
+    runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quotes)
     runtime.start()
     app = create_app(
         None, quotes, catalogue,
