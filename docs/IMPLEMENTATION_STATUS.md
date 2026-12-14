@@ -32,8 +32,8 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 ## Not yet live-verified
 
-- SignalR Subscribe argument signature and raw event payloads.
-- Official tick-history route and reconnect backfill.
+- Live SignalR handshake/interoperability and raw event payload fixtures (the documented Subscribe string-array signature is implemented).
+- Live verification of the documented tick-history response envelope and reconnect replay against the hub.
 - Live SignalR handshake, reconnect soak and feed latency.
 - Stop-out threshold/tie-break and exact rounding behavior against controlled fixtures.
 - All optional/null and status-code semantics for the 15 Biquote reference routes.
