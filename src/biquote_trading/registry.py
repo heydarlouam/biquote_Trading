@@ -172,5 +172,9 @@ class AccountRegistry:
             self.store.delete_account(account_id)
         return expired
 
+    def iter_engines(self) -> tuple[TradingEngine, ...]:
+        """Alias for active_engines, used by TradingRuntime feed fanout."""
+        return self.active_engines()
+
     def list_account_ids(self) -> tuple[str, ...]:
         return self.store.list_account_ids()
