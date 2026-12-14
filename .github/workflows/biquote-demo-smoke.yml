@@ -25,6 +25,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Require demo credential secret
+        env:
+          BIQUOTE_DEMO_KEY: ${{ secrets.BIQUOTE_DEMO_KEY }}
+        run: |
+          if [ -z "$BIQUOTE_DEMO_KEY" ]; then
+            echo "Configure the BIQUOTE_DEMO_KEY repository secret before running this workflow." >&2
+            exit 1
+          fi
       - name: Run domain and read-only API tests
         env:
           PYTHONPATH: src
