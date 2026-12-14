@@ -6,7 +6,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 |---|---|
 | 0 Discovery/specification | Baseline captured; sanitized black-box fixtures remain incomplete |
 | 1 Domain/data model | Decimal domain and account aggregate implemented |
-| 2 Market data | Adapter implemented; live SignalR conformance pending |
+| 2 Market data | Adapter and feed-to-engine runtime implemented; live SignalR conformance pending |
 | 3 Instruments/FX | Catalogue and explicit FX graph implemented |
 | 4 Accounts | Account aggregate, settings, reset/delete and multi-account key registry implemented |
 | 5 Orders/execution | Market and pending execution, modify/cancel and caps implemented |
@@ -35,6 +35,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Multi-account registry with one-time API keys stored as HMAC hashes.
 - [x] Admin-only account creation and per-account authenticated HTTP trading routes.
 - [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
+- [x] TradingRuntime wiring ticks into pending fills, SL/TP and account risk checks.
 - [x] Unit and API tests wired into GitHub Actions.
 
 ## Remaining release gates
