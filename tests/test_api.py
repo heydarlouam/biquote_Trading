@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 import unittest
 from pathlib import Path
@@ -37,6 +37,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(self.client.get("/account").status_code, 401)
         self.assertEqual(self.client.get("/account", headers=self.headers).status_code, 200)
+
+    def test_quotes_endpoint_requires_auth_and_returns_quote_snapshot(self):
+        denied = self.client.get("/quotes")
+        self.assertEqual(denied.status_code, 401)
+
+        source_timestamp = datetime.now(timezone.utc) - timedelta(seconds=600)
+        self.quotes.update(Quote(
+            "XAUUSD", D("2000"), D("2001"), source_timestamp, market_state="closed"
+        ))
+        response = self.client.get("/quotes", headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+
+        payload = response.json()
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(len(payload["quotes"]), 1)
+        quote = payload["quotes"][0]
+        self.assertEqual(quote["symbol"], "XAUUSD")
+        self.assertEqual(quote["bid"], "2000")
+        self.assertEqual(quote["ask"], "2001")
+        self.assertEqual(quote["timestamp"], source_timestamp.isoformat())
+        self.assertEqual(quote["marketState"], "closed")
+        self.assertTrue(quote["stale"])
 
     def test_market_order_and_close(self):
         response = self.client.post("/orders", headers=self.headers, json={
@@ -129,6 +151,9 @@ class ApiTests(unittest.TestCase):
         instrument = self.client.get("/api/demo/instruments/XAUUSD")
         self.assertEqual(instrument.status_code, 200)
         self.assertEqual(instrument.json()["contractSize"], "100")
+        quotes = self.client.get("/api/demo/quotes", headers=headers)
+        self.assertEqual(quotes.status_code, 200, quotes.text)
+        self.assertEqual(quotes.json()["count"], 1)
         placed = self.client.post("/api/demo/orders", headers=headers, json={
             "symbol": "XAUUSD", "side": "buy", "volume": 0.1
         })
