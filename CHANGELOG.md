@@ -8,6 +8,8 @@
 - Added multi-account registry with one-time generated account keys; only HMAC hashes are stored.
 - Added account creation defaults and balance/setting validation based on the recorded reference limits.
 - Added authenticated FastAPI routes for account settings/reset/delete, instrument catalogue, orders, positions, close-all and history.
+- Added registry-backed admin account creation and per-account API-key isolation.
+- Added authenticated account-scoped WebSocket event replay using a sequence cursor.
 - Added account registry, persistence recovery and HTTP API tests.
 
 ## Unreleased — Local trading core
