@@ -135,7 +135,7 @@ class AccountRegistry:
             )
         if not engine._deleted:
             engine.delete()
-        self.store.revoke_account_key(account_id)
+        self.store.delete_account(account_id)
         self._engines.pop(account_id, None)
 
 
