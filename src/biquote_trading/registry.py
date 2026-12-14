@@ -11,6 +11,7 @@ from .accounts import AccountSettings, TradingAccount
 from .engine import TradingEngine
 from .persistence import SQLiteStateStore
 from .serialization import dump_engine
+from .domain import decimal_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,8 +33,8 @@ class AccountRegistry:
         self.store = store
         self._pepper = pepper.encode("utf-8")
         self.conversion_rates = dict(conversion_rates or {})
-        self.default_balance = Decimal(str(default_balance))
-        self.max_balance = Decimal(str(max_balance))
+        self.default_balance = decimal_value(default_balance, field="default_balance")
+        self.max_balance = decimal_value(max_balance, field="max_balance")
         if self.default_balance < 0 or self.max_balance < self.default_balance:
             raise ValueError("invalid account balance limits")
         self._engines: dict[str, TradingEngine] = {}
@@ -44,13 +45,13 @@ class AccountRegistry:
     def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 100,
                        stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
                        name: str = "Demo Account", currency: str = "USD") -> CreatedAccount:
-        initial = self.default_balance if balance is None else Decimal(str(balance))
+        initial = self.default_balance if balance is None else decimal_value(balance, field="balance")
         if not initial.is_finite() or initial < 0 or initial > self.max_balance:
             raise ValueError(f"balance must be between 0 and {self.max_balance}")
         if currency != currency.upper() or len(currency) != 3:
             raise ValueError("currency must be a three-letter uppercase code")
-        settings = AccountSettings(leverage, Decimal(str(stop_out_level)),
-                                   Decimal(str(margin_call_level)), name)
+        settings = AccountSettings(leverage, decimal_value(stop_out_level, field="stop_out_level"),
+                                   decimal_value(margin_call_level, field="margin_call_level"), name)
         account = TradingAccount(initial, currency=currency, settings=settings)
         engine = TradingEngine(account, conversion_rates=self.conversion_rates, store=self.store)
         raw_key = secrets.token_urlsafe(32)
