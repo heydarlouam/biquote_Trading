@@ -108,7 +108,8 @@ class ServiceFactoryTests(unittest.TestCase):
                     "Access-Control-Request-Method": "GET",
                     "Access-Control-Request-Headers": "x-demo-key",
                 })
-                self.assertEqual(blocked.status_code, 400)
+                self.assertIn(blocked.status_code, {400, 403})
+                self.assertNotIn("access-control-allow-origin", blocked.headers)
 
     def test_browser_websocket_uses_short_lived_ticket_and_allowed_origin(self):
         origin = "https://panel.example.test"
