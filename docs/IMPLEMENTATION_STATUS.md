@@ -97,3 +97,12 @@ Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-sm
 - Regression coverage verifies two registries cannot own the same active account lease, ownership transfers after expiry/release, and runtime shutdown releases leases.
 - CI run 450 passed: 125 tests discovered, 117 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
 - Scope warning: this only coordinates feed-driven account processing. It does not establish full multi-worker readiness; API mutation routing, quote-store synchronization, account lease fencing during long operations, and cross-process realtime lifecycle still need hardening.
+
+
+## Shared durable market quotes
+- Added a SQLite `market_quotes` table containing each symbol's Bid, Ask, source timestamp, market state and stale flag.
+- QuoteStore accepts an optional persistence backend, refreshes from the shared store on reads, and writes accepted updates back to SQLite.
+- The service factory wires its QuoteStore to the same database used by account persistence, allowing API workers to observe quotes received by another process.
+- Durable upserts reject strictly older timestamps and accept equal timestamps, preserving existing SignalR tick ordering semantics.
+- CI run 460 passed: 126 tests discovered, 118 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
+- This shares quote state but does not yet solve all deployment concerns such as feed connection ownership, distributed feed health and lease fencing.
