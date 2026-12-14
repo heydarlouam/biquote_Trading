@@ -5,8 +5,8 @@ import os
 import threading
 import unittest
 
-from biquote_trading.market_data import QuoteStore
-from biquote_trading.signalr import BiquoteTickClient
+from biquote_trading.market_data import QuoteStore, normalize_tick
+from biquote_trading.signalr import BiquoteHistoryBackfill, BiquoteTickClient
 
 
 @unittest.skipUnless(
@@ -14,6 +14,16 @@ from biquote_trading.signalr import BiquoteTickClient
     "Set BIQUOTE_LIVE_SIGNALR=1 to run the public live SignalR smoke test",
 )
 class LiveSignalRSmokeTests(unittest.TestCase):
+
+    def test_documented_tick_history_endpoint_and_payloads(self):
+        symbol = os.getenv("BIQUOTE_LIVE_SYMBOL", "BTCUSD").strip().upper()
+        rows = list(BiquoteHistoryBackfill()(symbol, None))
+        self.assertLessEqual(len(rows), 1000)
+        for row in rows:
+            quote = normalize_tick(row)
+            self.assertEqual(quote.symbol, symbol)
+            self.assertLessEqual(quote.bid, quote.ask)
+
     def test_subscribe_receives_a_live_tick(self):
         symbol = os.getenv("BIQUOTE_LIVE_SYMBOL", "BTCUSD").strip().upper()
         timeout = float(os.getenv("BIQUOTE_LIVE_TIMEOUT_SECONDS", "60"))
