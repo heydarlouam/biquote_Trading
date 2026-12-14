@@ -85,7 +85,7 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 - Instrument values must come from a trusted catalogue response.
 - Foreign-currency P/L/margin requires a fresh conversion path to USD. Configure actual FX pairs in BIQUOTE_FX_SYMBOLS; runtime ticks refresh the shared FXRateBook and missing/stale paths fail closed.
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
-- The SignalR Subscribe/Unsubscribe string-array contract and history route are documented and implemented. Live hub handshake, raw ReceiveTick payload fixtures and response-envelope conformance remain unverified.
+- The live SignalR handshake, subscription, ReceiveTick parsing and history response were verified for XAUUSD. Live streaming across all seven target symbols and reconnect soak remain unverified.
 - Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
 - Production deployment still needs cross-process realtime fanout, general per-request rate limits, monitoring and load/concurrency hardening.
 
@@ -108,4 +108,13 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest CI run 489 discovered 134 tests: 125 passed and 9 opt-in live tests skipped because live flags/secrets were not configured. Docker Compose validation and production image build passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872. The deterministic end-to-end acceptance suite covers seven-symbol readiness with fixture metadata, pending fill, SL/TP, P/L, close, stop-out, negative-balance protection and SQLite restart recovery. Use the manual workflow `.github/workflows/biquote-instruments-live-smoke.yml` to verify the seven real Biquote instrument contracts; those live checks have not yet been run.
+Live instrument metadata verification passed for all seven configured symbols at leverage 100. SignalR live subscription and history passed for XAUUSD. See the run links below. The deterministic end-to-end acceptance suite covers pending fill, SL/TP, P/L, close, stop-out, negative-balance protection and SQLite restart recovery.
+
+
+## 2026-12-14 live Biquote verification
+- [x] Live instrument metadata workflow run 2 succeeded for BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD at leverage 100: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
+- [x] All seven instruments were returned as tradable with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency.
+- [x] Metadata provenance was `broker` for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; it was `config` for XAGUSD and XAUUSD. Preserve this distinction.
+- [x] Live SignalR workflow run 3 succeeded for XAUUSD: REST history returned valid rows and the Python SignalR client connected, subscribed and received a live ReceiveTick event: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+- [x] Updated `.env.example` to configure all seven verified target instruments.
+- [ ] Live SignalR is verified for XAUUSD only. All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
