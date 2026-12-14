@@ -2,7 +2,7 @@
 
 Date: 2026-12-14
 Branch: main
-Milestone: Local engine, persistence and single-account API
+Milestone: Local engine, durable persistence and multi-account API
 
 ## Implemented
 
@@ -20,12 +20,12 @@ Milestone: Local engine, persistence and single-account API
 - Restart recovery for account, positions, pending orders, history, quotes, events and idempotency results.
 - Fail-closed engine behavior after a persistence write failure.
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
-- Authenticated FastAPI adapter for account, instrument, order, position, close-all and history routes.
+- Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 
 ## Current API boundary
 
-The FastAPI application is intentionally bound to one TradingEngine/account instance and protected by a service API key. AccountRegistry can create and recover multiple independent accounts, but the multi-tenant HTTP gateway and account-scoped realtime stream are not yet integrated.
+The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. Account-scoped WebSocket delivery, key rotation/revocation administration and rate limits remain outstanding.
 
 ## Not yet live-verified
 
