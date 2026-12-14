@@ -2,26 +2,53 @@
 
 **Prepared:** 2026-12-14  
 **Target:** Official Biquote Demo Trading API / Playground  
-**Status:** Procedure prepared; no live account or mutation has been executed by this project yet.
+**Status:** One user-created demo account exists and its sanitized account-creation response is recorded. Read-only smoke tests are implemented; they have not yet been executed against the live API.
 
 ## Safety and evidence rules
 
-- Use a disposable demo account only. Do not use a personal or production credential.
-- Create the account yourself in the official Playground, or explicitly authorize a separate disposable account creation before any automated run.
-- The account key is shown once. Keep it in a local environment variable or secret manager. Never paste it into GitHub, source files, screenshots, issue comments or committed fixtures.
-- Do not commit raw request headers, account keys, account IDs if they can identify an account, or personal data. Sanitize all fixtures.
+- Continue with the existing disposable demo account. Do not create another account for the current test pass.
+- The account-scoped calls use the value supplied as `X-Demo-Key`. For this project, use the existing demo account identifier/key value already issued by Playground; do not commit it to source files or fixtures.
+- Do not commit raw request headers, account identifiers, or personal data. Sanitize all fixtures.
 - Record every test's UTC timestamp, endpoint, sanitized request, HTTP status, response body, before/after state and related SignalR events.
 - Separate DOCUMENTED expectations from OBSERVED results. A failed or unexecuted test is not a pass.
-- Run reset/delete tests last. Reset erases positions, pending orders and history. Delete removes the disposable account.
+- The first automated suite is read-only. Do not add order placement, reset or delete operations to it.
+- Run reset/delete tests only as separately authorized final experiments. Reset erases positions, pending orders and history; delete removes the demo account.
 
-## Preparation
+## Existing account and first smoke-test pass
 
-1. Open https://api.biquote.io/playground/ and create a disposable demo account.
-2. Record the one-time account key locally; do not send it in chat.
-3. Set a local environment variable named `BIQUOTE_DEMO_KEY` for your test shell.
-4. Confirm the account summary and instrument lookup work before placing orders.
-5. Pick one currently quoting instrument and read its contract metadata first. Use its reported minVolume, volumeStep, maxVolume and digits; do not assume generic lot sizes.
-6. Capture a baseline account summary, positions, pending orders and history.
+The current account was created in the official Playground with a custom balance of 100 USD, leverage 300 and stopOutLevel 0. Its sanitized creation response is recorded in `tests/fixtures/biquote/accounts.create.custom_balance_leverage_stopout_zero.json`. Reuse this account for the current verification pass.
+
+### Automated read-only checks
+
+Implementation: `tests/test_demo_api_readonly.py`  
+Manual GitHub Actions workflow: `.github/workflows/biquote-demo-smoke.yml`
+
+The suite performs:
+- `GET /api/demo/account` and checks core summary fields.
+- `GET /api/demo/positions`.
+- `GET /api/demo/orders`.
+- `GET /api/demo/history`.
+- `GET /api/demo/account` without `X-Demo-Key`, expecting rejection (401 or 403).
+- Optional `GET /api/demo/instruments/{symbol}` when a symbol is supplied.
+
+Run locally:
+
+```bash
+BIQUOTE_DEMO_KEY='YOUR_EXISTING_DEMO_ACCOUNT_VALUE' \
+BIQUOTE_TEST_SYMBOL='XAUUSD' \
+python -m unittest discover -s tests -p 'test_*.py' -v
+```
+
+Or open the repository's Actions tab, select **Biquote demo read-only smoke tests**, choose **Run workflow** on `main`, and enter the existing demo account value. The workflow is manual-only; it does not run on push or schedule. It does not create an account or mutate trading state.
+
+A successful CI run is the first live API verification. Until that run completes, the tests remain implemented but unverified. Capture the run URL, UTC time, test outcomes and sanitized response evidence in the matrix/changelog. Do not paste the account value into committed files.
+
+## Preparation for later mutation tests
+
+1. Confirm the read-only baseline and instrument lookup pass.
+2. Pick a currently quoting instrument and read its contract metadata first. Use its reported minVolume, volumeStep, maxVolume and digits; do not assume generic lot sizes.
+3. Save a sanitized baseline of account summary, positions, pending orders and history.
+4. Only then run separately reviewed order/position mutations against this disposable account.
 
 The account-scoped calls use `X-Demo-Key`. Account creation and instrument lookup are documented exceptions.
 
@@ -89,7 +116,7 @@ For each selected symbol, derive boundaries from the live instrument response:
 
 ## Fixture record template
 
-Create one sanitized JSON fixture per test under a future `tests/fixtures/biquote/` directory. Suggested shape:
+Create one sanitized JSON fixture per test under `tests/fixtures/biquote/`. Suggested shape:
 
 ```json
 {
