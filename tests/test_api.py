@@ -78,6 +78,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
 
+
+    def test_account_settings_patch_is_partial_and_name_can_be_cleared(self):
+        changed = self.client.patch("/account", headers=self.headers, json={"leverage": 300})
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.assertEqual(self.engine.account.settings.leverage, 300)
+        cleared = self.client.patch("/account", headers=self.headers, json={"name": None})
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertIsNone(self.engine.account.settings.name)
+
     def test_invalid_decimal_string_returns_422(self):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "not-a-number"
