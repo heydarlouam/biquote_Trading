@@ -105,3 +105,24 @@ Before public deployment, add:
 - backup/restore drills and database retention policy;
 - concurrency/load tests and live SignalR soak tests;
 - reverse-proxy/TLS configuration and trusted-proxy policy for client-IP quotas.
+
+
+## 8. Docker deployment
+
+After copying and editing `.env`:
+
+    docker compose up -d --build
+    docker compose ps
+    docker compose logs -f trading
+
+The Compose service binds to `127.0.0.1:8000` on the host and persists SQLite data in the named `trading-data` volume. Put a TLS reverse proxy in front of it for remote access. The container runs as an unprivileged user and the image excludes `.env` and database files.
+
+Stop without deleting account data:
+
+    docker compose down
+
+Destructive removal of the persistent database volume (do not run unless intended):
+
+    docker compose down -v
+
+Keep exactly one service replica. The current engine state, shared QuoteStore and WebSocket event fanout are process-local; horizontal replicas are not supported until cross-process coordination is implemented.
