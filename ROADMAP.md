@@ -6,15 +6,15 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 |---|---|
 | 0 Discovery/specification | Baseline captured; sanitized black-box fixtures remain incomplete |
 | 1 Domain/data model | Decimal domain and account aggregate implemented |
-| 2 Market data | Adapter and feed-to-engine runtime implemented; live SignalR conformance pending |
+| 2 Market data | Adapter and registry-wide multi-account feed runtime implemented; live SignalR conformance pending |
 | 3 Instruments/FX | Catalogue and explicit FX graph implemented |
 | 4 Accounts | Account aggregate, settings, reset/delete and multi-account key registry implemented |
 | 5 Orders/execution | Market and pending execution, modify/cancel and caps implemented |
 | 6 Positions/lifecycle | Full/partial close, modify, close-all, SL/TP and history implemented |
 | 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
 | 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
-| 9 API compatibility | Registry-backed multi-account FastAPI gateway implemented |
-| 10 Hardening/release | Cross-process realtime, live feed, security, observability and deployment gates remain |
+| 9 API compatibility | Registry-backed multi-account FastAPI gateway and environment-driven ASGI service factory implemented |
+| 10 Hardening/release | Runnable single-worker service exists; cross-process realtime, live feed, security, observability and deployment gates remain |
 
 ## Implemented milestones
 
@@ -37,10 +37,14 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Admin-only account creation and per-account authenticated HTTP trading routes.
 - [x] Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
-- [x] TradingRuntime wiring ticks into pending fills, SL/TP and account risk checks.
+- [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
+- [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle and `.env.example`.
+- [x] Explicit direct/inverse/triangulated FX symbol configuration validation at startup.
 - [x] Unit and API tests wired into GitHub Actions.
 
 ## Remaining release gates
+
+- Run the service in one worker only until cross-process state locking and event fanout exist.
 
 1. Verify live SignalR handshake, Subscribe argument signature, raw event payloads and official history backfill.
 2. Add cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
