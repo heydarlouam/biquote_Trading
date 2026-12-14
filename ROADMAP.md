@@ -92,7 +92,8 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] WebSocket periodic account summaries refresh from the registry before sending.
 - [x] CI run 441: 124 tests discovered, 116 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - [x] SQLite account leases now assign one feed-processing owner per account with TTL-based failover and graceful release.
-- [ ] Cross-process quote fanout, full account mutation routing and lease fencing during long operations remain; single-worker deployment restriction stays in place.
+- [x] Shared SQLite-backed market quotes now make the latest quote set visible to API/feed processes using the same database.
+- [ ] Feed connection ownership, distributed feed health, full account mutation routing and lease fencing during long operations remain; single-worker deployment restriction stays in place.
 
 
 ## 2026-12-14 account processing ownership
@@ -101,3 +102,11 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Graceful shutdown releases the process's leases; expired leases are claimable by another registry.
 - [x] CI run 450: 125 tests discovered, 117 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - [ ] Full multi-worker readiness is still blocked on cross-process quote distribution, API mutation routing/coordination and lease fencing.
+
+
+## 2026-12-14 shared market data progress
+- [x] Added SQLite-backed latest quote storage with timestamp ordering protection.
+- [x] QuoteStore reads shared quotes and persists accepted ticks/market-state changes.
+- [x] Service factory wires QuoteStore to the shared state database.
+- [x] CI run 460: 126 tests discovered, 118 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- [ ] Distributed feed ownership/health and lease fencing still require work before multi-worker deployment.
