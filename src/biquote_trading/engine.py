@@ -53,7 +53,8 @@ class TradingEngine:
     def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None, max_open_positions=200, max_pending_orders=200):
         self.account = account
         self.store = store
-        self.conversion_rates = dict(conversion_rates or {})
+        self.fx_rate_book = conversion_rates if hasattr(conversion_rates, "conversion_rate") else None
+        self.conversion_rates = {} if self.fx_rate_book is not None else dict(conversion_rates or {})
         self.max_open_positions = int(max_open_positions)
         self.max_pending_orders = int(max_pending_orders)
         if self.max_open_positions < 1 or self.max_pending_orders < 1:
@@ -112,6 +113,8 @@ class TradingEngine:
         currency = currency.upper()
         if currency == self.account.currency:
             return Decimal("1")
+        if self.fx_rate_book is not None:
+            return self.fx_rate_book.conversion_rate(currency, self.account.currency)
         if currency not in self.conversion_rates:
             raise LookupError(f"missing conversion rate from {currency} to {self.account.currency}")
         return decimal_value(self.conversion_rates[currency], field=f"conversion_rate_{currency}")
