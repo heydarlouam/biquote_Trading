@@ -39,7 +39,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Biquote-compatible `/api/demo` aliases and `X-Demo-Key` header support.
 - [x] Exact CORS origin allowlist and single-use browser WebSocket tickets.
 - [x] Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
-- [x] Account-scoped WebSocket event delivery with sequence-cursor replay from SQLite; cross-process event tail polling is implemented, while account snapshots and quote fanout remain process-local.
+- [x] Account-scoped WebSocket event delivery with sequence-cursor replay from SQLite; registry cache refresh and periodic WebSocket account summary refresh now expose cross-process committed account state. Quote fanout and ownership remain process-local.
 - [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
 - [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle, `.env.example` and feed-aware `/ready` endpoint.
 - [x] Non-root Docker image, persistent single-worker Compose service, and CI container-build validation.
@@ -51,7 +51,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - Run the service in one worker only until cross-process state locking and event fanout exist.
 
 1. Verify live SignalR handshake, raw ReceiveTick payload fixtures, history response envelope and reconnect replay against the hub.
-2. Complete cross-process WebSocket delivery guarantees, account snapshot refresh, ownership coordination and bounded replay retention.
+2. Complete cross-process quote fanout, account ownership/leases, and realtime lifecycle coordination; durable account snapshot refresh is implemented.
 3. Verify exact rounding, FX source/freshness, stop-out boundaries/tie-breaks and all optional/null semantics against sanitized reference fixtures.
 4. Add cross-process concurrency/locking, crash-injection and property-based financial invariant tests.
 5. Add general request rate limits, audit logging, metrics and deployment alerting.
@@ -84,3 +84,11 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] WebSocket event streams now poll durable events, allowing a different process's committed event to be observed.
 - [x] Verified independent-connection event visibility in CI run 428 (122 tests, 114 passed, 8 live-only skipped).
 - [ ] Cross-process account snapshot refresh, quote fanout, ownership and socket lifecycle remain incomplete; single-worker only.
+
+
+## 2026-12-14 cross-registry refresh progress
+- [x] Registry reloads cached account engines when SQLite contains a newer committed event sequence.
+- [x] Failed cached engines recover from durable state even when local and durable sequence numbers collide.
+- [x] WebSocket periodic account summaries refresh from the registry before sending.
+- [x] CI run 441: 124 tests discovered, 116 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- [ ] Cross-process quote fanout, account ownership/leases and lifecycle coordination remain; single-worker only.
