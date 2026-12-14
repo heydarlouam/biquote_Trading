@@ -2,8 +2,11 @@ from datetime import datetime, timedelta, timezone
 import json
 from decimal import Decimal as D
 import unittest
+import tempfile
+from pathlib import Path
 
 from biquote_trading.market_data import QuoteStore, normalize_tick, parse_timestamp
+from biquote_trading.persistence import SQLiteStateStore
 from biquote_trading.signalr import BiquoteHistoryBackfill, BiquoteTickClient
 
 
@@ -93,6 +96,28 @@ class MarketDataTests(unittest.TestCase):
         store.update(old)
         now = datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc)
         self.assertTrue(store.get("XAUUSD", now=now).stale)
+
+    def test_sqlite_backed_quote_stores_share_latest_quote_across_connections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared-quotes.sqlite3"
+            store_a = SQLiteStateStore(path)
+            store_b = SQLiteStateStore(path)
+            quotes_a = QuoteStore(persistence=store_a)
+            quotes_b = QuoteStore(persistence=store_b)
+            first = normalize_tick(tick(timestamp="2026-12-14T06:00:02Z"))
+            self.assertTrue(quotes_a.update(first).accepted)
+            self.assertEqual(quotes_b.get("XAUUSD").bid, D("2000"))
+
+            older = normalize_tick(tick(bid="1999", timestamp="2026-12-14T06:00:01Z"))
+            self.assertFalse(quotes_b.update(older).accepted)
+            same_timestamp = normalize_tick(tick(bid="2000.2", timestamp="2026-12-14T06:00:02Z"))
+            self.assertTrue(quotes_b.update(same_timestamp).accepted)
+            self.assertEqual(quotes_a.get("XAUUSD").bid, D("2000.2"))
+
+            self.assertTrue(quotes_b.update_market_state("XAUUSD", "closed"))
+            self.assertEqual(quotes_a.get("XAUUSD").market_state, "closed")
+            store_b.close()
+            store_a.close()
 
     def test_snapshot_is_symbol_keyed(self):
         store = QuoteStore()
