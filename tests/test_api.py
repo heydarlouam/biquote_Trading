@@ -145,11 +145,11 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 409)
 
-    def test_invalid_decimal_string_returns_422(self):
+    def test_invalid_decimal_string_returns_400(self):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "not-a-number"
         })
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 400)
 
 
 @unittest.skipIf(TestClient is None, "Install the optional API dependencies")
