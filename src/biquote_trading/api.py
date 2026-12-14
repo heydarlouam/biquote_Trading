@@ -105,9 +105,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
-            is_admin_route = request.url.path == "/accounts" and request.method == "POST"
-            is_admin_route = is_admin_route or (
-                request.url.path.startswith("/accounts/") and request.method in {"POST", "DELETE"}
+            admin_prefixes = ("/accounts", "/api/demo/accounts")
+            is_admin_route = any(request.url.path == prefix and request.method == "POST" for prefix in admin_prefixes)
+            is_admin_route = is_admin_route or any(
+                request.url.path.startswith(prefix + "/") and request.method in {"POST", "DELETE"}
+                for prefix in admin_prefixes
             )
             if request.url.path == "/health" or is_admin_route:
                 return await call_next(request)
@@ -202,6 +204,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "openPositions": len(target_engine.positions), "pendingOrders": len(target_engine.pending_orders),
                 "createdAt": a.created_at}
 
+    @app.post("/api/demo/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     def create_account(body: CreateAccountBody, request: Request):
         if registry is None:
@@ -216,6 +219,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "note": "Send this key in X-API-Key. It is shown once and cannot be recovered.",
                 "account": account_out(created_engine)}
 
+    @app.post("/api/demo/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
     def rotate_account_key(account_id: str):
         if registry is None:
@@ -223,6 +227,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         new_key = guarded(lambda: registry.rotate_account_key(account_id))
         return {"accountId": account_id, "accountKey": new_key}
 
+    @app.delete("/api/demo/accounts/{account_id}", status_code=204, dependencies=[Depends(admin_authenticated)])
     @app.delete("/accounts/{account_id}", status_code=204, dependencies=[Depends(admin_authenticated)])
     def revoke_account(account_id: str):
         if registry is None:
@@ -230,14 +235,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         guarded(lambda: registry.revoke_account(account_id))
         return Response(status_code=204)
 
+    @app.get("/api/demo/health")
     @app.get("/health")
     def health():
         return {"status": "ok", "market_quotes": len(quote_store)}
 
+    @app.get("/api/demo/account", dependencies=[Depends(authenticated)])
     @app.get("/account", dependencies=[Depends(authenticated)])
     def account_summary():
         return account_out(engine)
 
+    @app.patch("/api/demo/account", dependencies=[Depends(authenticated)])
     @app.patch("/account", dependencies=[Depends(authenticated)])
     def update_account(body: UpdateAccountBody):
         current = engine.account.settings
@@ -250,11 +258,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         guarded(lambda: engine.update_settings(settings, quote_snapshot()))
         return account_summary()
 
+    @app.post("/api/demo/account/reset", dependencies=[Depends(authenticated)])
     @app.post("/account/reset", dependencies=[Depends(authenticated)])
     def reset_account(body: ResetAccountBody):
         guarded(lambda: engine.reset(body.balance))
         return account_summary()
 
+    @app.delete("/api/demo/account", dependencies=[Depends(authenticated)])
     @app.delete("/account", dependencies=[Depends(authenticated)])
     def delete_account(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
         if registry is not None:
@@ -263,6 +273,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             guarded(engine.delete)
         return Response(status_code=204)
 
+    @app.get("/api/demo/instruments")
     @app.get("/instruments")
     def list_instruments():
         return [{"symbol": x.instrument.symbol, "contractSize": str(x.instrument.contract_size),
@@ -272,6 +283,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                  "leverage": x.leverage, "marginPerLot": str(x.margin_per_lot) if x.margin_per_lot is not None else None}
                 for x in catalogue.list()]
 
+    @app.get("/api/demo/instruments/{symbol}")
     @app.get("/instruments/{symbol}")
     def get_instrument(symbol: str):
         item = guarded(lambda: catalogue.get(symbol))
@@ -281,6 +293,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "digits": i.digits, "source": item.source, "tradable": item.tradable,
                 "leverage": item.leverage, "marginPerLot": str(item.margin_per_lot) if item.margin_per_lot is not None else None}
 
+    @app.post("/api/demo/orders", status_code=201, dependencies=[Depends(authenticated)])
     @app.post("/orders", status_code=201, dependencies=[Depends(authenticated)])
     def place_order(body: PlaceOrderBody, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         try:
@@ -298,31 +311,37 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             return {"order": order_out(result), "position": None, "account": account_summary()}
         return {"order": None, "position": guarded(lambda: position_out(result)), "account": account_summary()}
 
+    @app.get("/api/demo/orders", dependencies=[Depends(authenticated)])
     @app.get("/orders", dependencies=[Depends(authenticated)])
     def list_orders():
         return [order_out(x) for x in engine.pending_orders]
 
+    @app.patch("/api/demo/orders/{order_id}", dependencies=[Depends(authenticated)])
     @app.patch("/orders/{order_id}", dependencies=[Depends(authenticated)])
     def modify_order(order_id: str, body: ModifyOrderBody):
         result = guarded(lambda: engine.modify_order(order_id, price=body.price, volume=body.volume,
                                                      stop_loss=body.stop_loss, take_profit=body.take_profit))
         return order_out(result)
 
+    @app.delete("/api/demo/orders/{order_id}", dependencies=[Depends(authenticated)])
     @app.delete("/orders/{order_id}", dependencies=[Depends(authenticated)])
     def cancel_order(order_id: str):
         result = guarded(lambda: engine.cancel_order(order_id))
         return order_out(result)
 
+    @app.get("/api/demo/positions", dependencies=[Depends(authenticated)])
     @app.get("/positions", dependencies=[Depends(authenticated)])
     def list_positions():
         return [guarded(lambda: position_out(x)) for x in engine.positions]
 
+    @app.patch("/api/demo/positions/{position_id}", dependencies=[Depends(authenticated)])
     @app.patch("/positions/{position_id}", dependencies=[Depends(authenticated)])
     def modify_position(position_id: str, body: ModifyPositionBody):
         result = guarded(lambda: engine.modify_position(position_id, stop_loss=body.stop_loss,
                                                         take_profit=body.take_profit))
         return position_out(result)
 
+    @app.post("/api/demo/positions/{position_id}/close", dependencies=[Depends(authenticated)])
     @app.post("/positions/{position_id}/close", dependencies=[Depends(authenticated)])
     def close_position_route(position_id: str, body: ClosePositionBody,
                              idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
@@ -335,11 +354,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         result = guarded(lambda: engine.close(position_id, quote, body.volume, idempotency_key=idempotency_key))
         return {"deals": [trade_out(result)], "account": account_summary()}
 
+    @app.post("/api/demo/positions/close-all", dependencies=[Depends(authenticated)])
     @app.post("/positions/close-all", dependencies=[Depends(authenticated)])
     def close_all_positions():
         results = guarded(lambda: engine.close_all(quote_snapshot()))
         return {"deals": [trade_out(x) for x in results], "account": account_summary()}
 
+    @app.get("/api/demo/history", dependencies=[Depends(authenticated)])
     @app.get("/history", dependencies=[Depends(authenticated)])
     def list_history(limit: int = 100, before: str | None = None):
         if not 1 <= limit <= 500:
@@ -352,9 +373,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             history = history[:index]
         return [trade_out(x) for x in reversed(history[-limit:])]
 
+    @app.websocket("/api/demo/ws/events")
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
-        key = websocket.headers.get("X-API-Key")
+        key = websocket.headers.get("X-API-Key") or websocket.headers.get("X-Demo-Key")
         if registry is not None:
             try:
                 event_engine = registry.get_engine(key or "")
