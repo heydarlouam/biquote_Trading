@@ -135,6 +135,7 @@ class TradingEngine:
 
     def cancel_order(self, order_id: str) -> PendingOrder:
         with self._lock:
+            self._ensure_active()
             order = self._pending.pop(order_id, None)
             if order is None:
                 raise KeyError(order_id)
@@ -150,7 +151,7 @@ class TradingEngine:
                 if pending_triggered(order.request, quote):
                     try:
                         opened = self._open(order.request, quote, reason="pending")
-                    except ValueError:
+                    except (ValueError, LookupError):
                         self._pending.pop(order_id)
                         self._emit("order_rejected", order_id, reason="insufficient_margin")
                     else:
@@ -164,6 +165,7 @@ class TradingEngine:
 
     def close(self, position_id: str, quote: Quote, volume: Decimal | str | None = None, *, idempotency_key: str | None = None):
         with self._lock:
+            self._ensure_active()
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._idempotency[idempotency_key]
             result = self._close(position_id, quote, volume, "user")
@@ -216,10 +218,10 @@ class TradingEngine:
                 # Largest losing position first; tie-break is deterministic by position id.
                 candidates = []
                 for pid, opened in self._positions.items():
-                    q = quotes.get(opened.position.instrument.symbol)
+                    q = self._latest_quotes.get(opened.position.instrument.symbol)
                     if q is None:
                         continue
-                    rate = self.conversion_rates.get(opened.position.instrument.profit_currency, Decimal("1"))
+                    rate = self._rate_for(opened.position.instrument.profit_currency)
                     pnl = calculate_position_pnl(opened.position, q, conversion_rate=rate)
                     candidates.append((pnl, pid, q))
                 if not candidates:
