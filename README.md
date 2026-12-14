@@ -14,6 +14,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Idempotency keys and transactional SQLite state/event snapshots with restart recovery.
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
+- Biquote instrument contract provider using the official per-symbol demo instrument endpoint.
 - Account-scoped WebSocket event stream with authentication and sequence-based replay.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
 - TradingRuntime wiring accepted feed ticks into order fills, SL/TP processing and account risk evaluation.
@@ -28,12 +29,14 @@ Create the persistent registry and authenticated multi-account API:
 
     import os
     from biquote_trading import AccountRegistry, SQLiteStateStore
-    from biquote_trading import QuoteStore, InstrumentCatalogue, TradingRuntime, create_app
+    from biquote_trading import QuoteStore, InstrumentCatalogue, BiquoteDemoInstrumentProvider
+    from biquote_trading import TradingRuntime, create_app
 
     store = SQLiteStateStore("data/trading.sqlite3")
     registry = AccountRegistry(store, pepper=os.environ["ACCOUNT_KEY_PEPPER"])
     quotes = QuoteStore()
-    catalogue = InstrumentCatalogue()  # populate from a trusted instrument source
+    provider = BiquoteDemoInstrumentProvider()
+    catalogue = InstrumentCatalogue(provider.fetch_many(["XAUUSD", "BTCUSD"], leverage=100))
     runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quotes)
     runtime.start()
     app = create_app(
@@ -48,7 +51,7 @@ Run with:
 
     uvicorn your_module:app --host 127.0.0.1 --port 8000
 
-The registry supports multiple independent accounts and restart recovery. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor. Cross-process event fanout, key rotation, administrative revocation workflows and rate limiting remain release tasks.
+The registry supports multiple independent accounts and restart recovery. It enforces 20 account creations per IP per UTC day and expires accounts after 30 days of inactivity. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays trade events and streams account valuation once per second. Cross-process event fanout, key rotation and rate limiting remain release tasks.
 
 ## HTTP routes
 
