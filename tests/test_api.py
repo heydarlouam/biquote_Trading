@@ -119,6 +119,20 @@ class ApiTests(unittest.TestCase):
 
 
 
+
+    def test_biquote_demo_route_aliases_and_demo_key_header(self):
+        headers = {"X-Demo-Key": "local-test-secret-key-at-least-24"}
+        account = self.client.get("/api/demo/account", headers=headers)
+        self.assertEqual(account.status_code, 200, account.text)
+        instrument = self.client.get("/api/demo/instruments/XAUUSD")
+        self.assertEqual(instrument.status_code, 200)
+        self.assertEqual(instrument.json()["contractSize"], "100")
+        placed = self.client.post("/api/demo/orders", headers=headers, json={
+            "symbol": "XAUUSD", "side": "buy", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+        self.assertIsNotNone(placed.json()["position"])
+
     def test_public_instrument_contract_and_camel_case_order_fields(self):
         instrument = self.client.get("/instruments/XAUUSD")
         self.assertEqual(instrument.status_code, 200)
