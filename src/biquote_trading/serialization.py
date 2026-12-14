@@ -5,9 +5,7 @@ from decimal import Decimal
 
 from .accounts import AccountSettings
 from .domain import Instrument, Position, Quote, Side
-from .engine_types import _unused  # type-only cycle guard; module intentionally empty
 from .orders import OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder
-from .engine import ClosedTrade, TradeEvent
 
 
 def _instrument_out(i):
@@ -76,6 +74,7 @@ def dump_engine(engine):
 
 def restore_engine(engine, data, event_rows):
     from datetime import datetime
+    from .engine import ClosedTrade, TradeEvent
     account = data["account"]
     engine.account.balance = Decimal(account["balance"])
     engine.account.currency = account["currency"]
