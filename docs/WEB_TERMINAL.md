@@ -1,0 +1,56 @@
+# Web Trading Terminal
+
+The React + TypeScript + Vite application in `web/` is a browser client for this repository's FastAPI service. It does not implement trading logic locally; order execution, validation, valuation and risk checks remain server-owned.
+
+## Run locally
+
+1. Start the backend from the repository root using the existing local setup.
+2. In another terminal:
+
+   ```bash
+   cd web
+   npm install
+   cp .env.example .env 2>/dev/null || true
+   npm run dev
+   ```
+
+3. Open the Vite URL (normally http://localhost:5173).
+4. Set the API base URL to the backend origin. Configure `TRADING_CORS_ORIGINS` in the backend environment to include the exact browser origin, for example `http://localhost:5173`.
+5. Enter a demo account key to access account routes and an admin key for administrator operations.
+
+The app reads `VITE_API_BASE_URL` at build time; its default is `http://127.0.0.1:8000`.
+
+## API coverage
+
+The terminal uses the backend's short local route aliases; the equivalent `/api/demo` aliases remain supported by the service.
+
+| Backend endpoint | UI |
+|---|---|
+| `GET /health`, `GET /ready` | Connection status and system readiness |
+| `GET /instruments`, `GET /instruments/{symbol}` | Market watch, order form instrument catalogue, API explorer |
+| `GET /quotes` | Market watch and order ticket reference prices |
+| `GET/PATCH /account` | Overview, account details and settings |
+| `POST /account/reset`, `DELETE /account` | Account settings / lifecycle actions |
+| `POST /orders`, `GET /orders` | Trade ticket and pending orders |
+| `PATCH/DELETE /orders/{order_id}` | Pending order edit and cancellation |
+| `GET /positions` | Open positions |
+| `PATCH /positions/{position_id}` | Position stop-loss / take-profit edit |
+| `POST /positions/{position_id}/close`, `POST /positions/close-all` | Position close actions |
+| `GET /history` | Closed trade history |
+| `POST /ws/ticket`, `WS /ws/events` | Secure account event stream (single-use ticket) |
+| `POST /accounts` | Admin account creation |
+| `POST /accounts/{account_id}/balance` | Admin credit / debit |
+| `POST /accounts/{account_id}/rotate-key` | Admin key rotation |
+| `DELETE /accounts/{account_id}` | Admin account revocation |
+
+The API Explorer provides direct GET/POST/PATCH/DELETE access to backend routes for diagnostics. The Test Center runs a read-only smoke suite for public and authenticated GET endpoints. It deliberately does not place or close trades automatically.
+
+## Security and deployment notes
+
+- Keys are held in page memory only and are not written to local storage.
+- The admin key is sent only in the `X-Admin-Key` header for admin operations.
+- Account keys are sent only in the `X-API-Key` header.
+- WebSocket authentication uses the backend's short-lived single-use ticket; the account key is not put in the WebSocket URL.
+- Use HTTPS in deployment and set an exact `TRADING_CORS_ORIGINS` allowlist. Do not expose the admin key in a public browser bundle or public-facing shared terminal.
+- The backend currently does not expose an account-list endpoint; the admin UI therefore operates on an account ID supplied by the administrator rather than inventing a list API.
+- Destructive operations (account reset/delete, revoke, order cancel, position close) require an explicit user action.
