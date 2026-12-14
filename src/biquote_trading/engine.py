@@ -15,7 +15,7 @@ from .accounts import TradingAccount
 from .domain import Position, Quote, Side, ZERO, decimal_value
 from .orders import (
     OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder,
-    close_position, opening_price, pending_triggered, triggered_exit,
+    close_position, opening_price, pending_triggered, triggered_exit, validate_pending_price,
 )
 from .valuation import calculate_account_metrics, calculate_position_pnl, calculate_margin
 
@@ -143,6 +143,7 @@ class TradingEngine:
             if quote is None:
                 raise ValueError("missing market quote")
             if request.order_type is not OrderType.MARKET:
+                validate_pending_price(request, quote)
                 if len(self._pending) >= self.max_pending_orders:
                     raise ValueError("pending order limit reached")
                 pending = PendingOrder(request)
