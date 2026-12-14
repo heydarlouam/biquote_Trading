@@ -137,7 +137,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="not_found") from exc
         except (ValueError, LookupError, InvalidOperation, TypeError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            message = str(exc)
+            if message.startswith(("invalid_price:", "invalid_stops:", "invalid_volume:", "invalid_request:")):
+                status = 400
+            elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:")):
+                status = 409
+            else:
+                status = 422
+            raise HTTPException(status_code=status, detail=message) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -258,7 +265,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.post("/orders", status_code=201, dependencies=[Depends(authenticated)])
     def place_order(body: PlaceOrderBody, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
-        item = guarded(lambda: catalogue.get(body.symbol, tradable_only=True))
+        try:
+            item = catalogue.get(body.symbol, tradable_only=True)
+        except KeyError as exc:
+            raise HTTPException(status_code=400, detail="unknown_symbol") from exc
         request = guarded(lambda: OrderRequest(
             item.instrument, Side(body.side), OrderType(body.type), Decimal(body.volume),
             Decimal(body.price) if body.price is not None else None,
