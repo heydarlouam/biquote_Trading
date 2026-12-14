@@ -44,9 +44,9 @@ class Instrument:
     def validate_volume(self, volume):
         value = decimal_value(volume, field="volume")
         if value < self.min_volume or value > self.max_volume:
-            raise ValueError(f"volume must be between {self.min_volume} and {self.max_volume}")
+            raise ValueError(f"invalid_volume: volume must be between {self.min_volume} and {self.max_volume}")
         if (value - self.min_volume) % self.volume_step != ZERO:
-            raise ValueError(f"volume must align to step {self.volume_step}")
+            raise ValueError(f"invalid_volume: volume must align to step {self.volume_step}")
         return value
 
 @dataclass(frozen=True, slots=True)
