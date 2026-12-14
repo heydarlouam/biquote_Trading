@@ -39,9 +39,8 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 ## Not yet live-verified
 
-- Live SignalR handshake/interoperability and raw event payload fixtures (the documented Subscribe string-array signature is implemented; an opt-in manual public-hub smoke workflow is available).
-- Live verification of the documented tick-history response envelope and reconnect replay against the hub.
-- Sustained live reconnect soak and feed-latency characterization.
+- Live SignalR handshake, subscription, ReceiveTick parsing and history response have been verified for XAUUSD (run 3). The seven target instrument metadata responses have been verified at leverage 100 (run 2).
+- Simultaneous live streaming for all seven symbols, reconnect/backfill soak and feed-latency characterization remain open.
 - Stop-out threshold/tie-break and exact rounding behavior against controlled fixtures.
 - All optional/null and status-code semantics for the 15 Biquote reference routes.
 
@@ -58,7 +57,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest verified GitHub Actions run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped because live flags/secrets were not configured; Docker Compose validation and production image build passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872. Live Biquote metadata and SignalR checks remain separate.
+Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in live tests skipped; Docker Compose validation and production image build passed. Live metadata run 2 and SignalR run 3 also passed independently.
 
 
 ## Latest hardening work
@@ -134,5 +133,14 @@ Latest verified GitHub Actions run 489: 134 tests discovered, 125 passed and 9 o
 ## 2026-12-14 live seven-instrument metadata gate
 - [x] Added opt-in `tests/test_biquote_instruments_live.py` and manual workflow `.github/workflows/biquote-instruments-live-smoke.yml`.
 - The workflow requests the seven target instruments from the public Biquote instrument endpoint and validates tradability, contract size, profit currency, volume limits/step, digits, source and requested leverage. It prints a compact metadata report without credentials.
-- [ ] The manual live workflow has not yet been dispatched; do not treat the seven live contracts as verified or change the default symbol list based only on deterministic fixtures.
-- CI run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872.
+- [x] Live metadata workflow run 2 verified all seven target symbols as tradable at leverage 100.
+- [x] Live SignalR workflow run 3 connected and received a real XAUUSD tick; XAUUSD history parsing passed.
+- [x] `.env.example` now defaults to all seven target symbols.
+- [ ] All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
+
+
+## 2026-12-14 live Biquote verification
+- Metadata run 2: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318. All seven target symbols were tradable with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency.
+- Provenance: broker for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; config for XAGUSD and XAUUSD.
+- SignalR run 3: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842. The Python client connected, subscribed to XAUUSD and received a live ReceiveTick; the history endpoint returned valid rows.
+- Multi-symbol live streaming and reconnect soak remain open.
