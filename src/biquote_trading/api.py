@@ -85,11 +85,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         take_profit: StrictStr | Decimal | None = Field(default=None, alias="takeProfit")
 
     class ModifyPositionBody(StrictBody):
-        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
-        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
+        stop_loss: StrictStr | Decimal | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | Decimal | None = Field(default=None, alias="takeProfit")
 
     class ClosePositionBody(StrictBody):
-        volume: StrictStr | None = None
+        volume: StrictStr | Decimal | None = None
 
     class ResetAccountBody(StrictBody):
         balance: StrictStr | Decimal | None = None
