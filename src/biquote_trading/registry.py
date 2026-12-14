@@ -18,7 +18,7 @@ from .domain import decimal_value
 class CreatedAccount:
     account_id: str
     account_key: str
-    name: str
+    name: str | None
     currency: str
     balance: Decimal
 
@@ -44,7 +44,7 @@ class AccountRegistry:
 
     def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 100,
                        stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
-                       name: str = "Demo Account", currency: str = "USD") -> CreatedAccount:
+                       name: str | None = None, currency: str = "USD") -> CreatedAccount:
         initial = self.default_balance if balance is None else decimal_value(balance, field="balance")
         if not initial.is_finite() or initial < 0 or initial > self.max_balance:
             raise ValueError(f"balance must be between 0 and {self.max_balance}")
