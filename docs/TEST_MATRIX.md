@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 115 tests discovered; 107 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49235584107.
+Latest complete CI run: 118 tests discovered; 110 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49239950490.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -164,3 +164,9 @@ Not covered by these deterministic tests:
 - [x] 48 concurrent requests sharing one idempotency key produce exactly one position and one open event.
 - [x] 48 concurrent close attempts against one position realize profit exactly once and emit one close event.
 - These are in-process thread races; they do not prove cross-process or multi-worker safety.
+
+
+## History backfill resilience
+- [x] A malformed timestamp or price in one historical tick is skipped without aborting valid rows that follow it.
+- [x] History records are normalized and symbol-checked independently before being returned.
+- Verified in CI run 410: 118 tests, 110 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
