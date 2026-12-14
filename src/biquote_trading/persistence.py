@@ -42,9 +42,20 @@ class SQLiteStateStore:
                 key_hash TEXT NOT NULL UNIQUE,
                 revoked INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                 FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS account_creation_events (
+                ip_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE INDEX IF NOT EXISTS ix_account_creation_ip_day
+                ON account_creation_events(ip_hash, created_at);
         """)
+        try:
+            self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
+        except sqlite3.OperationalError:
+            pass
 
     def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object]) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
@@ -83,7 +94,8 @@ class SQLiteStateStore:
                     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
             """, (account_id, int(snapshot["account"]["version"]), payload))
 
-    def register_account(self, account_id: str, key_hash: str, snapshot: Mapping[str, object]) -> None:
+    def register_account(self, account_id: str, key_hash: str, snapshot: Mapping[str, object], *,
+                         ip_hash: str | None = None, daily_limit: int = 20) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
         with self._lock:
             cursor = self._connection.cursor()
@@ -91,8 +103,17 @@ class SQLiteStateStore:
                 cursor.execute("BEGIN IMMEDIATE")
                 cursor.execute("INSERT INTO account_snapshots(account_id, version, payload) VALUES(?, ?, ?)",
                                (account_id, int(snapshot["account"]["version"]), payload))
+                if ip_hash is not None:
+                    count = cursor.execute(
+                        "SELECT COUNT(*) FROM account_creation_events WHERE ip_hash=? AND date(created_at)=date('now')",
+                        (ip_hash,),
+                    ).fetchone()[0]
+                    if count >= daily_limit:
+                        raise ValueError("account_limit: daily account creation limit reached")
                 cursor.execute("INSERT INTO account_credentials(account_id, key_hash) VALUES(?, ?)",
                                (account_id, key_hash))
+                if ip_hash is not None:
+                    cursor.execute("INSERT INTO account_creation_events(ip_hash) VALUES(?)", (ip_hash,))
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
@@ -105,6 +126,11 @@ class SQLiteStateStore:
             row = self._connection.execute(
                 "SELECT account_id FROM account_credentials WHERE key_hash=? AND revoked=0", (key_hash,)
             ).fetchone()
+            if row:
+                self._connection.execute(
+                    "UPDATE account_credentials SET last_used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE account_id=?",
+                    (row[0],),
+                )
         return row[0] if row else None
 
     def revoke_account_key(self, account_id: str) -> None:
@@ -112,6 +138,18 @@ class SQLiteStateStore:
             self._connection.execute(
                 "UPDATE account_credentials SET revoked=1 WHERE account_id=?", (account_id,)
             )
+
+    def expired_account_ids(self, inactive_days: int = 30) -> tuple[str, ...]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT account_id FROM account_credentials WHERE revoked=0 AND last_used_at < datetime('now', ?)",
+                (f"-{inactive_days} days",),
+            ).fetchall()
+        return tuple(row[0] for row in rows)
+
+    def delete_account(self, account_id: str) -> None:
+        with self._lock:
+            self._connection.execute("DELETE FROM account_snapshots WHERE account_id=?", (account_id,))
 
     def list_account_ids(self) -> tuple[str, ...]:
         with self._lock:
