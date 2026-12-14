@@ -82,3 +82,7 @@
 - Reviewed official Demo Trading reference, Playground inventory, Swagger/OpenAPI and SDK v0.4.0.
 - Added read-only Biquote API smoke tests and a manual GitHub Actions workflow.
 - First live run completed successfully: six API tests passed against the existing demo account and XAUUSD instrument lookup.
+
+
+## Unreleased
+- Added concurrent mutation regression tests for idempotent order placement and duplicate position close attempts.
