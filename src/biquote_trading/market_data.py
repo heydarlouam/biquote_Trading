@@ -68,22 +68,38 @@ class QuoteUpdate:
 class QuoteStore:
     """In-memory latest-quote store; stale state is evaluated at read time."""
 
-    def __init__(self, *, stale_after_seconds: Decimal | int | str = 300):
+    def __init__(self, *, stale_after_seconds: Decimal | int | str = 300, persistence=None):
         self._stale_after = Decimal(str(stale_after_seconds))
         if self._stale_after <= 0:
             raise ValueError("stale_after_seconds must be positive")
         self._quotes: dict[str, Quote] = {}
         self._lock = RLock()
+        self._persistence = persistence
+
+    def _refresh_from_persistence(self) -> None:
+        if self._persistence is None:
+            return
+        persisted = self._persistence.load_quotes()
+        with self._lock:
+            for quote in persisted:
+                previous = self._quotes.get(quote.symbol)
+                if previous is None or quote.timestamp >= previous.timestamp:
+                    self._quotes[quote.symbol] = quote
 
     def update(self, quote: Quote) -> QuoteUpdate:
+        self._refresh_from_persistence()
         with self._lock:
             previous = self._quotes.get(quote.symbol)
             if previous is not None and quote.timestamp < previous.timestamp:
                 return QuoteUpdate(previous, False, "out_of_order")
+            if self._persistence is not None and not self._persistence.save_quote(quote):
+                self._refresh_from_persistence()
+                return QuoteUpdate(self._quotes.get(quote.symbol, previous or quote), False, "out_of_order")
             self._quotes[quote.symbol] = quote
             return QuoteUpdate(quote, True)
 
     def get(self, symbol: str, *, now: datetime | None = None) -> Quote | None:
+        self._refresh_from_persistence()
         with self._lock:
             quote = self._quotes.get(symbol.upper())
         if quote is None:
@@ -96,6 +112,7 @@ class QuoteStore:
         return replace(quote, stale=is_stale)
 
     def snapshot(self, *, now: datetime | None = None) -> dict[str, Quote]:
+        self._refresh_from_persistence()
         with self._lock:
             symbols = tuple(self._quotes)
         return {
@@ -108,18 +125,25 @@ class QuoteStore:
         normalized = market_state.lower()
         if normalized not in {"open", "closed", "unknown"}:
             raise ValueError("market_state must be open, closed or unknown")
+        self._refresh_from_persistence()
         with self._lock:
             quote = self._quotes.get(symbol.upper())
             if quote is None:
                 return False
-            self._quotes[symbol.upper()] = replace(quote, market_state=normalized)
+            updated = replace(quote, market_state=normalized)
+            if self._persistence is not None and not self._persistence.save_quote(updated):
+                self._refresh_from_persistence()
+                return False
+            self._quotes[symbol.upper()] = updated
             return True
 
     def source_timestamp(self, symbol: str) -> datetime | None:
+        self._refresh_from_persistence()
         with self._lock:
             quote = self._quotes.get(symbol.upper())
             return quote.timestamp if quote else None
 
     def __len__(self) -> int:
+        self._refresh_from_persistence()
         with self._lock:
             return len(self._quotes)
