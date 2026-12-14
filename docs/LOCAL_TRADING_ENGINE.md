@@ -1,0 +1,109 @@
+# Local Trading Engine — Architecture and API
+
+This document describes the local execution stack currently implemented in the repository. It distinguishes implemented behavior from reference assumptions and remaining release work.
+
+## Runtime components
+
+- domain.py: immutable Decimal-safe Instrument, Quote, Position and Side types.
+- catalogue.py: trusted instrument metadata catalogue and freshness-aware FX conversion graph.
+- accounts.py: local account balance and risk settings aggregate.
+- market_data.py: Biquote tick normalization and thread-safe latest quote storage.
+- signalr.py: SignalR transport adapter, reconnect resubscription and injected backfill hook.
+- orders.py: market/pending order requests, pending triggers, executable pricing, partial close and SL/TP checks.
+- engine.py: single-account mutation boundary, matching, realized P/L, history, risk checks and event generation.
+- persistence.py: SQLite snapshots, account credential hashes and append-only event table.
+- serialization.py: JSON-safe snapshot encoding and restart recovery.
+- registry.py: multi-account creation and API-key resolution.
+- api.py: optional FastAPI transport for one engine/account instance.
+
+## Account creation and credentials
+
+AccountRegistry generates a high-entropy account key once. It stores only an HMAC-SHA256 hash keyed by the configured pepper. The pepper must be kept in secret storage and must not be committed. The raw account key is returned only in CreatedAccount and cannot be recovered from the database.
+
+Recorded reference defaults are used for account creation: starting balance 10,000, leverage 100, stop-out 50 and margin-call 100. Balance is capped at 10,000,000. Treat these limits as documented reference values pending further live contract tests.
+
+Example:
+
+    store = SQLiteStateStore("data/trading.sqlite3")
+    registry = AccountRegistry(store, pepper=os.environ["ACCOUNT_KEY_PEPPER"])
+    created = registry.create_account()
+    engine = registry.get_engine(created.account_key)
+
+## Persistence model
+
+SQLite uses WAL mode and a busy timeout. Each engine event commits:
+1. the latest serialized account/position/order/history/quote/idempotency snapshot; and
+2. the corresponding append-only event row.
+
+Both writes are inside one SQLite transaction. Startup loads the latest snapshot and event stream. A write failure marks the in-memory engine unavailable; the service must restart and recover from the last committed snapshot rather than continue from uncertain state.
+
+The database currently has:
+- account_snapshots: one JSON snapshot per local account;
+- trade_events: ordered event rows per account;
+- account_credentials: unique HMAC key hash and revocation state.
+
+This is a compact first persistence implementation. Cross-process account locking, schema migration tooling, backups and crash-injection testing remain required before production.
+
+## Execution rules represented in the engine
+
+- Market Buy opens at Ask; Market Sell opens at Bid.
+- Buy position valuation/close uses Bid; Sell uses Ask.
+- Buy Limit triggers when Ask <= requested price.
+- Sell Limit triggers when Bid >= requested price.
+- Buy Stop triggers when Ask >= requested price.
+- Sell Stop triggers when Bid <= requested price.
+- Pending orders reserve no margin until fill in the current implementation.
+- Full/partial close validates closed volume and any remaining volume against instrument constraints.
+- SL is evaluated before TP.
+- Close-all skips positions without a fresh open-market quote.
+- Margin availability is checked before a market fill.
+- Account leverage changes re-margin existing positions.
+- Stop-out closes the largest current loss first; deterministic position-ID tie-break is an implementation choice, not a confirmed reference behavior.
+- Negative balance is reset only after all positions are closed; the realized loss remains in history/events.
+
+The above follows the behavioral specification where explicitly documented. Any tie-break, event ordering, exact numeric rounding or boundary comparison not covered by captured evidence remains provisional.
+
+## HTTP API
+
+The optional FastAPI adapter is created with:
+
+    app = create_app(engine, quote_store, instrument_catalogue, api_key=account_key)
+
+All endpoints except /health require X-API-Key. The current app is deliberately single-account. AccountRegistry can manage multiple local accounts, but an account-key-aware multi-tenant HTTP gateway is not yet implemented.
+
+Implemented routes:
+- GET /health
+- GET/PATCH/DELETE /account
+- POST /account/reset
+- GET /instruments and GET /instruments/{symbol}
+- GET/POST /orders
+- PATCH/DELETE /orders/{order_id}
+- GET /positions
+- PATCH /positions/{position_id}
+- POST /positions/{position_id}/close
+- POST /positions/close-all
+- GET /history
+
+Financial numbers are accepted as decimal strings. Order placement and position close support Idempotency-Key. The API intentionally does not invent an instrument catalogue or FX feed; those must be injected by the host application.
+
+## Operational wiring
+
+The host application is responsible for:
+1. loading verified instrument metadata;
+2. starting BiquoteTickClient and routing normalized quotes into QuoteStore;
+3. supplying fresh FX conversion rates for foreign profit currencies;
+4. calling TradingEngine.process_quote for each relevant quote;
+5. calling TradingEngine.evaluate_risk with a complete fresh quote snapshot;
+6. creating the FastAPI app and protecting the API key/pepper in secret storage;
+7. closing SQLiteStateStore cleanly at shutdown.
+
+The engine is not yet wired to run as a standalone daemon or worker. A production runner, health/readiness endpoints for feed and persistence, account-scoped realtime events and graceful shutdown remain integration tasks.
+
+## Verification
+
+Deterministic unit/API tests are run in GitHub Actions. Fake transport tests do not establish live SignalR conformance. The live integration gates remain:
+- verify Subscribe argument signature;
+- capture raw ReceiveTick and ReceiveSubscriptionState payloads;
+- identify and implement the official short-history backfill route;
+- run reconnect and feed-soak tests;
+- verify all order/account edge cases against sanitized reference fixtures.
