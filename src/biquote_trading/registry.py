@@ -1,0 +1,89 @@
+"""Local multi-account registry with one-time API keys stored only as hashes."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass
+from decimal import Decimal
+
+from .accounts import AccountSettings, TradingAccount
+from .engine import TradingEngine
+from .persistence import SQLiteStateStore
+from .serialization import dump_engine
+
+
+@dataclass(frozen=True, slots=True)
+class CreatedAccount:
+    account_id: str
+    account_key: str
+    name: str
+    currency: str
+    balance: Decimal
+
+
+class AccountRegistry:
+    """Create and resolve independent local demo accounts using one-time API keys."""
+
+    def __init__(self, store: SQLiteStateStore, *, pepper: str, conversion_rates=None,
+                 default_balance: Decimal | str = "10000", max_balance: Decimal | str = "10000000"):
+        if len(pepper) < 32:
+            raise ValueError("pepper must contain at least 32 characters")
+        self.store = store
+        self._pepper = pepper.encode("utf-8")
+        self.conversion_rates = dict(conversion_rates or {})
+        self.default_balance = Decimal(str(default_balance))
+        self.max_balance = Decimal(str(max_balance))
+        if self.default_balance < 0 or self.max_balance < self.default_balance:
+            raise ValueError("invalid account balance limits")
+        self._engines: dict[str, TradingEngine] = {}
+
+    def _key_hash(self, key: str) -> str:
+        return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 100,
+                       stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
+                       name: str = "Demo Account", currency: str = "USD") -> CreatedAccount:
+        initial = self.default_balance if balance is None else Decimal(str(balance))
+        if not initial.is_finite() or initial < 0 or initial > self.max_balance:
+            raise ValueError(f"balance must be between 0 and {self.max_balance}")
+        if currency != currency.upper() or len(currency) != 3:
+            raise ValueError("currency must be a three-letter uppercase code")
+        settings = AccountSettings(leverage, Decimal(str(stop_out_level)),
+                                   Decimal(str(margin_call_level)), name)
+        account = TradingAccount(initial, currency=currency, settings=settings)
+        engine = TradingEngine(account, conversion_rates=self.conversion_rates, store=self.store)
+        raw_key = secrets.token_urlsafe(32)
+        self.store.register_account(account.account_id, self._key_hash(raw_key), dump_engine(engine))
+        self._engines[account.account_id] = engine
+        return CreatedAccount(account.account_id, raw_key, name, currency, initial)
+
+    def get_engine(self, account_key: str) -> TradingEngine:
+        if not account_key:
+            raise KeyError("invalid account key")
+        account_id = self.store.account_id_for_key(self._key_hash(account_key))
+        if account_id is None:
+            raise KeyError("invalid account key")
+        cached = self._engines.get(account_id)
+        if cached is not None:
+            return cached
+        snapshot = self.store.load_snapshot(account_id)
+        if snapshot is None:
+            raise RuntimeError("account snapshot is missing")
+        account = snapshot["account"]
+        engine = TradingEngine(
+            TradingAccount(Decimal("0"), currency=account["currency"], account_id=account_id),
+            conversion_rates=self.conversion_rates, store=self.store,
+        )
+        self._engines[account_id] = engine
+        return engine
+
+    def delete_account(self, account_key: str) -> None:
+        engine = self.get_engine(account_key)
+        account_id = engine.account.account_id
+        engine.delete()
+        self.store.revoke_account_key(account_id)
+        self._engines.pop(account_id, None)
+
+    def list_account_ids(self) -> tuple[str, ...]:
+        return self.store.list_account_ids()
