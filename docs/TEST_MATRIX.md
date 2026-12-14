@@ -81,8 +81,9 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] State/event consistency after restart.
 
 ## Market data and resilience
-- [ ] SignalR connect, subscribe and ReceiveTick parsing.
-- Manual public-hub smoke workflow: `.github/workflows/biquote-signalr-live-smoke.yml` (dispatch with a symbol; waits up to 60 seconds for a tick).
+- [x] Live SignalR connect, XAUUSD subscribe and ReceiveTick parsing (run 3).
+- [x] Live XAUUSD history endpoint and response parsing (run 3).
+- Manual public-hub smoke workflow: `.github/workflows/biquote-signalr-live-smoke.yml` (manual dispatch; waits up to 60 seconds for a tick).
 - [ ] Bid <= Ask, symbol and source timestamp validation.
 - [ ] Reconnect and subscription restoration.
 - [ ] Gap detection/backfill.
@@ -246,3 +247,9 @@ Not covered by these deterministic tests:
 - The workflow requests the seven target instruments from the public Biquote instrument endpoint and validates tradability, contract size, profit currency, volume limits/step, digits, source and requested leverage. It prints a compact metadata report without credentials.
 - [ ] The manual live workflow has not yet been dispatched; do not treat the seven live contracts as verified or change the default symbol list based only on deterministic fixtures.
 - CI run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872.
+
+
+## 2026-12-14 live Biquote verification
+- [x] All seven target instrument metadata requests passed at leverage 100: BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD, XAUUSD. All were tradable with valid contract size, volume bounds/step, digits and USD profit currency. Provenance: broker for BTCUSD/ETHUSD/UKOIL/US30/USOIL; config for XAGUSD/XAUUSD. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
+- [x] Live Python SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+- [ ] Live streaming for all seven symbols on one connection and reconnect/backfill soak remain unverified.
