@@ -126,7 +126,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
     def test_pending_fill_tp_market_pnl_close_and_restart_recovery(self):
         app, connection = self.build_app()
         with TestClient(app) as client:
-            self.assertEqual(app.state.trading_runtime.symbols, SYMBOLS)
+            self.assertEqual(app.state.trading_runtime.client.symbols, SYMBOLS)
             self.assertEqual(connection.sent, [("Subscribe", [list(SYMBOLS)])])
             account_id, key = self.create_account(client)
             auth = self.auth(key)
@@ -198,7 +198,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(refreshed[0]["profit"], "40.00")
             self.assertEqual(client.get("/api/demo/account", headers=auth).json()["openPositions"], 1)
 
-    def test_margin_call_stop_out_and_negative_balance_protection_path(self):
+    def test_margin_call_and_stop_out_close_losing_position(self):
         app, connection = self.build_app()
         with TestClient(app) as client:
             _account_id, key = self.create_account(client)
