@@ -121,3 +121,13 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Runtime checks that the account lease is still current immediately before processing a quote.
 - [x] CI run 469: 127 tests discovered, 119 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - [ ] A full fencing-token protocol and cross-process failure/load testing remain necessary before multi-worker deployment.
+
+
+## 2026-12-14 end-to-end core trading acceptance
+- [x] Added `tests/test_end_to_end.py` using the real FastAPI service factory, AccountRegistry, SQLite persistence, TradingRuntime and HTTP routes with deterministic fake instrument metadata and a fake SignalR transport.
+- [x] Verified the configured seven-symbol catalogue is exposed and `/ready` becomes ready only after fresh quotes for all seven configured symbols are received.
+- [x] Verified account creation, pending Buy Limit placement/fill, Take Profit closure, Market Buy execution, floating P/L and Equity updates, manual close and trade-history reasons through the HTTP API.
+- [x] Verified an open position, account key and trade state are recovered after closing and recreating the service against the same SQLite database.
+- [x] Verified Margin Call, Stop Out and negative-balance protection through the market-data runtime and API.
+- [x] CI run 487: 133 tests discovered; 125 passed and 8 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49266718513.
+- This is deterministic end-to-end coverage with fixture metadata and a fake transport. It does not establish live Biquote instrument metadata or live SignalR interoperability for the seven symbols.

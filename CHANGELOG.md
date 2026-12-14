@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — End-to-end demo trading acceptance
+
+- Added deterministic HTTP-to-runtime end-to-end tests for seven-symbol instrument publication/readiness, pending-order fill, Take Profit, market execution, floating P/L, manual close and history.
+- Added service restart recovery coverage for an open position and its account key using the same SQLite database.
+- Added integrated Margin Call, Stop Out and negative-balance protection coverage.
+- Verified in CI run 487: 133 tests discovered, 125 passed and 8 opt-in live tests skipped; Docker Compose validation and production image build passed. Live Biquote metadata and SignalR conformance remain separate gates.
+
 ## Unreleased — core account funding
 
 - Added an admin balance-adjustment endpoint for existing demo accounts. Supports explicit credit/debit operations and returns the refreshed account summary.

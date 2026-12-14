@@ -58,7 +58,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240962292. Credentialed live smoke tests remain separate.
+Latest verified GitHub Actions run: 133 tests discovered, 125 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and production image build passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49266718513. Credentialed/live Biquote checks remain separate.
 
 
 ## Latest hardening work
@@ -119,3 +119,13 @@ Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-sm
 - Added regression coverage for ownership transfer between account discovery and tick execution.
 - CI run 469 passed: 127 tests discovered, 119 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
 - The check narrows the stale-owner window but is not a full fencing-token protocol for arbitrarily long operations; keep single-worker deployment restriction until full cross-process load and failure tests pass.
+
+
+## 2026-12-14 end-to-end core trading acceptance
+- [x] Added `tests/test_end_to_end.py` using the real FastAPI service factory, AccountRegistry, SQLite persistence, TradingRuntime and HTTP routes with deterministic fake instrument metadata and a fake SignalR transport.
+- [x] Verified the configured seven-symbol catalogue is exposed and `/ready` becomes ready only after fresh quotes for all seven configured symbols are received.
+- [x] Verified account creation, pending Buy Limit placement/fill, Take Profit closure, Market Buy execution, floating P/L and Equity updates, manual close and trade-history reasons through the HTTP API.
+- [x] Verified an open position, account key and trade state are recovered after closing and recreating the service against the same SQLite database.
+- [x] Verified Margin Call, Stop Out and negative-balance protection through the market-data runtime and API.
+- [x] CI run 487: 133 tests discovered; 125 passed and 8 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49266718513.
+- This is deterministic end-to-end coverage with fixture metadata and a fake transport. It does not establish live Biquote instrument metadata or live SignalR interoperability for the seven symbols.
