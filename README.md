@@ -42,7 +42,7 @@ Start the complete service:
 
 Equivalent Uvicorn command:
 
-    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 
 The service factory creates the SQLite registry, fetches the instrument catalogue, builds the authenticated FastAPI app, and starts/stops the shared Biquote feed with the ASGI lifecycle. The registry-wide runtime sends each accepted quote to every active account, including accounts created after the feed has started. Pending fills, SL/TP, account valuation and risk checks therefore run for all registered accounts.
 
