@@ -1,0 +1,30 @@
+services:
+  trading:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      TRADING_HOST: 0.0.0.0
+      TRADING_PORT: 8000
+      TRADING_DATABASE_PATH: /app/data/trading.sqlite3
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - trading-data:/app/data
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  trading-data:
