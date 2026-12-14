@@ -82,7 +82,9 @@ class ExistingAccountReadOnlySmokeTests(unittest.TestCase):
     @unittest.skipUnless(SYMBOL, "Set BIQUOTE_TEST_SYMBOL to enable instrument lookup")
     def test_instrument_lookup(self):
         from urllib.parse import quote
-        self.assert_json_success("/api/demo/instruments/" + quote(SYMBOL, safe=""))
+        status, body = self.api.get("/api/demo/instruments/" + quote(SYMBOL, safe=""), key=None)
+        self.assertEqual(status, 200, f"Instrument lookup expected HTTP 200, got {status}")
+        self.assertIsNotNone(body, "Instrument lookup expected a JSON response body")
 
 
 if __name__ == "__main__":
