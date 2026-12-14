@@ -3,8 +3,6 @@
 The HTTP layer is deliberately thin: all mutations delegate to TradingEngine.
 Numeric financial values are accepted as decimal strings to avoid JSON float loss.
 """
-from __future__ import annotations
-
 import hmac
 from datetime import datetime
 from decimal import Decimal
