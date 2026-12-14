@@ -199,5 +199,19 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(self.engine.positions), 0)
 
 
+    def test_open_position_limit_is_enforced(self):
+        engine = TradingEngine(TradingAccount(D("1000")), max_open_positions=1)
+        engine.place_order(self.request, {"XAUUSD": self.quote})
+        with self.assertRaisesRegex(ValueError, "position limit"):
+            engine.place_order(self.request, {"XAUUSD": self.quote})
+
+    def test_pending_order_limit_is_enforced(self):
+        engine = TradingEngine(TradingAccount(D("1000")), max_pending_orders=1)
+        request = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1900"))
+        engine.place_order(request, {"XAUUSD": self.quote})
+        with self.assertRaisesRegex(ValueError, "pending order limit"):
+            engine.place_order(request, {"XAUUSD": self.quote})
+
+
 if __name__ == "__main__":
     unittest.main()
