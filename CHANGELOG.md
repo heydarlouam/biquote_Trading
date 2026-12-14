@@ -27,3 +27,8 @@
 - Added a sanitized user-supplied capture for POST /api/demo/accounts (HTTP 201; balance 100 USD, leverage 300, stopOutLevel 0).
 - Recorded the custom account-creation case in the conformance matrix and roadmap.
 - Redacted the one-time account key and account identifiers; no credential was committed.
+
+## 2026-12-14 — Read-only live smoke harness
+- Added standard-library tests for account summary, positions, orders, history, missing-key rejection and optional instrument lookup.
+- Added a manual-only GitHub Actions workflow on main for the existing demo account; it performs GET requests only and does not create or mutate account state.
+- Updated the black-box runbook, test matrix and roadmap. First live workflow execution remains pending.
