@@ -252,9 +252,12 @@ class TradingEngine:
             self._positions[position_id] = OpenPosition(reduced, position_id, opened.stop_loss, opened.take_profit, opened.opened_at)
         if idempotency_key:
             self._idempotency[idempotency_key] = self._history[-1]
-        self._emit("position_closed" if full else "position_partially_closed", position_id,
+        self._emit("position_closed", position_id,
                    symbol=opened.position.instrument.symbol, volume=str(closed_volume),
-                   price=str(exit_price), profit=str(pnl), reason=reason)
+                   price=str(exit_price), profit=str(pnl), reason=reason, full=full)
+        if reason == "stop_out":
+            self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
+                       volume=str(closed_volume), price=str(exit_price), profit=str(pnl))
         return self._history[-1]
 
     def evaluate_risk(self, quotes: Mapping[str, Quote]) -> None:
