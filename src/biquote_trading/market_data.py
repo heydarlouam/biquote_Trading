@@ -104,6 +104,17 @@ class QuoteStore:
             if (quote := self.get(symbol, now=now)) is not None
         }
 
+    def update_market_state(self, symbol: str, market_state: str) -> bool:
+        normalized = market_state.lower()
+        if normalized not in {"open", "closed", "unknown"}:
+            raise ValueError("market_state must be open, closed or unknown")
+        with self._lock:
+            quote = self._quotes.get(symbol.upper())
+            if quote is None:
+                return False
+            self._quotes[symbol.upper()] = replace(quote, market_state=normalized)
+            return True
+
     def source_timestamp(self, symbol: str) -> datetime | None:
         with self._lock:
             quote = self._quotes.get(symbol.upper())
