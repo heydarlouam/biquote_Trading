@@ -10,7 +10,7 @@ from .catalogue import BiquoteDemoInstrumentProvider, FXRateBook, InstrumentCata
 from .market_data import QuoteStore
 from .persistence import SQLiteStateStore
 from .registry import AccountRegistry
-from .runtime import RegistryTradingRuntime
+from .runtime import TradingRuntime
 
 
 def _required(env: Mapping[str, str], key: str, minimum: int = 1) -> str:
@@ -33,7 +33,7 @@ def create_service(
     environ: Mapping[str, str] | None = None,
     *,
     provider=None,
-    runtime_factory=RegistryTradingRuntime,
+    runtime_factory=TradingRuntime,
     store_factory=SQLiteStateStore,
 ):
     """Build the catalogue, registry, shared feed runtime and authenticated FastAPI app.
