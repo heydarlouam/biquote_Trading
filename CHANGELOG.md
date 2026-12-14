@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Validation and reliability hardening
+
+- Enforced instrument-specific price precision for order prices and position stop updates; values are rejected rather than silently rounded.
+- Enforced the documented USD 10,000,000 starting-balance cap during account creation and reset.
+- Corrected malformed decimal API inputs to return HTTP 400.
+- Corrected pending-fill rejection events to emit once with an accurate reason and prevented deleted engines from processing later market ticks.
+- Expanded CI to discover every local test module; latest run discovered 97 tests, with 91 passing and 6 credentialed live tests skipped when no demo key is configured.
+
+
 ## Unreleased — Persistence, accounts and HTTP API
 
 - Added SQLite account snapshots and append-only trade events committed in one transaction.
