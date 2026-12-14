@@ -225,6 +225,17 @@ class MultiAccountApiTests(unittest.TestCase):
             self.assertEqual(event["event_type"], "position_opened")
             self.assertEqual(event["aggregate_id"], placed.json()["position"]["id"])
 
+    def test_registry_demo_alias_uses_x_demo_key(self):
+        account = self.create_account("Demo header account")
+        headers = {"X-Demo-Key": account["accountKey"]}
+        summary = self.client.get("/api/demo/account", headers=headers)
+        self.assertEqual(summary.status_code, 200, summary.text)
+        placed = self.client.post("/api/demo/orders", headers=headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+        self.assertEqual(self.client.get("/api/demo/health").status_code, 200)
+
     def test_account_keys_isolate_trading_state(self):
         a = self.create_account("Account A")
         b = self.create_account("Account B")
