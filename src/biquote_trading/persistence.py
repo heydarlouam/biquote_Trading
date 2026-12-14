@@ -295,6 +295,8 @@ class SQLiteStateStore:
 
     def save_quote(self, quote) -> bool:
         """Persist a quote unless the database already holds a newer source timestamp."""
+        from datetime import timezone
+        timestamp = quote.timestamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
         with self._lock:
             cursor = self._connection.execute("""
                 INSERT INTO market_quotes(symbol, bid, ask, timestamp, market_state, stale)
@@ -303,9 +305,9 @@ class SQLiteStateStore:
                     bid=excluded.bid, ask=excluded.ask, timestamp=excluded.timestamp,
                     market_state=excluded.market_state, stale=excluded.stale,
                     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                WHERE julianday(excluded.timestamp) >= julianday(market_quotes.timestamp)
+                WHERE excluded.timestamp >= market_quotes.timestamp
             """, (
-                quote.symbol, str(quote.bid), str(quote.ask), quote.timestamp.isoformat(),
+                quote.symbol, str(quote.bid), str(quote.ask), timestamp,
                 quote.market_state, int(quote.stale),
             ))
             return cursor.rowcount == 1
