@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
+from datetime import datetime, timezone
 import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
 
 from biquote_trading.catalogue import InstrumentMetadata
-from biquote_trading.domain import Instrument
+from biquote_trading.domain import Instrument, Quote
 from biquote_trading.service import create_service
 
 
@@ -39,6 +40,10 @@ class RuntimeStub:
     def stop(self):
         self.stopped = True
 
+    @property
+    def is_started(self):
+        return self.started
+
 
 class ServiceFactoryTests(unittest.TestCase):
     def environment(self, directory, **extra):
@@ -63,6 +68,13 @@ class ServiceFactoryTests(unittest.TestCase):
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertTrue(runtime.started)
+                self.assertEqual(client.get("/ready").status_code, 503)
+                app.state.trading_quotes.update(
+                    Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+                )
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 200)
+                self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
 
     def test_requires_explicit_fx_pair_for_non_usd_instrument(self):
