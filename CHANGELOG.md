@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Biquote HTTP compatibility
+
+- Added `/api/demo` aliases for account, instrument, order, position, history, health and WebSocket routes while preserving the local routes.
+- Accepted `X-Demo-Key` as a trading credential header alongside `X-API-Key`, including registry-backed requests and WebSockets.
+- Accepted exact decimal strings and JSON numeric values for documented decimal request fields; values are converted to `Decimal` before domain execution.
+- Added regression coverage for alias routing, demo-key authentication and numeric JSON decimal handling.
+- Latest CI run discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
+
+
 ## Unreleased — Runnable multi-account service
 
 - Added a registry-aware market runtime that fans every accepted quote out to all active accounts, including accounts created after feed startup.
@@ -7,7 +16,7 @@
 - Added explicit FX-symbol path validation for direct, inverse and triangulated USD conversion; missing paths fail startup instead of being guessed.
 - Added lifecycle-managed feed startup/shutdown, local database closure, feed-aware `/ready` status, `.env.example`, `.gitignore` and a service operations runbook.
 - Documented the single-worker deployment boundary while SQLite state and account locks remain process-local.
-- Latest CI run discovered 106 tests: 100 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
+- Latest CI run discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
 
 
 ## Unreleased — Validation and reliability hardening
