@@ -6,6 +6,7 @@ import tempfile
 
 try:
     from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
 except ImportError:
     TestClient = None
 
@@ -227,6 +228,22 @@ class MultiAccountApiTests(unittest.TestCase):
             event = websocket.receive_json()
             self.assertEqual(event["event_type"], "position_opened")
             self.assertEqual(event["aggregate_id"], placed.json()["position"]["id"])
+
+    def test_one_time_websocket_ticket_works_without_browser_custom_headers(self):
+        account = self.create_account("Ticket realtime account")
+        headers = {"X-Demo-Key": account["accountKey"]}
+        issued = self.client.post("/api/demo/ws/ticket", headers=headers)
+        self.assertEqual(issued.status_code, 200, issued.text)
+        ticket = issued.json()["ticket"]
+        self.assertEqual(issued.json()["expiresInSeconds"], 30)
+        self.assertEqual(issued.headers.get("cache-control"), "no-store")
+        with self.client.websocket_connect(f"/api/demo/ws/events?ticket={ticket}&after=0") as websocket:
+            message = websocket.receive_json()
+            self.assertEqual(message["type"], "ReceiveAccount")
+        with self.assertRaises(WebSocketDisconnect) as raised:
+            with self.client.websocket_connect(f"/ws/events?ticket={ticket}"):
+                pass
+        self.assertEqual(raised.exception.code, 4401)
 
     def test_registry_demo_alias_uses_x_demo_key(self):
         account = self.create_account("Demo header account")
