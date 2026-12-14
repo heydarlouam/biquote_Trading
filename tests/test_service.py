@@ -1,0 +1,94 @@
+from datetime import datetime, timezone
+from decimal import Decimal as D
+from pathlib import Path
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+from biquote_trading.catalogue import InstrumentMetadata
+from biquote_trading.domain import Instrument
+from biquote_trading.service import create_service
+
+
+class FakeProvider:
+    def __init__(self, profit_currency="USD"):
+        self.profit_currency = profit_currency
+
+    def fetch_many(self, symbols, *, leverage):
+        return tuple(
+            InstrumentMetadata(
+                Instrument(symbol, D("100"), self.profit_currency, D("0.01"),
+                           D("0.01"), D("1000"), 2),
+                "broker", True, leverage,
+            )
+            for symbol in symbols
+        )
+
+
+class RuntimeStub:
+    def __init__(self, registry, symbols, **kwargs):
+        self.registry = registry
+        self.symbols = tuple(symbols)
+        self.started = False
+        self.stopped = False
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+
+class ServiceFactoryTests(unittest.TestCase):
+    def environment(self, directory, **extra):
+        values = {
+            "TRADING_ADMIN_KEY": "admin-secret-key-at-least-24-characters",
+            "ACCOUNT_KEY_PEPPER": "service-test-pepper-with-at-least-32-characters",
+            "BIQUOTE_SYMBOLS": "XAUUSD",
+            "TRADING_DATABASE_PATH": str(Path(directory) / "data" / "service.sqlite3"),
+        }
+        values.update(extra)
+        return values
+
+    def test_builds_authenticated_app_and_lifecycle_hooks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            runtime = app.state.trading_runtime
+            self.assertEqual(runtime.symbols, ("XAUUSD",))
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health").status_code, 200)
+                self.assertTrue(runtime.started)
+            self.assertTrue(runtime.stopped)
+
+    def test_requires_explicit_fx_pair_for_non_usd_instrument(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(directory, BIQUOTE_SYMBOLS="EURJPY")
+            with self.assertRaisesRegex(ValueError, "BIQUOTE_FX_SYMBOLS"):
+                create_service(env, provider=FakeProvider("JPY"), runtime_factory=RuntimeStub)
+
+    def test_includes_configured_fx_pairs_in_feed_subscriptions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(
+                directory, BIQUOTE_SYMBOLS="EURJPY", BIQUOTE_FX_SYMBOLS="USDJPY"
+            )
+            app = create_service(
+                env, provider=FakeProvider("JPY"), runtime_factory=RuntimeStub
+            )
+            self.assertEqual(app.state.trading_runtime.symbols, ("EURJPY", "USDJPY"))
+            app.state.trading_store.close()
+
+    def test_required_secrets_fail_fast(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(directory)
+            env["ACCOUNT_KEY_PEPPER"] = "short"
+            with self.assertRaisesRegex(ValueError, "ACCOUNT_KEY_PEPPER"):
+                create_service(env, provider=FakeProvider(), runtime_factory=RuntimeStub)
+
+
+if __name__ == "__main__":
+    unittest.main()
