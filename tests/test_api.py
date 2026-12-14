@@ -26,10 +26,11 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
         catalogue = InstrumentCatalogue([InstrumentMetadata(instrument, "broker", True, 300)])
+        self.catalogue = catalogue
         self.quotes = QuoteStore()
         self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)))
         self.engine = TradingEngine(TradingAccount(D("1000")))
-        app = create_app(self.engine, self.quotes, catalogue, api_key="local-test-secret-key-at-least-24")
+        app = create_app(self.engine, self.quotes, self.catalogue, api_key="local-test-secret-key-at-least-24")
         self.client = TestClient(app)
         self.headers = {"X-API-Key": "local-test-secret-key-at-least-24"}
 
@@ -42,10 +43,18 @@ class ApiTests(unittest.TestCase):
         denied = self.client.get("/quotes")
         self.assertEqual(denied.status_code, 401)
 
+        # Use an isolated store: the normal fixture already contains a newer
+        # quote, and QuoteStore correctly rejects an older out-of-order update.
+        self.quotes = QuoteStore()
         source_timestamp = datetime.now(timezone.utc) - timedelta(seconds=600)
         self.quotes.update(Quote(
             "XAUUSD", D("2000"), D("2001"), source_timestamp, market_state="closed"
         ))
+        app = create_app(
+            self.engine, self.quotes, self.catalogue,
+            api_key="local-test-secret-key-at-least-24",
+        )
+        self.client = TestClient(app)
         response = self.client.get("/quotes", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
 
