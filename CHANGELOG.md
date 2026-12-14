@@ -1,5 +1,15 @@
 # Changelog
 
+
+## Unreleased — Live Biquote verification and seven-symbol defaults
+
+- Live metadata smoke passed for BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD at leverage 100. All seven were tradable with complete contract fields and USD profit currency.
+- Metadata provenance: broker for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; config for XAGUSD and XAUUSD.
+- Live Python SignalR smoke connected, subscribed and received a real XAUUSD ReceiveTick; XAUUSD history parsing also passed.
+- Updated `.env.example` to configure the seven verified target symbols.
+- All-seven simultaneous streaming and reconnect soak remain unverified.
+- Evidence: metadata https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318; SignalR https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+
 ## Unreleased — Seven-instrument live metadata verification
 
 - Added an opt-in live test for BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD using the public Biquote instrument endpoint.
