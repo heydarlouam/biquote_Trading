@@ -5,7 +5,7 @@
 - Added source timestamp ordering protection while preserving same-second updates.
 - Added dynamic stale detection and subscription market-state updates.
 - Added SignalR tick client with automatic reconnect, resubscription and injectable history backfill.
-- Added fake-transport unit tests and CI coverage for the market-data adapter.
+- Added 16 fake-transport unit tests; domain and market-data suites pass in GitHub Actions (29 total).
 - Documented unresolved live SignalR payload, Subscribe signature and history endpoint verification.
 
 ## Unreleased — Domain foundation
