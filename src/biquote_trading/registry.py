@@ -12,7 +12,7 @@ from decimal import Decimal
 from .accounts import AccountSettings, TradingAccount
 from .engine import TradingEngine
 from .persistence import SQLiteStateStore
-from .serialization import dump_engine
+from .serialization import dump_engine, restore_engine
 from .domain import decimal_value
 
 
