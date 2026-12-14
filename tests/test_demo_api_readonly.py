@@ -47,6 +47,7 @@ class DemoApi:
         return status, body
 
 
+@unittest.skipUnless(DEMO_KEY, "Credentialed live Biquote smoke tests require BIQUOTE_DEMO_KEY")
 class ExistingAccountReadOnlySmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
