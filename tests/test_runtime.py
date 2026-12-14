@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal as D
+from pathlib import Path
+import tempfile
 import unittest
 import tempfile
 from pathlib import Path
@@ -7,12 +9,14 @@ from pathlib import Path
 from biquote_trading.accounts import TradingAccount
 from biquote_trading.persistence import SQLiteStateStore
 from biquote_trading.registry import AccountRegistry
+from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.registry import AccountRegistry
 from biquote_trading.domain import Instrument, Quote, Side
 from biquote_trading.catalogue import FXRateBook
 from biquote_trading.engine import TradingEngine
 from biquote_trading.market_data import QuoteStore
 from biquote_trading.orders import OrderRequest, OrderType
-from biquote_trading.runtime import TradingRuntime
+from biquote_trading.runtime import RegistryTradingRuntime, TradingRuntime
 
 
 class FakeConnection:
@@ -122,6 +126,54 @@ class RuntimeTests(unittest.TestCase):
             }])
             self.assertEqual(len(registry.iter_engines()), 2)
             self.assertTrue(all(len(account_engine.positions) == 1 for account_engine in registry.iter_engines()))
+            runtime.stop()
+            store.close()
+
+
+    def test_registry_runtime_fans_out_to_existing_and_new_accounts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "registry.sqlite3")
+            registry = AccountRegistry(
+                store, pepper="registry-runtime-test-pepper-with-32-bytes-minimum"
+            )
+            quote_store = QuoteStore()
+            initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            quote_store.update(initial)
+            pending = OrderRequest(
+                Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2),
+                Side.BUY, OrderType.LIMIT, D("0.1"), D("1999"),
+            )
+            first = registry.create_account(balance="1000")
+            second = registry.create_account(balance="1000")
+            for created in (first, second):
+                registry.get_engine(created.account_key).place_order(pending, quote_store.snapshot())
+
+            connection = FakeConnection()
+            runtime = RegistryTradingRuntime(
+                registry, ["XAUUSD"], quote_store=quote_store,
+                connection_factory=lambda _url: connection,
+            )
+            runtime.start()
+            connection.emit("ReceiveTick", [{
+                "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "marketState": "open", "stale": False,
+            }])
+            self.assertEqual(len(registry.get_engine(first.account_key).positions), 1)
+            self.assertEqual(len(registry.get_engine(second.account_key).positions), 1)
+
+            third = registry.create_account(balance="1000")
+            third_engine = registry.get_engine(third.account_key)
+            late_pending = OrderRequest(
+                pending.instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1996")
+            )
+            third_engine.place_order(late_pending, quote_store.snapshot())
+            connection.emit("ReceiveTick", [{
+                "symbol": "XAUUSD", "bid": "1994", "ask": "1995", "mid": "1994.5",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "marketState": "open", "stale": False,
+            }])
+            self.assertEqual(len(third_engine.positions), 1)
             runtime.stop()
             store.close()
 
