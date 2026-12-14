@@ -40,6 +40,7 @@ class SQLitePersistenceTests(unittest.TestCase):
             self.assertEqual(len(recovered.positions), 0)
             self.assertEqual(len(recovered.history), 1)
             self.assertEqual(len(recovered.events), 2)
+            self.assertEqual(recovered.place_order(request(), {"XAUUSD": quote()}, idempotency_key="place-1").position_id, opened.position_id)
             self.assertEqual(recovered.close(opened.position_id, quote("2010", "2011"),
                                              idempotency_key="close-1"), closed)
             self.assertEqual(recovered_account.balance, expected_balance)
