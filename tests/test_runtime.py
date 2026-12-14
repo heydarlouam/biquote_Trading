@@ -58,7 +58,7 @@ class RuntimeTests(unittest.TestCase):
                                  connection_factory=lambda _url: connection)
         runtime.start()
         self.assertTrue(runtime.is_started)
-        self.assertEqual(connection.sent, [("Subscribe", ["XAUUSD"])])
+        self.assertEqual(connection.sent, [("Subscribe", [["XAUUSD"]])])
         connection.emit("ReceiveTick", [{
             "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
             "timestamp": datetime.now(timezone.utc).isoformat(), "marketState": "open", "stale": False,
