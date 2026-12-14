@@ -58,7 +58,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest verified GitHub Actions run: 133 tests discovered, 125 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and production image build passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49266718513. Credentialed/live Biquote checks remain separate.
+Latest verified GitHub Actions run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped because live flags/secrets were not configured; Docker Compose validation and production image build passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872. Live Biquote metadata and SignalR checks remain separate.
 
 
 ## Latest hardening work
@@ -129,3 +129,10 @@ Latest verified GitHub Actions run: 133 tests discovered, 125 passed and 8 opt-i
 - [x] Verified Margin Call, Stop Out and negative-balance protection through the market-data runtime and API.
 - [x] CI run 487: 133 tests discovered; 125 passed and 8 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49266718513.
 - This is deterministic end-to-end coverage with fixture metadata and a fake transport. It does not establish live Biquote instrument metadata or live SignalR interoperability for the seven symbols.
+
+
+## 2026-12-14 live seven-instrument metadata gate
+- [x] Added opt-in `tests/test_biquote_instruments_live.py` and manual workflow `.github/workflows/biquote-instruments-live-smoke.yml`.
+- The workflow requests the seven target instruments from the public Biquote instrument endpoint and validates tradability, contract size, profit currency, volume limits/step, digits, source and requested leverage. It prints a compact metadata report without credentials.
+- [ ] The manual live workflow has not yet been dispatched; do not treat the seven live contracts as verified or change the default symbol list based only on deterministic fixtures.
+- CI run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872.

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Seven-instrument live metadata verification
+
+- Added an opt-in live test for BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD using the public Biquote instrument endpoint.
+- Added a manual GitHub Actions workflow that validates tradability and the returned contract metadata without requiring an account credential.
+- The manual live workflow still needs to be run before the seven target instruments can be marked live-verified or made the repository's default symbol list.
+- CI run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped; Docker Compose validation and production image build passed.
+
+
 ## Unreleased — End-to-end demo trading acceptance
 
 - Added deterministic HTTP-to-runtime end-to-end tests for seven-symbol instrument publication/readiness, pending-order fill, Take Profit, market execution, floating P/L, manual close and history.
