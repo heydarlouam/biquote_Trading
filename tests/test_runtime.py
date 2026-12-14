@@ -100,6 +100,32 @@ class RuntimeTests(unittest.TestCase):
         runtime.stop()
 
 
+    def test_runtime_skips_account_when_lease_is_lost_before_tick_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "lease-fence.sqlite3")
+            registry = AccountRegistry(store, pepper="runtime-registry-test-pepper-with-32-bytes-minimum")
+            created = registry.create_account(balance="1000")
+            engine = registry.get_engine(created.account_key)
+            initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+            engine.place_order(
+                OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1999")),
+                {"XAUUSD": initial},
+            )
+            quotes = QuoteStore()
+            quotes.update(initial)
+            runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quotes)
+            self.assertEqual(len(registry.iter_engines()), 1)
+            registry.owns_processing_lease = lambda _account_id: False
+
+            new_quote = Quote("XAUUSD", D("1997"), D("1998"), datetime.now(timezone.utc))
+            quotes.update(new_quote)
+            runtime._handle_quote(new_quote)
+            self.assertEqual(len(engine.pending_orders), 1)
+            self.assertEqual(len(engine.positions), 0)
+            registry.release_owned_leases()
+            store.close()
+
     def test_registry_runtime_fans_ticks_out_to_all_accounts(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "runtime-registry.sqlite3")
