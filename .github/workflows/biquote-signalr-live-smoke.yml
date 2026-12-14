@@ -1,6 +1,8 @@
 name: Live Biquote SignalR smoke
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
