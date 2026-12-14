@@ -86,6 +86,38 @@ class AccountRegistryTests(unittest.TestCase):
             store.close()
 
 
+    def test_market_processing_lease_has_one_owner_and_failover(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "leases.sqlite3"
+            store_a = SQLiteStateStore(path)
+            store_b = SQLiteStateStore(path)
+            registry_a = AccountRegistry(store_a, pepper=PEPPER)
+            registry_b = AccountRegistry(store_b, pepper=PEPPER)
+            created = registry_a.create_account()
+
+            owned_a = registry_a.iter_engines()
+            self.assertEqual(len(owned_a), 1)
+            self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
+            self.assertEqual(registry_b.iter_engines(), ())
+
+            self.assertEqual(registry_a.release_owned_leases(), 1)
+            owned_b = registry_b.iter_engines()
+            self.assertEqual(len(owned_b), 1)
+            self.assertEqual(store_b.account_lease_owner(created.account_id), registry_b._worker_id)
+
+            store_b._connection.execute(
+                "UPDATE account_credentials SET lease_until=datetime('now','-1 seconds') WHERE account_id=?",
+                (created.account_id,),
+            )
+            owned_a_after_expiry = registry_a.iter_engines()
+            self.assertEqual(len(owned_a_after_expiry), 1)
+            self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
+            self.assertEqual(registry_b.iter_engines(), ())
+
+            registry_a.release_owned_leases()
+            store_b.close()
+            store_a.close()
+
     def test_daily_account_creation_limit_is_per_ip(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "quota.sqlite3")
