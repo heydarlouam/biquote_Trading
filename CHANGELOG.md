@@ -1,3 +1,8 @@
+## Unreleased
+
+- Added authenticated `GET /quotes` and `GET /api/demo/quotes` endpoints to expose the latest accepted Bid/Ask snapshot, source timestamp, market state and read-time stale flag.
+- Added API tests for authentication, quote serialization, stale/closed quote reporting and the Biquote-compatible route alias.
+
 # Changelog
 
 ## Unreleased — Seven-symbol live SignalR verification
