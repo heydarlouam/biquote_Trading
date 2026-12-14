@@ -141,7 +141,7 @@ class FXRate:
 class FXRateBook:
     """Explicit directed/inverse FX graph. No triangulation beyond available edges."""
 
-    def __init__(self, *, max_age_seconds: Decimal | str = "10"):
+    def __init__(self, *, max_age_seconds: Decimal | str = "300"):
         self.max_age_seconds = decimal_value(max_age_seconds, field="max_age_seconds")
         if self.max_age_seconds <= ZERO:
             raise ValueError("max_age_seconds must be positive")
