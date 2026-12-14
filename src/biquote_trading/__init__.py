@@ -8,11 +8,11 @@ from .orders import OpenPosition, OrderRequest, OrderStatus, OrderType, PendingO
 from .persistence import SQLiteStateStore
 from .registry import AccountRegistry, CreatedAccount
 from .runtime import TradingRuntime
-from .signalr import BiquoteTickClient
+from .signalr import BiquoteHistoryBackfill, BiquoteTickClient
 from .valuation import AccountMetrics, calculate_account_metrics, calculate_margin, calculate_position_pnl
 
 __all__ = [
-    "AccountMetrics", "AccountRegistry", "AccountSettings", "BiquoteTickClient", "ClosedTrade", "CreatedAccount",
+    "AccountMetrics", "AccountRegistry", "AccountSettings", "BiquoteHistoryBackfill", "BiquoteTickClient", "ClosedTrade", "CreatedAccount",
     "FXRate", "FXRateBook", "Instrument", "InstrumentCatalogue",
     "InstrumentMetadata", "OpenPosition", "OrderRequest", "OrderStatus",
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
