@@ -1,9 +1,13 @@
 from decimal import Decimal as D
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import unittest
 
 from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.domain import Instrument, Quote, Side
+from biquote_trading.catalogue import InstrumentMetadata
+from biquote_trading.orders import OrderRequest, OrderType
 from biquote_trading.registry import AccountLimitError, AccountRegistry
 
 
@@ -32,6 +36,37 @@ class AccountRegistryTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 recovered_registry.get_engine(created.account_key)
             reopened.close()
+
+    def test_cached_engine_refreshes_after_another_registry_commits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared-registry.sqlite3"
+            store_a = SQLiteStateStore(path)
+            store_b = SQLiteStateStore(path)
+            registry_a = AccountRegistry(store_a, pepper=PEPPER)
+            registry_b = AccountRegistry(store_b, pepper=PEPPER)
+            created = registry_a.create_account(balance="1000")
+            engine_a = registry_a.get_engine(created.account_key)
+            engine_b = registry_b.get_engine_by_id(created.account_id)
+            self.assertEqual(len(engine_b.positions), 0)
+
+            instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+            quote = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            opened = engine_a.place_order(
+                OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
+                {"XAUUSD": quote},
+            )
+            refreshed = registry_b.get_engine_by_id(created.account_id)
+            self.assertEqual(len(refreshed.positions), 1)
+            self.assertEqual(refreshed.positions[0].position_id, opened.position_id)
+            self.assertEqual(len(refreshed.events), 1)
+
+            engine_a.close(opened.position_id, quote)
+            refreshed_again = registry_b.get_engine_by_id(created.account_id)
+            self.assertEqual(len(refreshed_again.positions), 0)
+            self.assertEqual(len(refreshed_again.history), 1)
+            self.assertEqual(len(refreshed_again.events), 2)
+            store_b.close()
+            store_a.close()
 
     def test_balance_limits_and_pepper_validation(self):
         with tempfile.TemporaryDirectory() as directory:
