@@ -63,5 +63,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
 
+    def test_invalid_decimal_string_returns_422(self):
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "not-a-number"
+        })
+        self.assertEqual(response.status_code, 422)
+
+
 if __name__ == "__main__":
     unittest.main()
