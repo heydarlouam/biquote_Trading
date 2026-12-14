@@ -14,7 +14,7 @@ biquote-trading = "biquote_trading.__main__:main"
 
 [project.optional-dependencies]
 market-data = ["signalrcore>=1.0.4,<2"]
-api = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "httpx>=0.27,<1"]
+api = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "httpx>=0.27,<1", "python-dotenv>=1.0,<2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
