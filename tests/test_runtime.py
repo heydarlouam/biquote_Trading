@@ -4,6 +4,7 @@ import unittest
 
 from biquote_trading.accounts import TradingAccount
 from biquote_trading.domain import Instrument, Quote, Side
+from biquote_trading.catalogue import FXRateBook
 from biquote_trading.engine import TradingEngine
 from biquote_trading.market_data import QuoteStore
 from biquote_trading.orders import OrderRequest, OrderType
@@ -68,6 +69,27 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(quote_store.get("XAUUSD").ask, D("1998"))
         runtime.stop()
         self.assertFalse(runtime.is_started)
+
+
+    def test_currency_pair_ticks_update_live_fx_conversion_book(self):
+        fx_book = FXRateBook(max_age_seconds="300")
+        engine = TradingEngine(TradingAccount(D("1000")), conversion_rates=fx_book)
+        quote_store = QuoteStore()
+        connection = FakeConnection()
+        runtime = TradingRuntime(engine, ["EURUSD"], quote_store=quote_store,
+                                 connection_factory=lambda _url: connection)
+        runtime.start()
+        connection.emit("ReceiveTick", [{
+            "symbol": "EURUSD", "bid": "1.099", "ask": "1.101", "mid": "1.1",
+            "timestamp": datetime.now(timezone.utc).isoformat(), "marketState": "open", "stale": False,
+        }])
+        self.assertEqual(fx_book.conversion_rate("EUR", "USD"), D("1.1"))
+        instrument = Instrument("EURJPY", D("1000"), "EUR", D("0.01"), D("0.01"), D("1000"), 3)
+        request = OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.01"))
+        market = Quote("EURJPY", D("160"), D("160.01"), datetime.now(timezone.utc))
+        opened = engine.place_order(request, {"EURJPY": market})
+        self.assertEqual(opened.position.instrument.profit_currency, "EUR")
+        runtime.stop()
 
 
 if __name__ == "__main__":
