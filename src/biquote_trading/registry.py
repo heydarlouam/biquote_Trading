@@ -75,6 +75,10 @@ class AccountRegistry:
         self._engines[account.account_id] = engine
         return CreatedAccount(account.account_id, raw_key, name, currency, initial)
 
+    def touch_account(self, account_id: str) -> None:
+        if not self.store.touch_account(account_id):
+            raise KeyError(account_id)
+
     def get_engine(self, account_key: str) -> TradingEngine:
         now = time.monotonic()
         if now - self._last_sweep >= 3600:
