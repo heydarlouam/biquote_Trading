@@ -61,6 +61,16 @@ class SQLiteStateStore:
         except sqlite3.OperationalError:
             pass
         self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
+        for column, definition in (
+            ("lease_owner", "TEXT"),
+            ("lease_until", "TEXT"),
+        ):
+            try:
+                self._connection.execute(
+                    f"ALTER TABLE account_credentials ADD COLUMN {column} {definition}"
+                )
+            except sqlite3.OperationalError:
+                pass
 
     def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object], expected_sequence: int) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
@@ -177,6 +187,50 @@ class SQLiteStateStore:
                 (account_id,),
             )
             return cursor.rowcount == 1
+
+    def claim_account_lease(self, account_id: str, owner_id: str, ttl_seconds: int = 15) -> bool:
+        """Atomically claim or renew one account's market-processing lease."""
+        if not owner_id or not 1 <= int(ttl_seconds) <= 300:
+            raise ValueError("invalid account lease owner or TTL")
+        with self._lock:
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                cursor.execute("""
+                    UPDATE account_credentials
+                    SET lease_owner=?,
+                        lease_until=strftime('%Y-%m-%dT%H:%M:%fZ','now', ?)
+                    WHERE account_id=? AND revoked=0 AND (
+                        lease_owner IS NULL OR lease_until IS NULL
+                        OR julianday(lease_until) <= julianday('now')
+                        OR lease_owner=?
+                    )
+                """, (owner_id, f"+{int(ttl_seconds)} seconds", account_id, owner_id))
+                claimed = cursor.rowcount == 1
+                cursor.execute("COMMIT")
+                return claimed
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
+
+    def release_account_leases(self, owner_id: str) -> int:
+        """Release every account lease currently owned by this process."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE account_credentials SET lease_owner=NULL, lease_until=NULL WHERE lease_owner=?",
+                (owner_id,),
+            )
+            return int(cursor.rowcount)
+
+    def account_lease_owner(self, account_id: str) -> str | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT lease_owner FROM account_credentials WHERE account_id=? AND revoked=0",
+                (account_id,),
+            ).fetchone()
+        return row[0] if row else None
 
     def replace_account_key(self, account_id: str, key_hash: str) -> None:
         with self._lock:
