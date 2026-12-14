@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from decimal import Decimal as D
 import unittest
+from pathlib import Path
+import tempfile
 
 try:
     from fastapi.testclient import TestClient
@@ -8,6 +10,8 @@ except ImportError:
     TestClient = None
 
 from biquote_trading.accounts import TradingAccount
+from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.registry import AccountRegistry
 from biquote_trading.api import create_app
 from biquote_trading.catalogue import InstrumentCatalogue, InstrumentMetadata
 from biquote_trading.domain import Instrument, Quote
@@ -68,6 +72,56 @@ class ApiTests(unittest.TestCase):
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "not-a-number"
         })
         self.assertEqual(response.status_code, 422)
+
+
+@unittest.skipIf(TestClient is None, "Install the optional API dependencies")
+class MultiAccountApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = SQLiteStateStore(Path(self.temp.name) / "multi.sqlite3")
+        self.registry = AccountRegistry(self.store, pepper="multi-account-test-pepper-32-characters-minimum")
+        instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+        self.catalogue = InstrumentCatalogue([InstrumentMetadata(instrument, "broker", True, 300)])
+        self.quotes = QuoteStore()
+        self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)))
+        self.client = TestClient(create_app(None, self.quotes, self.catalogue,
+                                            registry=self.registry,
+                                            admin_key="admin-secret-key-at-least-24-characters"))
+
+    def tearDown(self):
+        self.store.close()
+        self.temp.cleanup()
+
+    def create_account(self, name):
+        response = self.client.post("/accounts", headers={
+            "X-Admin-Key": "admin-secret-key-at-least-24-characters"
+        }, json={"balance": "1200", "name": name})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def test_account_creation_is_admin_only(self):
+        denied = self.client.post("/accounts", json={})
+        self.assertEqual(denied.status_code, 401)
+        created = self.create_account("Account A")
+        self.assertTrue(created["account_key"])
+        self.assertEqual(created["balance"], "1200")
+
+    def test_account_keys_isolate_trading_state(self):
+        a = self.create_account("Account A")
+        b = self.create_account("Account B")
+        headers_a = {"X-API-Key": a["account_key"]}
+        headers_b = {"X-API-Key": b["account_key"]}
+        self.assertEqual(self.client.get("/account", headers=headers_a).json()["balance"], "1200")
+        placed = self.client.post("/orders", headers=headers_a, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 200, placed.text)
+        self.assertEqual(len(self.client.get("/positions", headers=headers_a).json()), 1)
+        self.assertEqual(self.client.get("/positions", headers=headers_b).json(), [])
+        deleted = self.client.delete("/account", headers=headers_a)
+        self.assertEqual(deleted.status_code, 200, deleted.text)
+        self.assertEqual(self.client.get("/account", headers=headers_a).status_code, 401)
+        self.assertEqual(self.client.get("/account", headers=headers_b).status_code, 200)
 
 
 if __name__ == "__main__":
