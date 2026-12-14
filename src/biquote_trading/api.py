@@ -149,9 +149,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         return {"id": order.order_id, "symbol": req.instrument.symbol, "side": req.side.value,
                 "type": req.order_type.value, "volume": str(req.volume),
                 "price": str(req.price) if req.price is not None else None,
-                "stop_loss": str(req.stop_loss) if req.stop_loss is not None else None,
-                "take_profit": str(req.take_profit) if req.take_profit is not None else None,
-                "status": order.status.value, "created_at": order.created_at.isoformat()}
+                "stopLoss": str(req.stop_loss) if req.stop_loss is not None else None,
+                "takeProfit": str(req.take_profit) if req.take_profit is not None else None,
+                "status": order.status.value, "createdAt": order.created_at.isoformat(),
+                "comment": req.comment}
 
     def position_out(item):
         p = item.position
@@ -163,18 +164,32 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             profit = calculate_position_pnl(p, quote, conversion_rate=rate)
         margin = calculate_margin(p.instrument, p.volume, p.entry_price, p.leverage, conversion_rate=rate)
         return {"id": item.position_id, "symbol": p.instrument.symbol, "side": p.side.value,
-                "volume": str(p.volume), "entry_price": str(p.entry_price), "leverage": p.leverage,
-                "current_price": str(current_price) if current_price is not None else None,
+                "volume": str(p.volume), "openPrice": str(p.entry_price), "leverage": p.leverage,
+                "currentPrice": str(current_price) if current_price is not None else None,
                 "profit": str(profit) if profit is not None else None, "margin": str(margin),
-                "stop_loss": str(item.stop_loss) if item.stop_loss is not None else None,
-                "take_profit": str(item.take_profit) if item.take_profit is not None else None,
-                "opened_at": item.opened_at.isoformat()}
+                "stopLoss": str(item.stop_loss) if item.stop_loss is not None else None,
+                "takeProfit": str(item.take_profit) if item.take_profit is not None else None,
+                "openTime": item.opened_at.isoformat(), "comment": None}
 
     def trade_out(trade):
-        return {"position_id": trade.position_id, "symbol": trade.symbol, "side": trade.side.value,
-                "volume": str(trade.volume), "entry_price": str(trade.entry_price),
-                "exit_price": str(trade.exit_price), "realized_profit": str(trade.realized_profit),
-                "reason": trade.reason, "closed_at": trade.closed_at.isoformat()}
+        return {"id": trade.position_id, "positionId": trade.position_id,
+                "symbol": trade.symbol, "side": trade.side.value,
+                "volume": str(trade.volume), "openPrice": str(trade.entry_price),
+                "closePrice": str(trade.exit_price), "profit": str(trade.realized_profit),
+                "reason": trade.reason, "closeTime": trade.closed_at.isoformat()}
+
+    def account_out(target_engine):
+        metrics = guarded(lambda: target_engine.snapshot(quote_snapshot()))
+        a = target_engine.account
+        return {"id": a.account_id, "name": a.settings.name, "currency": a.currency,
+                "balance": str(metrics.balance), "equity": str(metrics.equity),
+                "margin": str(metrics.margin), "freeMargin": str(metrics.free_margin),
+                "marginLevel": str(metrics.margin_level) if metrics.margin_level is not None else None,
+                "floatingProfit": str(metrics.floating_profit), "leverage": a.settings.leverage,
+                "stopOutLevel": str(a.settings.stop_out_level),
+                "marginCallLevel": str(a.settings.margin_call_level),
+                "openPositions": len(target_engine.positions), "pendingOrders": len(target_engine.pending_orders),
+                "createdAt": a.created_at}
 
     @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     def create_account(body: CreateAccountBody, request: Request):
@@ -185,8 +200,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             margin_call_level=body.margin_call_level, name=body.name, currency=body.currency,
             client_ip=request.client.host if request.client is not None else None,
         ))
-        return {"account_id": created.account_id, "account_key": created.account_key,
-                "name": created.name, "currency": created.currency, "balance": str(created.balance)}
+        created_engine = registry.get_engine(created.account_key)
+        return {"accountId": created.account_id, "accountKey": created.account_key,
+                "note": "Send this key in X-API-Key. It is shown once and cannot be recovered.",
+                "account": account_out(created_engine)}
 
     @app.get("/health")
     def health():
@@ -194,17 +211,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.get("/account", dependencies=[Depends(authenticated)])
     def account_summary():
-        metrics = guarded(lambda: engine.snapshot(quote_snapshot()))
-        a = engine.account
-        return {"id": a.account_id, "name": a.settings.name, "currency": a.currency,
-                "balance": str(metrics.balance), "equity": str(metrics.equity),
-                "margin": str(metrics.margin), "free_margin": str(metrics.free_margin),
-                "margin_level": str(metrics.margin_level) if metrics.margin_level is not None else None,
-                "floating_profit": str(metrics.floating_profit), "leverage": a.settings.leverage,
-                "stop_out_level": str(a.settings.stop_out_level),
-                "margin_call_level": str(a.settings.margin_call_level),
-                "open_positions": len(engine.positions), "pending_orders": len(engine.pending_orders),
-                "created_at": a.created_at}
+        return account_out(engine)
 
     @app.patch("/account", dependencies=[Depends(authenticated)])
     def update_account(body: UpdateAccountBody):
