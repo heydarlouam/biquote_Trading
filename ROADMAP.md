@@ -46,7 +46,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 
 - Run the service in one worker only until cross-process state locking and event fanout exist.
 
-1. Verify live SignalR handshake, Subscribe argument signature, raw event payloads and official history backfill.
+1. Verify live SignalR handshake, raw ReceiveTick payload fixtures, history response envelope and reconnect replay against the hub.
 2. Add cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 3. Verify exact rounding, FX source/freshness, stop-out boundaries/tie-breaks and all optional/null semantics against sanitized reference fixtures.
 4. Add cross-process concurrency/locking, crash-injection and property-based financial invariant tests.
