@@ -18,6 +18,7 @@ def main() -> None:
         port=int(os.environ.get("TRADING_PORT", "8000")),
         env_file=env_file,
         workers=1,
+        access_log=False,
     )
 
 
