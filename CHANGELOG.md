@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Runnable multi-account service
+
+- Added a registry-aware market runtime that fans every accepted quote out to all active accounts, including accounts created after feed startup.
+- Added environment-driven service assembly, an ASGI application target, a `python -m biquote_trading` launcher and an installable `biquote-trading` command.
+- Added explicit FX-symbol path validation for direct, inverse and triangulated USD conversion; missing paths fail startup instead of being guessed.
+- Added lifecycle-managed feed startup/shutdown, local database closure, `.env.example`, `.gitignore` and a service operations runbook.
+- Documented the single-worker deployment boundary while SQLite state and account locks remain process-local.
+- Latest CI run discovered 106 tests: 100 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
+
+
 ## Unreleased — Validation and reliability hardening
 
 - Enforced instrument-specific price precision for order prices and position stop updates; values are rejected rather than silently rounded.
@@ -22,7 +32,7 @@
 - Added authenticated account-scoped WebSocket event replay using a sequence cursor.
 - Added TradingRuntime to fan accepted feed ticks out to every active registered account, driving order fills, SL/TP, risk evaluation and live FX conversion updates.
 - Corrected SignalR Subscribe/Unsubscribe to send one symbol-array argument and implemented official tick-history reconnect backfill.
-- Added account registry, persistence recovery and HTTP API tests.
+- Added account registry, persistence recovery, HTTP API, service assembly and multi-account feed fanout tests.
 
 ## Unreleased — Local trading core
 
