@@ -23,12 +23,12 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [x] Inventory account, order, position, history, instrument and realtime features.
 - [x] Identify Python SDK and inspect public method surface.
 - [x] Record initial rules, limits and error codes.
-- [ ] Commit a complete dated OpenAPI JSON snapshot to docs/reference/ (source was inspected live; snapshot not yet committed).
+- [ ] Commit a byte-for-byte dated OpenAPI JSON snapshot to docs/reference/ (live source inspected; archival file still pending).
 - [x] Inspect SDK release notes, Python client, JavaScript client/types and demo-trade example.
 - [x] Inspect official Demo Trading reference and Playground endpoint inventory.
 - [x] Record SDK 0.4.0 and upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
-- [x] Record the Swagger/OpenAPI coverage gap: indexed OAS lists market-data routes but omits Demo Trading routes.
-- [ ] Capture sanitized success/error fixtures for every endpoint.
+- [x] Inspect the full Swagger JSON and confirm Demo Trading routes/schemas are present; correct the earlier search-index interpretation.
+- [ ] Capture sanitized success/error fixtures for every endpoint from live Playground runs.
 - [x] Distinguish human API reference/Playground Demo Trading routes from the public Swagger OAS surface.
 - [ ] Create disposable black-box account and baseline capture.
 - [ ] Verify precision, rounding and currency conversion.
@@ -104,6 +104,7 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 
 ## Work log
 - 2026-12-14 — Initial discovery summary and documentation structure.
-- 2026-12-14 — Reviewed official Demo Trading reference, Playground inventory, SDK v0.4.0 release notes, Python/JavaScript client implementations and types, and demo-trade example. Runtime implementation and live black-box verification remain pending. Runtime implementation has not started.
+- 2026-12-14 — Reviewed official Demo Trading reference, Playground inventory, SDK v0.4.0 release notes, Python/JavaScript client implementations and types, and demo-trade example. Runtime implementation and live black-box verification remain pending.
+- 2026-12-14 — Opened the complete live Swagger JSON (2,681 lines); confirmed Demo Trading paths and request schemas are present. Corrected the earlier search-snippet interpretation. Remaining Phase 0 work is raw snapshot archival and live fixture/behavior capture.
 
 **Workflow:** after each reviewed section, update checkboxes/evidence/CHANGELOG, then commit and push. Code written without passing tests is not completion.
