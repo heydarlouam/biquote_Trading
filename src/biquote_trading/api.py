@@ -111,9 +111,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.url.path.startswith(prefix + "/") and request.method in {"POST", "DELETE"}
                 for prefix in admin_prefixes
             )
-            if request.url.path == "/health" or is_admin_route:
+            if request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
                 return await call_next(request)
-            key = request.headers.get("X-API-Key")
+            key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
             try:
                 current_engine = registry.get_engine(key or "")
             except (KeyError, RuntimeError):
@@ -124,11 +124,15 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             finally:
                 engine.reset(token)
 
-    def authenticated(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
+    def authenticated(
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+        x_demo_key: str | None = Header(default=None, alias="X-Demo-Key"),
+    ):
+        supplied_key = x_api_key or x_demo_key
         if registry is not None:
             if engine.current is None:
                 raise HTTPException(status_code=401, detail="unauthorized")
-        elif not x_api_key or not hmac.compare_digest(x_api_key, api_key):
+        elif not supplied_key or not hmac.compare_digest(supplied_key, api_key):
             raise HTTPException(status_code=401, detail="unauthorized")
 
     def admin_authenticated(x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")):
@@ -266,9 +270,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.delete("/api/demo/account", dependencies=[Depends(authenticated)])
     @app.delete("/account", dependencies=[Depends(authenticated)])
-    def delete_account(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
+    def delete_account(
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+        x_demo_key: str | None = Header(default=None, alias="X-Demo-Key"),
+    ):
         if registry is not None:
-            guarded(lambda: registry.delete_account(x_api_key or ""))
+            guarded(lambda: registry.delete_account(x_api_key or x_demo_key or ""))
         else:
             guarded(engine.delete)
         return Response(status_code=204)
