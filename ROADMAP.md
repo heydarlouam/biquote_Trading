@@ -139,7 +139,8 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Live metadata workflow run 2 verified all seven target symbols as tradable at leverage 100; broker/config provenance is recorded in docs/BIQUOTE_DEMO_TRADING_SPEC.md.
 - [x] Live SignalR workflow run 3 received a real XAUUSD tick and parsed XAUUSD history.
 - [x] `.env.example` now defaults to all seven target symbols.
-- [ ] All-seven simultaneous streaming, reconnect/backfill soak and quote freshness under sustained load remain open.
+- [x] All-seven simultaneous streaming on one SignalR connection passed; controlled stop/start resubscribed all seven symbols and attempted history backfill for each without test errors. Live run 4: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- [ ] Unexpected network interruption, automatic reconnect under transport failure, sustained soak and quote freshness under sustained load remain open.
 
 
 ## 2026-12-14 live Biquote verification
@@ -148,4 +149,5 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Metadata provenance was `broker` for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; it was `config` for XAGUSD and XAUUSD. Preserve this distinction.
 - [x] Live SignalR workflow run 3 succeeded for XAUUSD: REST history returned valid rows and the Python SignalR client connected, subscribed and received a live ReceiveTick event: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
 - [x] Updated `.env.example` to configure all seven verified target instruments.
-- [ ] Live SignalR is verified for XAUUSD only. All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
+- [x] Live SignalR run 4 received ticks for all seven target symbols on one connection and exercised controlled restart/resubscribe plus per-symbol backfill attempts: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- [ ] Automatic reconnect after an unexpected network interruption and sustained reconnect/backfill soak remain unverified.
