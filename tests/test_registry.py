@@ -55,6 +55,11 @@ class AccountRegistryTests(unittest.TestCase):
                 OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
                 {"XAUUSD": quote},
             )
+            with self.assertRaises(RuntimeError):
+                engine_b.place_order(
+                    OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
+                    {"XAUUSD": quote},
+                )
             refreshed = registry_b.get_engine_by_id(created.account_id)
             self.assertEqual(len(refreshed.positions), 1)
             self.assertEqual(refreshed.positions[0].position_id, opened.position_id)
