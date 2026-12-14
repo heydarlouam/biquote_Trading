@@ -6,11 +6,12 @@ from .engine import ClosedTrade, TradeEvent, TradingEngine
 from .market_data import QuoteStore, QuoteUpdate, normalize_tick, parse_timestamp
 from .orders import OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder
 from .persistence import SQLiteStateStore
+from .registry import AccountRegistry, CreatedAccount
 from .signalr import BiquoteTickClient
 from .valuation import AccountMetrics, calculate_account_metrics, calculate_margin, calculate_position_pnl
 
 __all__ = [
-    "AccountMetrics", "AccountSettings", "BiquoteTickClient", "ClosedTrade",
+    "AccountMetrics", "AccountRegistry", "AccountSettings", "BiquoteTickClient", "ClosedTrade", "CreatedAccount",
     "FXRate", "FXRateBook", "Instrument", "InstrumentCatalogue",
     "InstrumentMetadata", "OpenPosition", "OrderRequest", "OrderStatus",
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
