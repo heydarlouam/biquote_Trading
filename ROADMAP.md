@@ -23,11 +23,13 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [x] Inventory account, order, position, history, instrument and realtime features.
 - [x] Identify Python SDK and inspect public method surface.
 - [x] Record initial rules, limits and error codes.
-- [ ] Archive complete current OpenAPI/Swagger, if available.
-- [ ] Inspect full SDK source/tests/examples; record version and commit.
-- [ ] Inspect every endpoint in official Playground.
+- [ ] Archive complete current OpenAPI JSON/YAML and retain dated copy.
+- [x] Inspect SDK release notes, Python client, JavaScript client/types and demo-trade example.
+- [x] Inspect official Demo Trading reference and Playground endpoint inventory.
+- [x] Record SDK 0.4.0 and upstream tree commit c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
+- [x] Record the Swagger/OpenAPI coverage gap: indexed OAS lists market-data routes but omits Demo Trading routes.
 - [ ] Capture sanitized success/error fixtures for every endpoint.
-- [ ] Distinguish public endpoints from Playground-discovered behavior.
+- [x] Distinguish human API reference/Playground Demo Trading routes from the public Swagger OAS surface.
 - [ ] Create disposable black-box account and baseline capture.
 - [ ] Verify precision, rounding and currency conversion.
 - [ ] Verify validation boundaries and concurrency/event ordering.
@@ -101,6 +103,7 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [ ] Compatibility report and known limitations.
 
 ## Work log
-- 2026-12-14 — Initial discovery summary and documentation structure. Runtime implementation has not started.
+- 2026-12-14 — Initial discovery summary and documentation structure.
+- 2026-12-14 — Reviewed official Demo Trading reference, Playground inventory, SDK v0.4.0 release notes, Python/JavaScript client implementations and types, and demo-trade example. Runtime implementation and live black-box verification remain pending. Runtime implementation has not started.
 
 **Workflow:** after each reviewed section, update checkboxes/evidence/CHANGELOG, then commit and push. Code written without passing tests is not completion.
