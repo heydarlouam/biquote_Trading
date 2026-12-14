@@ -106,7 +106,7 @@ The host application is responsible for:
 5. creating the FastAPI app and protecting the admin key/account-key pepper in secret storage;
 6. closing SQLiteStateStore cleanly at shutdown.
 
-The engine is not yet wired to run as a standalone daemon or worker. A production runner, health/readiness endpoints for feed and persistence, cross-process WebSocket fanout, bounded event retention and graceful shutdown remain integration tasks.
+An environment-driven single-worker ASGI service and CLI now assemble the catalogue, SQLite registry, shared market-data runtime and authenticated FastAPI app. Cross-process WebSocket fanout, bounded event retention, general request throttling, deployment readiness/metrics and production soak tests remain integration tasks.
 
 ## Verification
 
