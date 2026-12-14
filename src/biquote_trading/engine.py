@@ -412,6 +412,29 @@ class TradingEngine:
                        leverage=settings.leverage, stop_out_level=str(settings.stop_out_level),
                        margin_call_level=str(settings.margin_call_level), name=settings.name)
 
+    def adjust_balance(self, amount, operation: str):
+        """Apply an explicit admin credit/debit without resetting trading state."""
+        with self._lock:
+            self._ensure_active()
+            value = decimal_value(amount, field="amount")
+            if not value.is_finite() or value <= ZERO:
+                raise ValueError("invalid_request: adjustment amount must be positive and finite")
+            if operation not in {"credit", "debit"}:
+                raise ValueError("invalid_request: operation must be credit or debit")
+            if operation == "debit" and value > self.account.balance:
+                raise ValueError("invalid_request: debit exceeds current balance")
+            delta = value if operation == "credit" else -value
+            self.account.balance += delta
+            self.account.version += 1
+            self._emit(
+                "balance_adjusted",
+                self.account.account_id,
+                operation=operation,
+                amount=str(value),
+                balance=str(self.account.balance),
+            )
+            return self.account.balance
+
     def reset(self, balance=None):
         """Reset local demo state: clear open/pending/history and set starting balance."""
         with self._lock:
