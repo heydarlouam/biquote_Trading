@@ -30,3 +30,4 @@ jobs:
           python -m unittest discover -s tests -p "test_domain_*.py" -v
           python -m unittest discover -s tests -p "test_market_data.py" -v
           python -m unittest discover -s tests -p "test_account_catalogue_engine.py" -v
+          python -m unittest discover -s tests -p "test_persistence.py" -v
