@@ -4,7 +4,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Accounts
 - [ ] Create with defaults; capture response and one-time key behavior.
-- [ ] Create with custom balance/leverage/risk settings.
+- [x] Create with custom balance/leverage/risk settings — one observed Playground capture (balance=100, leverage=300, stopOutLevel=0; HTTP 201); sanitized fixture: `tests/fixtures/biquote/accounts.create.custom_balance_leverage_stopout_zero.json`.
 - [ ] Validate balance, leverage, stop-out, margin-call level and name bounds.
 - [ ] Get with valid/missing/invalid key.
 - [ ] Update settings and verify persistence.
