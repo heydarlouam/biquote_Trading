@@ -2,39 +2,50 @@
 
 Date: 2026-12-14
 Branch: main
-Milestone: Local trading core
+Milestone: Local engine, persistence and single-account API
 
 ## Implemented
 
-- Immutable Decimal-safe instrument, quote and position domain objects.
-- Instrument volume bounds and step validation.
-- Bid/Ask executable close-side selection and valuation functions.
-- Instrument metadata catalogue with provenance; no hardcoded fallback metadata.
-- Explicit FX rate graph with direct, inverse and triangulated conversion; stale rates are rejected.
-- Local account aggregate with balance, leverage, stop-out and margin-call settings.
-- Market and pending order types; documented Limit/Stop trigger rules.
-- In-process engine for market placement, pending fills, full/partial close, realized P/L, history and sequenced events.
-- Margin checks, SL/TP evaluation, margin-call event, largest-loss-first stop-out and negative-balance reset.
-- In-process idempotency keys for placement and close.
-- Thread-safe quote store and Biquote SignalR adapter with reconnect/resubscription and injectable backfill.
-- Unit tests for domain/valuation, market data and the new account/catalogue/engine layer.
+- Decimal-safe instrument, quote and position domain objects.
+- Instrument metadata catalogue with source provenance and no invented fallback metadata.
+- Explicit FX conversion graph with direct, inverse and triangulated paths plus freshness checks.
+- Account aggregate with balance, leverage, stop-out and margin-call settings.
+- Account settings update with open-position re-margining and stop-out guard.
+- Market and pending order types, Ask/Bid execution, Limit/Stop triggers, modification and cancellation.
+- Full/partial close, close-all, SL/TP with stop-loss priority, realized P/L and history.
+- Margin checks, Margin Call event, largest-loss-first Stop Out and negative-balance reset.
+- Configurable open-position and pending-order limits (defaults follow the recorded 200/200 reference limits).
+- Sequenced trade events and in-process idempotency keys.
+- SQLite snapshots and append-only event writes committed atomically.
+- Restart recovery for account, positions, pending orders, history, quotes, events and idempotency results.
+- Fail-closed engine behavior after a persistence write failure.
+- Multi-account registry with generated one-time API keys stored only as HMAC hashes.
+- Authenticated FastAPI adapter for account, instrument, order, position, close-all and history routes.
+- Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 
-## Important limitations
+## Current API boundary
 
-- Trading engine state is currently in memory; no crash-safe persistence or transactionally coupled outbox exists yet.
-- No local HTTP API or account authentication/isolation layer exists yet.
-- Engine modifications/reset/delete APIs are not implemented yet.
-- Stop-out boundary/tie-break, rounding and several edge cases remain subject to black-box verification.
-- SignalR Subscribe argument signature, raw payloads and history endpoint are not live-verified.
-- No production claim is made for concurrency across multiple processes.
+The FastAPI application is intentionally bound to one TradingEngine/account instance and protected by a service API key. AccountRegistry can create and recover multiple independent accounts, but the multi-tenant HTTP gateway and account-scoped realtime stream are not yet integrated.
 
-## Evidence discipline
+## Not yet live-verified
 
-Documented behavior is implemented where the source supports it. Inferred behavior is isolated and must be verified before compatibility is claimed. Instrument metadata and FX rates must be supplied; the engine does not invent them.
+- SignalR Subscribe argument signature and raw event payloads.
+- Official tick-history route and reconnect backfill.
+- Live SignalR handshake, reconnect soak and feed latency.
+- Stop-out threshold/tie-break and exact rounding behavior against controlled fixtures.
+- All optional/null and status-code semantics for the 15 Biquote reference routes.
 
-## Test
+## Production hardening still required
 
-    python -m pip install -e ".[market-data]"
+- Cross-process database locking and concurrency tests.
+- Account-scoped WebSocket event delivery, replay and delivery guarantees.
+- Rate limits, key rotation/admin revocation, audit log and monitoring.
+- Deployment/readiness checks, load/soak and crash-injection testing.
+- Review Biquote/upstream data redistribution restrictions.
+
+## Install and test
+
+    python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-The complete test suite is configured in GitHub Actions on pushes to main.
+GitHub Actions runs all deterministic local unit and API suites. Credentialed live smoke tests remain separate.
