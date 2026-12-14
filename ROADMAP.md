@@ -1,46 +1,50 @@
 # Project Roadmap and Progress
 
-**Status date:** 2026-12-14 | **Current phase:** 3 — local trading core
+Status date: 2026-12-14 | Current phase: 8 — integration and conformance
 
 | Phase | Status |
 |---|---|
-| 0 Discovery/specification | Baseline captured; black-box fixtures remain |
-| 1 Domain/data model | Decimal domain and account aggregate implemented; durable storage pending |
+| 0 Discovery/specification | Baseline captured; sanitized black-box fixtures remain incomplete |
+| 1 Domain/data model | Decimal domain and account aggregate implemented |
 | 2 Market data | Adapter implemented; live SignalR conformance pending |
 | 3 Instruments/FX | Catalogue and explicit FX graph implemented |
-| 4 Accounts | In-process account aggregate and risk settings implemented |
-| 5 Orders/execution | Market and pending execution core implemented; more contract cases pending |
-| 6 Positions/lifecycle | Full/partial close, SL/TP, history and events implemented |
-| 7 Risk/stop-out | Margin call, largest-loss-first stop-out and negative balance protection implemented; edge conformance pending |
-| 8 Realtime | Tick feed adapter implemented; account event transport pending |
-| 9 API compatibility | Not started |
-| 10 Persistence/hardening | Not started |
+| 4 Accounts | Account aggregate, settings, reset/delete and multi-account key registry implemented |
+| 5 Orders/execution | Market and pending execution, modify/cancel and caps implemented |
+| 6 Positions/lifecycle | Full/partial close, modify, close-all, SL/TP and history implemented |
+| 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
+| 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
+| 9 API compatibility | Authenticated single-account FastAPI adapter implemented; multi-tenant gateway/realtime pending |
+| 10 Hardening/release | Concurrency, live feed, security, observability and deployment gates remain |
 
-## Implemented in this milestone
+## Implemented milestones
 
 - [x] Instrument catalogue with metadata provenance and atomic refresh.
 - [x] Explicit FX graph with inverse/triangulated conversion and freshness checks.
 - [x] Local account aggregate and settings validation.
+- [x] Account settings update with open-position re-margining and stop-out guard.
 - [x] Market Buy/Sell execution at Ask/Bid.
 - [x] Limit/Stop pending-order triggers using executable quote sides.
 - [x] Margin availability checks and insufficient-margin rejection.
+- [x] Pending-order modification/cancellation and configured order/position caps.
 - [x] Full/partial close with valid remainder checks and realized P/L.
-- [x] SL/TP evaluation with stop-loss priority.
-- [x] Trade history and sequenced in-process events.
-- [x] Margin-call event, largest-loss-first stop-out and negative-balance reset.
-- [x] In-process idempotency keys for order placement and close.
-- [x] Unit tests added for catalogue, FX, accounts, order triggers and engine lifecycle.
+- [x] SL/TP evaluation with stop-loss priority and close-all for quoting markets.
+- [x] Trade history and sequenced events.
+- [x] Margin Call, largest-loss-first Stop Out and negative-balance reset.
+- [x] In-process idempotency keys.
+- [x] SQLite snapshot/event persistence, restart recovery and fail-closed persistence errors.
+- [x] Multi-account registry with one-time API keys stored as HMAC hashes.
+- [x] Authenticated FastAPI adapter for account, instrument, order, position and history routes.
+- [x] Unit and API tests wired into GitHub Actions.
 
-## Remaining implementation gates
+## Remaining release gates
 
-1. Durable persistence and schema migrations; commit account/order/position/history/event changes atomically.
-2. Integrate the engine with persistence and restart/recovery tests.
-3. Implement local HTTP API for account, instrument, order, position and history operations.
-4. Implement account realtime event delivery and authentication/isolation.
-5. Complete modify-order/modify-position/reset/delete and API compatibility behavior.
-6. Verify all numeric rounding, FX source/freshness, stop-out boundaries and tie-breaks against sanitized reference fixtures.
-7. Verify live SignalR handshake, Subscribe argument signature, raw event payloads and official history backfill.
-8. Add concurrency, restart, load, security and property-based tests.
+1. Verify live SignalR handshake, Subscribe argument signature, raw event payloads and official history backfill.
+2. Build the multi-tenant HTTP gateway around AccountRegistry; the current FastAPI app is bound to one engine.
+3. Add account-scoped realtime/WebSocket delivery and replay semantics.
+4. Verify exact rounding, FX source/freshness, stop-out boundaries/tie-breaks and all optional/null semantics against sanitized reference fixtures.
+5. Add cross-process concurrency/locking, crash-injection and property-based financial invariant tests.
+6. Add rate limiting, key rotation/revocation administration, audit logging, metrics and deployment health/readiness.
+7. Run feed soak, API load and recovery tests; review upstream market-data redistribution terms.
 
 ## Engineering gates
 
