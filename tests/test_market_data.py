@@ -192,6 +192,43 @@ class SignalRClientTests(unittest.TestCase):
         self.assertTrue(all(x["marketState"] == "open" for x in result))
         self.assertIn("https://mirror.biquote.test/api/XAUUSD/history?count=50", requests[0][0])
 
+    def test_history_backfill_skips_malformed_rows_and_keeps_valid_rows(self):
+        now = datetime.now(timezone.utc)
+        valid_before = {
+            "bid": "2000.1", "ask": "2000.2",
+            "timestamp": (now - timedelta(seconds=10)).isoformat(),
+        }
+        malformed_timestamp = {
+            "bid": "2000.2", "ask": "2000.3", "timestamp": "not-a-date",
+        }
+        malformed_price = {
+            "bid": "not-a-price", "ask": "2000.4",
+            "timestamp": (now - timedelta(seconds=8)).isoformat(),
+        }
+        valid_after = {
+            "bid": "2000.3", "ask": "2000.4",
+            "timestamp": (now - timedelta(seconds=5)).isoformat(),
+        }
+        body = json.dumps([
+            valid_before, malformed_timestamp, malformed_price, valid_after,
+        ]).encode()
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return body
+
+        backfill = BiquoteHistoryBackfill(
+            base_url="https://mirror.biquote.test",
+            opener=lambda _request, timeout: Response(),
+        )
+        result = backfill("XAUUSD", now - timedelta(seconds=20))
+        self.assertEqual(len(result), 2)
+        self.assertEqual([row["bid"] for row in result], ["2000.1", "2000.3"])
+
     def test_history_backfill_rejects_invalid_count(self):
         with self.assertRaises(ValueError):
             BiquoteHistoryBackfill(count=1001)
