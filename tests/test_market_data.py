@@ -133,10 +133,12 @@ class SignalRClientTests(unittest.TestCase):
         self.connection.handlers["ReceiveTick"]([tick(symbol="EURUSD")])
         self.assertEqual(len(self.received), 0)
 
-    def test_subscription_state_is_reported(self):
+    def test_subscription_state_is_reported_and_applied(self):
         self.client.start()
+        self.connection.handlers["ReceiveTick"]([tick()])
         self.connection.handlers["ReceiveSubscriptionState"]([{"symbol": "XAUUSD", "marketState": "closed"}])
         self.assertEqual(self.states, [("XAUUSD", "closed")])
+        self.assertEqual(self.quotes.get("XAUUSD").market_state, "closed")
 
     def test_reconnect_resubscribes_and_backfills_from_last_timestamp(self):
         self.client.start()
