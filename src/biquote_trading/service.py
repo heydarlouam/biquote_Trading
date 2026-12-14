@@ -1,0 +1,116 @@
+"""Environment-driven ASGI service assembly for the local trading platform."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Mapping
+
+from .api import create_app
+from .catalogue import BiquoteDemoInstrumentProvider, FXRateBook, InstrumentCatalogue
+from .market_data import QuoteStore
+from .persistence import SQLiteStateStore
+from .registry import AccountRegistry
+from .runtime import RegistryTradingRuntime
+
+
+def _required(env: Mapping[str, str], key: str, minimum: int = 1) -> str:
+    value = env.get(key, "").strip()
+    if len(value) < minimum:
+        raise ValueError(f"{key} must be configured with at least {minimum} characters")
+    return value
+
+
+def _csv(env: Mapping[str, str], key: str, *, required: bool = False) -> tuple[str, ...]:
+    values = tuple(dict.fromkeys(
+        item.strip().upper() for item in env.get(key, "").split(",") if item.strip()
+    ))
+    if required and not values:
+        raise ValueError(f"{key} must contain at least one comma-separated symbol")
+    return values
+
+
+def create_service(
+    environ: Mapping[str, str] | None = None,
+    *,
+    provider=None,
+    runtime_factory=RegistryTradingRuntime,
+    store_factory=SQLiteStateStore,
+):
+    """Build the catalogue, registry, shared feed runtime and authenticated FastAPI app.
+
+    BIQUOTE_SYMBOLS is the explicit tradeable-symbol list. FX conversion symbols
+    are separately configured; the service never guesses a broker's FX symbol.
+    """
+    env = os.environ if environ is None else environ
+    admin_key = _required(env, "TRADING_ADMIN_KEY", 24)
+    pepper = _required(env, "ACCOUNT_KEY_PEPPER", 32)
+    symbols = _csv(env, "BIQUOTE_SYMBOLS", required=True)
+    fx_symbols = _csv(env, "BIQUOTE_FX_SYMBOLS")
+    instrument_leverage = int(env.get("BIQUOTE_INSTRUMENT_LEVERAGE", "100"))
+    if not 1 <= instrument_leverage <= 1000:
+        raise ValueError("BIQUOTE_INSTRUMENT_LEVERAGE must be between 1 and 1000")
+
+    instrument_provider = provider or BiquoteDemoInstrumentProvider(
+        base_url=env.get("BIQUOTE_BASE_URL", "https://biquote.io"),
+        timeout=float(env.get("BIQUOTE_HTTP_TIMEOUT_SECONDS", "10")),
+    )
+    catalogue = InstrumentCatalogue(
+        instrument_provider.fetch_many(symbols, leverage=instrument_leverage)
+    )
+
+    non_usd = sorted({
+        item.instrument.profit_currency
+        for item in catalogue.list(tradable_only=True)
+        if item.instrument.profit_currency != "USD"
+    })
+    missing_fx = [
+        currency for currency in non_usd
+        if not ({currency + "USD", "USD" + currency} & set(fx_symbols))
+    ]
+    if missing_fx:
+        raise ValueError(
+            "Configure BIQUOTE_FX_SYMBOLS with a supported USD conversion pair for: "
+            + ", ".join(missing_fx)
+        )
+
+    database_path = Path(env.get("TRADING_DATABASE_PATH", "data/trading.sqlite3"))
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    store = store_factory(database_path)
+    try:
+        fx_rates = FXRateBook(max_age_seconds=env.get("FX_MAX_AGE_SECONDS", "300"))
+        registry = AccountRegistry(
+            store,
+            pepper=pepper,
+            conversion_rates=fx_rates,
+            default_balance=env.get("TRADING_DEFAULT_BALANCE", "10000"),
+            max_balance=env.get("TRADING_MAX_BALANCE", "10000000"),
+        )
+        quotes = QuoteStore(
+            stale_after_seconds=env.get("QUOTE_STALE_AFTER_SECONDS", "300")
+        )
+        feed_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
+        runtime = runtime_factory(
+            registry,
+            feed_symbols,
+            quote_store=quotes,
+            hub_url=env.get("BIQUOTE_TICK_HUB_URL", "https://biquote.io/hubs/tick"),
+        )
+        app = create_app(
+            None,
+            quotes,
+            catalogue,
+            registry=registry,
+            admin_key=admin_key,
+        )
+        app.state.trading_registry = registry
+        app.state.trading_quotes = quotes
+        app.state.trading_catalogue = catalogue
+        app.state.trading_runtime = runtime
+        app.state.trading_store = store
+        app.add_event_handler("startup", runtime.start)
+        app.add_event_handler("shutdown", runtime.stop)
+        app.add_event_handler("shutdown", store.close)
+        return app
+    except Exception:
+        store.close()
+        raise
