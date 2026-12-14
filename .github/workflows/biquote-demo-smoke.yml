@@ -3,11 +3,6 @@ name: Biquote demo API and domain tests
 on:
   workflow_dispatch:
     inputs:
-      account_id:
-        description: Existing demo account identifier (used only for this run)
-        required: true
-        default: "bqd_2e14b1b446f5c513e96d2b4b688f091f4bd3fb4fdbd9a6b4"
-        type: string
       instrument_symbol:
         description: Instrument symbol for the read-only lookup
         required: true
@@ -33,6 +28,6 @@ jobs:
       - name: Run domain and read-only API tests
         env:
           PYTHONPATH: src
-          BIQUOTE_DEMO_KEY: ${{ inputs.account_id }}
+          BIQUOTE_DEMO_KEY: ${{ secrets.BIQUOTE_DEMO_KEY }}
           BIQUOTE_TEST_SYMBOL: ${{ inputs.instrument_symbol }}
         run: python -m unittest discover -s tests -p "test_*.py" -v
