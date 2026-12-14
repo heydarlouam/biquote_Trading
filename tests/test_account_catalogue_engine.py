@@ -4,7 +4,7 @@ import unittest
 
 from biquote_trading import Instrument, Quote, Side
 from biquote_trading.accounts import AccountSettings, TradingAccount
-from biquote_trading.catalogue import FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
+from biquote_trading.catalogue import BiquoteDemoInstrumentProvider, FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
 from biquote_trading.engine import TradingEngine
 from biquote_trading.orders import OrderRequest, OrderType, pending_triggered
 
@@ -225,6 +225,44 @@ class EngineTests(unittest.TestCase):
     def test_order_comment_limit_is_64_characters(self):
         with self.assertRaises(ValueError):
             OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("0.1"), comment="x" * 65)
+
+
+    def test_biquote_instrument_provider_parses_contract_terms(self):
+        body = b'{"symbol":"XAUUSD","contractSize":100,"profitCurrency":"USD","minVolume":0.01,"volumeStep":0.01,"maxVolume":1000,"digits":2,"source":"config","marginPerLot":200.1,"leverage":100,"tradable":true}'
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return body
+
+        requests = []
+        def opener(request, timeout):
+            requests.append(request.full_url)
+            return Response()
+
+        provider = BiquoteDemoInstrumentProvider(opener=opener)
+        metadata = provider.fetch("XAUUSD", leverage=100)
+        self.assertEqual(metadata.instrument.contract_size, D("100"))
+        self.assertEqual(metadata.instrument.min_volume, D("0.01"))
+        self.assertEqual(metadata.source, "config")
+        self.assertEqual(metadata.margin_per_lot, D("200.1"))
+        self.assertIn("leverage=100", requests[0])
+
+    def test_biquote_instrument_provider_never_guesses_missing_terms(self):
+        body = b'{"symbol":"XAUUSD","profitCurrency":"USD","source":"default"}'
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return body
+        provider = BiquoteDemoInstrumentProvider(opener=lambda *_args, **_kwargs: Response())
+        with self.assertRaisesRegex(ValueError, "contractSize"):
+            provider.fetch("XAUUSD")
 
 
 if __name__ == "__main__":
