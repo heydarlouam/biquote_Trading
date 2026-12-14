@@ -1,7 +1,7 @@
 """Optional authenticated FastAPI adapter for local single- and multi-account demo trading.
 
 The transport is deliberately thin: all mutations delegate to TradingEngine.
-Numeric financial values are accepted as decimal strings to avoid JSON float loss.
+Numeric financial values are normalized to Decimal; decimal strings are recommended when clients need exact representation.
 """
 import asyncio
 import hmac
