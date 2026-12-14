@@ -4,6 +4,8 @@
 
 - Added `/api/demo` aliases for account, instrument, order, position, history, health and WebSocket routes while preserving the local routes.
 - Accepted `X-Demo-Key` as a trading credential header alongside `X-API-Key`, including registry-backed requests and WebSockets.
+- Added one-time 30-second WebSocket tickets for browser clients, with hashed ticket storage, single-use consumption and account-scoped socket authorization.
+- Added exact CORS origin allowlisting and WebSocket Origin enforcement; browser preflight is handled before account authentication.
 - Accepted exact decimal strings and JSON numeric values for documented decimal request fields; values are converted to `Decimal` before domain execution.
 - Added regression coverage for alias routing, demo-key authentication and numeric JSON decimal handling.
 - Added an opt-in manual public SignalR smoke workflow to validate the live hub handshake, subscription and tick delivery without account credentials.
