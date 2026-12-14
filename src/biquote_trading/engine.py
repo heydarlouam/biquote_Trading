@@ -45,10 +45,17 @@ class ClosedTrade:
 class TradingEngine:
     """One-account engine; callers should create one instance per account."""
 
-    def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None):
+    MAX_OPEN_POSITIONS = 200
+    MAX_PENDING_ORDERS = 200
+
+    def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None, max_open_positions=200, max_pending_orders=200):
         self.account = account
         self.store = store
         self.conversion_rates = dict(conversion_rates or {})
+        self.max_open_positions = int(max_open_positions)
+        self.max_pending_orders = int(max_pending_orders)
+        if self.max_open_positions < 1 or self.max_pending_orders < 1:
+            raise ValueError("order and position limits must be positive")
         self._positions: dict[str, OpenPosition] = {}
         self._latest_quotes: dict[str, Quote] = {}
         self._pending: dict[str, PendingOrder] = {}
@@ -136,6 +143,8 @@ class TradingEngine:
             if quote is None:
                 raise ValueError("missing market quote")
             if request.order_type is not OrderType.MARKET:
+                if len(self._pending) >= self.max_pending_orders:
+                    raise ValueError("pending order limit reached")
                 pending = PendingOrder(request)
                 self._pending[pending.order_id] = pending
                 if idempotency_key:
@@ -152,6 +161,8 @@ class TradingEngine:
         self._ensure_active()
         if not request.instrument.tradable:
             raise ValueError("instrument is not tradable")
+        if len(self._positions) >= self.max_open_positions:
+            raise ValueError("open position limit reached")
         price = opening_price(request.side, quote)
         rate = self._rate_for(request.instrument.profit_currency)
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
