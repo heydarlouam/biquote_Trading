@@ -1,0 +1,106 @@
+# Project Roadmap and Progress
+
+**Status date:** 2026-12-14 | **Current phase:** 0 — discovery/specification  
+Checkboxes are completed only when acceptance criteria and evidence are recorded.
+
+| Phase | Status | Exit condition |
+|---|---|---|
+| 0 Discovery/specification | In progress | Current API contract inventoried; unknowns and experiments documented |
+| 1 Architecture/data model | Not started | Schema, invariants and architecture approved |
+| 2 Market-data adapter | Not started | REST/SignalR tested for reconnect and stale data |
+| 3 Accounts | Not started | Lifecycle, auth, settings, reset/delete tested |
+| 4 Instruments/valuation | Not started | Contract terms, margin, P/L and conversion verified |
+| 5 Orders/execution | Not started | All order types pass conformance |
+| 6 Positions/lifecycle | Not started | Modify, partial/full close, SL/TP and history pass |
+| 7 Risk/stop-out | Not started | Margin call, stop-out and negative balance verified |
+| 8 Realtime | Not started | Events, reconnect and replay tested |
+| 9 API compatibility | Not started | Endpoint, payload, status and error contract covered |
+| 10 Hardening/release | Not started | Security, load, resilience, CI, backup and docs gates pass |
+
+## Phase 0 — Discovery
+- [x] Capture supplied Biquote Demo Trading documentation.
+- [x] Inventory 15 documented REST operations.
+- [x] Inventory account, order, position, history, instrument and realtime features.
+- [x] Identify Python SDK and inspect public method surface.
+- [x] Record initial rules, limits and error codes.
+- [ ] Archive complete current OpenAPI/Swagger, if available.
+- [ ] Inspect full SDK source/tests/examples; record version and commit.
+- [ ] Inspect every endpoint in official Playground.
+- [ ] Capture sanitized success/error fixtures for every endpoint.
+- [ ] Distinguish public endpoints from Playground-discovered behavior.
+- [ ] Create disposable black-box account and baseline capture.
+- [ ] Verify precision, rounding and currency conversion.
+- [ ] Verify validation boundaries and concurrency/event ordering.
+- [ ] Verify inactivity expiry and account/IP limits.
+- [ ] Record all unknowns and reproducible experiments.
+
+**Phase 0 exit:** Every endpoint has request/response/status/error/side-effect notes; every behavior has an evidence label; unknowns have experiments; no inference is silently treated as fact.
+
+## Phase 1 — Architecture/data
+- [ ] Define service boundaries and dependency direction.
+- [ ] Define database schema and migrations.
+- [ ] Define account, instrument, quote, order, position, history and event models.
+- [ ] Define Decimal scales and rounding.
+- [ ] Define transaction boundaries, locks and isolation.
+- [ ] Define idempotency, retries and event outbox.
+- [ ] Define API versioning; write ADRs; review threat model.
+
+## Phase 2 — Market data
+- [ ] REST client with timeouts, retries and rate-limit handling.
+- [ ] SignalR connection and ReceiveTick parser.
+- [ ] Subscribe/Unsubscribe and reconnect resubscription.
+- [ ] Quote validation, source timestamps and stale/closed state.
+- [ ] Gap detection/backfill and deterministic fake feed.
+- [ ] Metrics, logs and health checks.
+
+## Phase 3 — Accounts
+- [ ] Create account and one-time key; store only key hash.
+- [ ] Account-scoped authentication and summary.
+- [ ] Update settings, reset and delete.
+- [ ] Enforce lifecycle/limits and test account isolation.
+
+## Phase 4 — Instruments/valuation
+- [ ] Catalogue, contract size, currencies and volume constraints.
+- [ ] Margin and P/L calculations.
+- [ ] Currency conversion and missing-path behavior.
+- [ ] Metadata source precedence; precision/rounding tests.
+
+## Phase 5 — Orders/execution
+- [ ] Market Buy/Sell and four pending order types.
+- [ ] Price-side, volume and SL/TP validation.
+- [ ] Pending list/modify/cancel and trigger fills.
+- [ ] Insufficient-margin rejection at trigger.
+- [ ] Atomicity, idempotency and account limits.
+
+## Phase 6 — Positions
+- [ ] Position creation and opposite-side behavior.
+- [ ] Mark-to-market valuation and list/modify.
+- [ ] Full/partial close and close-all semantics.
+- [ ] SL/TP processing, history, pagination and close reasons.
+
+## Phase 7 — Risk
+- [ ] Balance/equity/P&L/margin/free margin/margin level.
+- [ ] Margin-call threshold and event.
+- [ ] Stop-out selection, iterations and recovery.
+- [ ] Negative balance protection and edge cases.
+
+## Phase 8 — Realtime
+- [ ] Account subscription and ReceiveTrade/ReceiveAccount contracts.
+- [ ] Publish only after committed state changes.
+- [ ] Event IDs, ordering, replay, duplicates and reconnect tests.
+
+## Phase 9 — API compatibility
+- [ ] Implement all 15 documented operations.
+- [ ] Match payloads, defaults, status codes, errors and pagination.
+- [ ] Contract tests for every endpoint; document deviations.
+
+## Phase 10 — Release
+- [ ] AuthZ, rate limits and abuse controls.
+- [ ] Load/soak/fault-recovery tests.
+- [ ] Backup/restore, CI, deployment and runbooks.
+- [ ] Compatibility report and known limitations.
+
+## Work log
+- 2026-12-14 — Initial discovery summary and documentation structure. Runtime implementation has not started.
+
+**Workflow:** after each reviewed section, update checkboxes/evidence/CHANGELOG, then commit and push. Code written without passing tests is not completion.
