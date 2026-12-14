@@ -319,6 +319,7 @@ class TradingEngine:
             self._pending.clear()
             self._emit("account_deleted", self.account.account_id)
             self._deleted = True
+            self._persist_snapshot()
 
     @property
     def positions(self) -> tuple[OpenPosition, ...]:
