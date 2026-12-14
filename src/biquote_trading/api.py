@@ -4,6 +4,7 @@ The HTTP layer is deliberately thin: all mutations delegate to TradingEngine.
 Numeric financial values are accepted as decimal strings to avoid JSON float loss.
 """
 import hmac
+from contextvars import ContextVar
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
@@ -15,18 +16,54 @@ from .market_data import QuoteStore
 from .orders import OrderRequest, OrderType
 
 
-def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *, api_key: str):
+class _EngineProxy:
+    def __init__(self):
+        self._current = ContextVar("biquote_current_engine", default=None)
+
+    def bind(self, engine):
+        return self._current.set(engine)
+
+    def reset(self, token):
+        self._current.reset(token)
+
+    @property
+    def current(self):
+        return self._current.get()
+
+    def __getattr__(self, name):
+        current = self._current.get()
+        if current is None:
+            raise RuntimeError("no account is bound to this request")
+        return getattr(current, name)
+
+
+def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
+               api_key: str | None = None, registry=None, admin_key: str | None = None):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException
+        from fastapi.responses import JSONResponse
         from pydantic import BaseModel, ConfigDict, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
 
-    if not api_key or len(api_key) < 24:
-        raise ValueError("api_key must be a non-empty secret of at least 24 characters")
+    if registry is None:
+        if not api_key or len(api_key) < 24:
+            raise ValueError("api_key must be a non-empty secret of at least 24 characters")
+    elif not admin_key or len(admin_key) < 24:
+        raise ValueError("admin_key must be a non-empty secret of at least 24 characters")
+    else:
+        engine = _EngineProxy()
 
     class StrictBody(BaseModel):
         model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    class CreateAccountBody(StrictBody):
+        balance: StrictStr | None = None
+        leverage: int = 100
+        stop_out_level: StrictStr = "50"
+        margin_call_level: StrictStr = "100"
+        name: str = "Demo Account"
+        currency: str = "USD"
 
     class PlaceOrderBody(StrictBody):
         symbol: str
@@ -62,8 +99,31 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
 
+    if registry is not None:
+        @app.middleware("http")
+        async def bind_account(request, call_next):
+            if request.url.path == "/health" or (request.url.path == "/accounts" and request.method == "POST"):
+                return await call_next(request)
+            key = request.headers.get("X-API-Key")
+            try:
+                current_engine = registry.get_engine(key or "")
+            except (KeyError, RuntimeError):
+                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+            token = engine.bind(current_engine)
+            try:
+                return await call_next(request)
+            finally:
+                engine.reset(token)
+
     def authenticated(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
-        if not x_api_key or not hmac.compare_digest(x_api_key, api_key):
+        if registry is not None:
+            if engine.current is None:
+                raise HTTPException(status_code=401, detail="unauthorized")
+        elif not x_api_key or not hmac.compare_digest(x_api_key, api_key):
+            raise HTTPException(status_code=401, detail="unauthorized")
+
+    def admin_authenticated(x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")):
+        if registry is None or not x_admin_key or not hmac.compare_digest(x_admin_key, admin_key):
             raise HTTPException(status_code=401, detail="unauthorized")
 
     def guarded(call):
@@ -102,6 +162,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "exit_price": str(trade.exit_price), "realized_profit": str(trade.realized_profit),
                 "reason": trade.reason, "closed_at": trade.closed_at.isoformat()}
 
+    @app.post("/accounts", dependencies=[Depends(admin_authenticated)])
+    def create_account(body: CreateAccountBody):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        created = guarded(lambda: registry.create_account(
+            balance=body.balance, leverage=body.leverage, stop_out_level=body.stop_out_level,
+            margin_call_level=body.margin_call_level, name=body.name, currency=body.currency,
+        ))
+        return {"account_id": created.account_id, "account_key": created.account_key,
+                "name": created.name, "currency": created.currency, "balance": str(created.balance)}
+
     @app.get("/health")
     def health():
         return {"status": "ok", "market_quotes": len(quote_store)}
@@ -132,8 +203,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         return {"status": "reset", "balance": str(engine.account.balance)}
 
     @app.delete("/account", dependencies=[Depends(authenticated)])
-    def delete_account():
-        guarded(engine.delete)
+    def delete_account(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
+        if registry is not None:
+            guarded(lambda: registry.delete_account(x_api_key or ""))
+        else:
+            guarded(engine.delete)
         return {"status": "deleted"}
 
     @app.get("/instruments", dependencies=[Depends(authenticated)])
