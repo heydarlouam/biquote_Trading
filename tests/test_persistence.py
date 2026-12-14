@@ -8,7 +8,7 @@ from biquote_trading.accounts import TradingAccount
 from biquote_trading.domain import Instrument, Quote, Side
 from biquote_trading.engine import TradingEngine
 from biquote_trading.orders import OrderRequest, OrderType
-from biquote_trading.persistence import SQLiteStateStore
+from biquote_trading.persistence import ConcurrentWriteError, SQLiteStateStore
 
 
 def quote(bid="2000", ask="2001"):
@@ -63,6 +63,57 @@ class SQLitePersistenceTests(unittest.TestCase):
             self.assertEqual(len(events), 1)
             store.close()
 
+
+
+    def test_stale_engine_cannot_overwrite_newer_committed_account_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared.sqlite3"
+            store_a = SQLiteStateStore(path)
+            account_id = "shared-account"
+            engine_a = TradingEngine(TradingAccount(D("1000"), account_id=account_id), store=store_a)
+            opened = engine_a.place_order(request(), {"XAUUSD": quote()})
+
+            store_b = SQLiteStateStore(path)
+            engine_b = TradingEngine(TradingAccount(D("0"), account_id=account_id), store=store_b)
+            self.assertEqual(len(engine_b.positions), 1)
+
+            engine_a.close(opened.position_id, quote("2010", "2011"))
+            committed = store_a.load_snapshot(account_id)
+            committed_events = store_a.load_events(account_id)
+            self.assertEqual(len(committed["positions"]), 0)
+            self.assertEqual(len(committed["history"]), 1)
+            self.assertEqual([event["sequence"] for event in committed_events], [1, 2])
+
+            with self.assertRaises(ConcurrentWriteError):
+                engine_b.place_order(request(), {"XAUUSD": quote()})
+
+            after_conflict = store_a.load_snapshot(account_id)
+            self.assertEqual(after_conflict, committed)
+            self.assertEqual([event["sequence"] for event in store_a.load_events(account_id)], [1, 2])
+            with self.assertRaises(RuntimeError):
+                engine_b.place_order(request(), {"XAUUSD": quote()})
+            store_b.close()
+            store_a.close()
+
+    def test_stale_snapshot_only_write_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshot-cas.sqlite3"
+            store_a = SQLiteStateStore(path)
+            account_id = "snapshot-cas-account"
+            engine_a = TradingEngine(TradingAccount(D("1000"), account_id=account_id), store=store_a)
+            engine_a.place_order(request(), {"XAUUSD": quote()})
+
+            store_b = SQLiteStateStore(path)
+            engine_b = TradingEngine(TradingAccount(D("0"), account_id=account_id), store=store_b)
+            engine_a.close(engine_a.positions[0].position_id, quote("2010", "2011"))
+            committed = store_a.load_snapshot(account_id)
+
+            with self.assertRaises(ConcurrentWriteError):
+                engine_b._persist_snapshot()
+            self.assertEqual(store_a.load_snapshot(account_id), committed)
+            self.assertEqual(len(store_a.load_events(account_id)), 2)
+            store_b.close()
+            store_a.close()
 
     def test_engine_fails_closed_after_store_commit_failure(self):
         class BrokenStore:
