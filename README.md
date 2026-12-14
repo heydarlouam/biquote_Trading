@@ -108,4 +108,4 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest CI discovered 109 tests: 102 passed and 7 opt-in live-smoke tests skipped because their live flags/secrets were not configured. CI also validates Docker Compose and builds the production image. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
+Latest CI discovered 115 tests: 107 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured. CI also validates Docker Compose and builds the production image. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
