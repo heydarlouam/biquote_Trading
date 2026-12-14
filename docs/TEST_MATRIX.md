@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233468486.
+Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234021012.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -143,7 +143,9 @@ Covered locally:
 - [x] Live FXRateBook refresh from currency-pair ticks and non-USD profit conversion.
 - [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
 - [x] Account initial-balance persistence/reset and unique deal IDs across restart.
-- [x] Instrument price precision and starting-balance cap enforcement.
+- [x] Instrument price precision and starting-balance cap enforcement; account creation over the cap returns HTTP 400.
+- [x] Reconnect history backfill uses configured Biquote base URL, HTTP timeout and freshness window.
+- [x] Docker Compose configuration validation and production image build run in CI.
 - [x] Single, reason-accurate order rejection events and deleted-engine quote rejection.
 
 Not covered by these deterministic tests:
