@@ -65,8 +65,8 @@ def dump_engine(engine):
     account = engine.account
     return {
         "account": {
-            "account_id": account.account_id, "balance": str(account.balance), "currency": account.currency,
-            "version": account.version, "created_at": account.created_at,
+            "account_id": account.account_id, "balance": str(account.balance), "initial_balance": str(account.initial_balance),
+            "currency": account.currency, "version": account.version, "created_at": account.created_at,
             "settings": {"leverage": account.settings.leverage, "stop_out_level": str(account.settings.stop_out_level),
                          "margin_call_level": str(account.settings.margin_call_level), "name": account.settings.name},
         },
@@ -95,6 +95,7 @@ def restore_engine(engine, data, event_rows):
     from .engine import ClosedTrade, TradeEvent
     account = data["account"]
     engine.account.balance = Decimal(account["balance"])
+    engine.account.initial_balance = Decimal(account.get("initial_balance", account["balance"]))
     engine.account.currency = account["currency"]
     engine.account.version = int(account["version"])
     engine.account.created_at = account.get("created_at")
