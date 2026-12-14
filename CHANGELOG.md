@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Seven-symbol live SignalR verification
+
+- Expanded the opt-in live SignalR smoke test to subscribe all seven target symbols over one connection and require a live Tick for each.
+- Added a controlled stop/start phase to exercise full-list resubscription and per-symbol REST history-backfill attempts.
+- Live workflow run 4 passed: 2 tests in 32.780 seconds. https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- Unexpected network interruption and automatic reconnect soak remain open.
+
 
 ## Unreleased — Live Biquote verification and seven-symbol defaults
 
