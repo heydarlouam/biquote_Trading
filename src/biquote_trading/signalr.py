@@ -275,20 +275,25 @@ class BiquoteTickClient:
 
     def _handle_subscription_state(self, args: Any) -> None:
         try:
-            payload = self._unwrap_message(args)
-            symbol = payload.get("symbol")
-            state = payload.get("marketState") or payload.get("state")
-            if not isinstance(symbol, str) or not isinstance(state, str):
-                raise ValueError("subscription state requires symbol and state")
-            symbol = symbol.upper()
-            if symbol not in self.symbols:
-                return
-            normalized_state = state.lower()
-            self.quotes.update_market_state(symbol, normalized_state)
-            if self._on_state_callback is not None:
-                self._on_state_callback(symbol, normalized_state)
+            payloads = self._unwrap_messages(args)
         except Exception:
             logger.exception("Ignoring malformed ReceiveSubscriptionState event")
+            return
+        for payload in payloads:
+            try:
+                symbol = payload.get("symbol")
+                state = payload.get("marketState") or payload.get("state")
+                if not isinstance(symbol, str) or not isinstance(state, str):
+                    raise ValueError("subscription state requires symbol and state")
+                symbol = symbol.upper()
+                if symbol not in self.symbols:
+                    continue
+                normalized_state = state.lower()
+                self.quotes.update_market_state(symbol, normalized_state)
+                if self._on_state_callback is not None:
+                    self._on_state_callback(symbol, normalized_state)
+            except Exception:
+                logger.exception("Ignoring malformed ReceiveSubscriptionState item")
 
     @staticmethod
     def _handle_close(*args: Any) -> None:

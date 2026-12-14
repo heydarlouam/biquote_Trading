@@ -64,7 +64,8 @@ class RuntimeTests(unittest.TestCase):
         engine.place_order(pending, {"XAUUSD": initial})
         connection = FakeConnection()
         runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quote_store,
-                                 connection_factory=lambda _url: connection,\n                                 backfill=lambda _symbol, _since: ())
+                                 connection_factory=lambda _url: connection,
+                                 backfill=lambda _symbol, _since: ())
         runtime.start()
         self.assertTrue(runtime.is_started)
         self.assertEqual(connection.sent, [("Subscribe", [["XAUUSD"]])])
@@ -85,7 +86,8 @@ class RuntimeTests(unittest.TestCase):
         quote_store = QuoteStore()
         connection = FakeConnection()
         runtime = TradingRuntime(engine, ["EURUSD"], quote_store=quote_store,
-                                 connection_factory=lambda _url: connection,\n                                 backfill=lambda _symbol, _since: ())
+                                 connection_factory=lambda _url: connection,
+                                 backfill=lambda _symbol, _since: ())
         runtime.start()
         connection.emit("ReceiveTick", [{
             "symbol": "EURUSD", "bid": "1.099", "ask": "1.101", "mid": "1.1",
@@ -144,7 +146,8 @@ class RuntimeTests(unittest.TestCase):
                 engine.place_order(request, {"XAUUSD": initial})
             connection = FakeConnection()
             runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quote_store,
-                                     connection_factory=lambda _url: connection,\n                                 backfill=lambda _symbol, _since: ())
+                                     connection_factory=lambda _url: connection,
+                                 backfill=lambda _symbol, _since: ())
             runtime.start()
             connection.emit("ReceiveTick", [{
                 "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
