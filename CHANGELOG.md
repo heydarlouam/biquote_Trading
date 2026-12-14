@@ -11,3 +11,9 @@
 - Reviewed official SDK 0.4.0 Python/JavaScript clients, declarations, release notes and demo example.
 - Documented reset, stop-field omission, closeAll, instrument conversion, stop-out and SignalR delivery semantics.
 - Updated Phase 0 roadmap and conformance test matrix; live black-box tests remain pending.
+
+## 2026-12-14 — OpenAPI verification correction
+- Opened the full Swagger JSON and confirmed all Demo Trading routes and request schemas are present.
+- Corrected the earlier incomplete search-snippet interpretation.
+- Documented generic response-schema gaps and HTTP status conflicts between Swagger and human reference.
+- Added docs/OPENAPI_REVIEW.md and linked it from README.
