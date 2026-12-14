@@ -91,4 +91,13 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Failed cached engines recover from durable state even when local and durable sequence numbers collide.
 - [x] WebSocket periodic account summaries refresh from the registry before sending.
 - [x] CI run 441: 124 tests discovered, 116 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
-- [ ] Cross-process quote fanout, account ownership/leases and lifecycle coordination remain; single-worker only.
+- [x] SQLite account leases now assign one feed-processing owner per account with TTL-based failover and graceful release.
+- [ ] Cross-process quote fanout, full account mutation routing and lease fencing during long operations remain; single-worker deployment restriction stays in place.
+
+
+## 2026-12-14 account processing ownership
+- [x] Added atomic SQLite account leases with per-process owner IDs and TTL renewal.
+- [x] Runtime market fanout now processes only accounts leased by this process.
+- [x] Graceful shutdown releases the process's leases; expired leases are claimable by another registry.
+- [x] CI run 450: 125 tests discovered, 117 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- [ ] Full multi-worker readiness is still blocked on cross-process quote distribution, API mutation routing/coordination and lease fencing.
