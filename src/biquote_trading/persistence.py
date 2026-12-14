@@ -37,6 +37,13 @@ class SQLiteStateStore:
             );
             CREATE INDEX IF NOT EXISTS ix_trade_events_account_time
                 ON trade_events(account_id, occurred_at DESC);
+            CREATE TABLE IF NOT EXISTS account_credentials (
+                account_id TEXT PRIMARY KEY,
+                key_hash TEXT NOT NULL UNIQUE,
+                revoked INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
+            );
         """)
 
     def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object]) -> None:
@@ -75,6 +82,43 @@ class SQLiteStateStore:
                     version=excluded.version, payload=excluded.payload,
                     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
             """, (account_id, int(snapshot["account"]["version"]), payload))
+
+    def register_account(self, account_id: str, key_hash: str, snapshot: Mapping[str, object]) -> None:
+        payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+        with self._lock:
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                cursor.execute("INSERT INTO account_snapshots(account_id, version, payload) VALUES(?, ?, ?)",
+                               (account_id, int(snapshot["account"]["version"]), payload))
+                cursor.execute("INSERT INTO account_credentials(account_id, key_hash) VALUES(?, ?)",
+                               (account_id, key_hash))
+                cursor.execute("COMMIT")
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
+
+    def account_id_for_key(self, key_hash: str) -> str | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT account_id FROM account_credentials WHERE key_hash=? AND revoked=0", (key_hash,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def revoke_account_key(self, account_id: str) -> None:
+        with self._lock:
+            self._connection.execute(
+                "UPDATE account_credentials SET revoked=1 WHERE account_id=?", (account_id,)
+            )
+
+    def list_account_ids(self) -> tuple[str, ...]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT account_id FROM account_credentials WHERE revoked=0 ORDER BY created_at"
+            ).fetchall()
+        return tuple(row[0] for row in rows)
 
     def load_snapshot(self, account_id: str) -> dict | None:
         with self._lock:
