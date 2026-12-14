@@ -16,7 +16,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Margin checks, single reason-accurate rejection events, Margin Call event, largest-loss-first Stop Out and negative-balance reset.
 - Configurable open-position and pending-order limits (defaults follow the recorded 200/200 reference limits).
 - Sequenced trade events and in-process idempotency keys.
-- SQLite snapshots and append-only event writes committed atomically.
+- SQLite snapshots and append-only event writes committed atomically, with event-sequence compare-and-swap protection against stale writers across independent database connections.
 - Restart recovery for account, positions, pending orders, history, quotes, events and idempotency results.
 - Fail-closed engine behavior after a persistence write failure.
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
@@ -42,7 +42,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 ## Production hardening still required
 
-- Cross-process database locking and concurrency tests.
+- SQLite event-sequence compare-and-swap now rejects stale writes across independent connections; shared account ownership/leases and process-wide coordination remain required before multi-worker deployment.
 - Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 - General per-request rate limits, audit log and monitoring.
 - Deployment topology, load/soak and crash-injection testing.
@@ -53,7 +53,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 119 tests discovered, 111 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240174382. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 121 tests discovered, 113 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240662953. Credentialed live smoke tests remain separate.
 
 
 ## Latest hardening work
@@ -64,3 +64,12 @@ Latest GitHub Actions run: 119 tests discovered, 111 passed and 8 opt-in live-sm
 - Historical backfill validates each row independently and skips malformed timestamps, prices, quote ages, market states, and symbol mismatches without aborting the rest of the response. A valid envelope with an empty tick array is treated as an empty result.
 - The regression test confirms valid rows on both sides of malformed rows are retained and sorted.
 - CI run 415 passed all 111 deterministic tests; 8 live-only tests were skipped by configuration.
+
+
+## Persistence concurrency hardening
+- Every event commit now checks the latest durable event sequence inside `BEGIN IMMEDIATE`; a stale or out-of-order writer is rejected before the snapshot or event is changed.
+- Snapshot-only writes use the same expected-sequence guard, preventing a stale engine from replacing a newer committed account state.
+- The engine passes its last observed sequence and fails closed on a conflict; recovery requires reloading the durable snapshot.
+- Regression tests use two independent SQLite connections and verify that stale commits and stale snapshot writes cannot overwrite a newer close.
+- CI run 421: 121 tests discovered, 113 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
+- This does not yet authorize multi-worker deployment. Process-local engine caches/locks and WebSocket delivery still need shared coordination and cross-process fanout.
