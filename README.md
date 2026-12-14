@@ -51,12 +51,14 @@ Run with:
 
     uvicorn your_module:app --host 127.0.0.1 --port 8000
 
-The registry supports multiple independent accounts and restart recovery. It enforces 20 account creations per IP per UTC day and expires accounts after 30 days of inactivity. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays trade events and streams account valuation once per second. Cross-process event fanout, key rotation and rate limiting remain release tasks.
+The registry supports multiple independent accounts and restart recovery. It enforces 20 account creations per IP per UTC day and expires accounts after 30 days of inactivity. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays trade events and streams account valuation once per second. Cross-process event fanout and general per-request throttling remain release tasks. Admin key rotation/revocation and the source-defined account-creation quota are implemented.
 
 ## HTTP routes
 
 - GET /health
 - POST /accounts (admin key)
+- POST /accounts/{accountId}/rotate-key (admin key)
+- DELETE /accounts/{accountId} (admin key)
 - GET/PATCH/DELETE /account, POST /account/reset
 - GET /instruments, GET /instruments/{symbol}
 - GET/POST /orders, PATCH/DELETE /orders/{order_id}
