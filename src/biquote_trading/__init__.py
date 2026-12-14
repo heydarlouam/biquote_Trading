@@ -1,6 +1,6 @@
 from .accounts import AccountSettings, TradingAccount
 from .api import create_app
-from .catalogue import FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
+from .catalogue import BiquoteDemoInstrumentProvider, FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
 from .domain import Instrument, Position, Quote, Side
 from .engine import ClosedTrade, TradeEvent, TradingEngine
 from .market_data import QuoteStore, QuoteUpdate, normalize_tick, parse_timestamp
@@ -12,7 +12,7 @@ from .signalr import BiquoteHistoryBackfill, BiquoteTickClient
 from .valuation import AccountMetrics, calculate_account_metrics, calculate_margin, calculate_position_pnl
 
 __all__ = [
-    "AccountMetrics", "AccountRegistry", "AccountSettings", "BiquoteHistoryBackfill", "BiquoteTickClient", "ClosedTrade", "CreatedAccount",
+    "AccountMetrics", "AccountRegistry", "AccountSettings", "BiquoteDemoInstrumentProvider", "BiquoteHistoryBackfill", "BiquoteTickClient", "ClosedTrade", "CreatedAccount",
     "FXRate", "FXRateBook", "Instrument", "InstrumentCatalogue",
     "InstrumentMetadata", "OpenPosition", "OrderRequest", "OrderStatus",
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
