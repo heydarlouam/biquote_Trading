@@ -61,6 +61,7 @@ The local FastAPI service exposes the reference route family under `/api/demo` i
 - `/api/demo/orders`, `/api/demo/orders/{id}`
 - `/api/demo/positions`, `/api/demo/positions/{id}`, `/api/demo/positions/{id}/close`, `/api/demo/positions/close-all`
 - `/api/demo/history`
+- `POST /api/demo/ws/ticket` for one-time, 30-second browser WebSocket credentials; connect using `/api/demo/ws/events?ticket=...`.
 
 Both `X-API-Key` and the Biquote-style `X-Demo-Key` are accepted for account-scoped requests. Decimal strings and numeric JSON values are accepted; strings are recommended by clients that need exact decimal representation. Admin-only local key rotation and account deletion are available under `/api/demo/accounts/{accountId}`.
 
