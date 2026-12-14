@@ -5,11 +5,12 @@ single mutation boundary and emits an append-only event stream for adapters.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from threading import RLock
 from typing import Mapping
+from uuid import uuid4
 
 from .accounts import TradingAccount
 from .domain import Position, Quote, Side, ZERO, decimal_value
@@ -40,6 +41,7 @@ class ClosedTrade:
     realized_profit: Decimal
     reason: str
     closed_at: datetime
+    deal_id: str = field(default_factory=lambda: str(uuid4()))
 
 
 class TradingEngine:
@@ -255,7 +257,8 @@ class TradingEngine:
             self._idempotency[idempotency_key] = self._history[-1]
         self._emit("position_closed", position_id,
                    symbol=opened.position.instrument.symbol, volume=str(closed_volume),
-                   price=str(exit_price), profit=str(pnl), reason=reason, full=full)
+                   price=str(exit_price), profit=str(pnl), reason=reason, full=full,
+                   deal_id=self._history[-1].deal_id)
         if reason == "stop_out":
             self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
                        volume=str(closed_volume), price=str(exit_price), profit=str(pnl))
