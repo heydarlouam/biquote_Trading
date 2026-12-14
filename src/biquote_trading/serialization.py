@@ -43,6 +43,24 @@ def _request_in(d):
                         Decimal(d["take_profit"]) if d["take_profit"] is not None else None, d["comment"])
 
 
+def _idempotency_out(value):
+    from .engine import ClosedTrade
+    if isinstance(value, OpenPosition):
+        return {"kind": "position", "position": _position_out(value.position), "position_id": value.position_id,
+                "stop_loss": str(value.stop_loss) if value.stop_loss is not None else None,
+                "take_profit": str(value.take_profit) if value.take_profit is not None else None,
+                "opened_at": value.opened_at.isoformat()}
+    if isinstance(value, PendingOrder):
+        return {"kind": "order", "request": _request_out(value.request), "order_id": value.order_id,
+                "created_at": value.created_at.isoformat(), "status": value.status.value}
+    if isinstance(value, ClosedTrade):
+        return {"kind": "trade", "position_id": value.position_id, "symbol": value.symbol, "side": value.side.value,
+                "volume": str(value.volume), "entry_price": str(value.entry_price), "exit_price": str(value.exit_price),
+                "realized_profit": str(value.realized_profit), "reason": value.reason,
+                "closed_at": value.closed_at.isoformat()}
+    raise TypeError("unsupported idempotency result")
+
+
 def dump_engine(engine):
     account = engine.account
     return {
@@ -66,7 +84,7 @@ def dump_engine(engine):
         "quotes": [{"symbol": q.symbol, "bid": str(q.bid), "ask": str(q.ask),
                     "timestamp": q.timestamp.isoformat(), "market_state": q.market_state, "stale": q.stale}
                    for q in engine._latest_quotes.values()],
-        "idempotency": {key: engine._idempotency_descriptor(value) for key, value in engine._idempotency.items()},
+        "idempotency": {key: _idempotency_out(value) for key, value in engine._idempotency.items()},
         "margin_call_active": engine._margin_call_active,
         "deleted": engine._deleted,
     }
@@ -106,16 +124,24 @@ def restore_engine(engine, data, event_rows):
     engine._margin_call_active = bool(data["margin_call_active"])
     engine._deleted = bool(data["deleted"])
     engine._idempotency = {}
-    by_position = engine._positions
-    by_order = engine._pending
     for key, descriptor in data.get("idempotency", {}).items():
-        kind, identifier = descriptor["kind"], descriptor["id"]
-        if kind == "position" and identifier in by_position:
-            engine._idempotency[key] = by_position[identifier]
-        elif kind == "order" and identifier in by_order:
-            engine._idempotency[key] = by_order[identifier]
+        kind = descriptor["kind"]
+        if kind == "position":
+            engine._idempotency[key] = OpenPosition(
+                _position_in(descriptor["position"]), descriptor["position_id"],
+                Decimal(descriptor["stop_loss"]) if descriptor["stop_loss"] is not None else None,
+                Decimal(descriptor["take_profit"]) if descriptor["take_profit"] is not None else None,
+                datetime.fromisoformat(descriptor["opened_at"]),
+            )
+        elif kind == "order":
+            engine._idempotency[key] = PendingOrder(
+                _request_in(descriptor["request"]), descriptor["order_id"],
+                datetime.fromisoformat(descriptor["created_at"]), OrderStatus(descriptor["status"]),
+            )
         elif kind == "trade":
-            timestamp = descriptor["closed_at"]
-            found = next((t for t in engine._history if t.position_id == identifier and t.closed_at.isoformat() == timestamp), None)
-            if found is not None:
-                engine._idempotency[key] = found
+            engine._idempotency[key] = ClosedTrade(
+                descriptor["position_id"], descriptor["symbol"], Side(descriptor["side"]),
+                Decimal(descriptor["volume"]), Decimal(descriptor["entry_price"]),
+                Decimal(descriptor["exit_price"]), Decimal(descriptor["realized_profit"]),
+                descriptor["reason"], datetime.fromisoformat(descriptor["closed_at"]),
+            )
