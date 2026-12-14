@@ -40,13 +40,13 @@ class ApiTests(unittest.TestCase):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(response.status_code, 200, response.text)
-        position_id = response.json()["id"]
+        self.assertEqual(response.status_code, 201, response.text)
+        position_id = response.json()["position"]["id"]
         closed = self.client.post(f"/positions/{position_id}/close", headers={
             **self.headers, "Idempotency-Key": "api-close-001"
         }, json={})
         self.assertEqual(closed.status_code, 200, closed.text)
-        self.assertEqual(closed.json()["reason"], "user")
+        self.assertEqual(closed.json()["deals"][0]["reason"], "user")
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
     def test_unknown_instrument_is_not_accepted(self):
@@ -61,7 +61,7 @@ class ApiTests(unittest.TestCase):
         placed = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(placed.status_code, 200, placed.text)
+        self.assertEqual(placed.status_code, 201, placed.text)
         with self.client.websocket_connect("/ws/events?after=0", headers=self.headers) as websocket:
             event = websocket.receive_json()
             self.assertEqual(event["event_type"], "position_opened")
@@ -73,8 +73,8 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(placed.status_code, 200, placed.text)
         response = self.client.post("/positions/close-all", headers=self.headers)
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(len(response.json()["deals"]), 1)
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
 
@@ -137,7 +137,7 @@ class MultiAccountApiTests(unittest.TestCase):
         with self.client.websocket_connect("/ws/events?after=0", headers=headers) as websocket:
             event = websocket.receive_json()
             self.assertEqual(event["event_type"], "position_opened")
-            self.assertEqual(event["aggregate_id"], placed.json()["id"])
+            self.assertEqual(event["aggregate_id"], placed.json()["position"]["id"])
 
     def test_account_keys_isolate_trading_state(self):
         a = self.create_account("Account A")
@@ -152,7 +152,7 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(len(self.client.get("/positions", headers=headers_a).json()), 1)
         self.assertEqual(self.client.get("/positions", headers=headers_b).json(), [])
         deleted = self.client.delete("/account", headers=headers_a)
-        self.assertEqual(deleted.status_code, 200, deleted.text)
+        self.assertEqual(deleted.status_code, 204, deleted.text)
         self.assertEqual(self.client.get("/account", headers=headers_a).status_code, 401)
         self.assertEqual(self.client.get("/account", headers=headers_b).status_code, 200)
 
