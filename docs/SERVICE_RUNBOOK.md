@@ -97,7 +97,7 @@ Run deterministic tests:
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Credentialed Biquote REST smoke tests are skipped unless `BIQUOTE_DEMO_KEY` is configured. For the manual GitHub Actions workflow, configure `BIQUOTE_DEMO_KEY` under repository Actions secrets; the workflow deliberately accepts no credential as a dispatch input. Live SignalR handshake, raw payload fixtures and production reconnect soak tests remain separate verification gates.
+Credentialed Biquote REST smoke tests are skipped unless `BIQUOTE_DEMO_KEY` is configured. For the manual REST GitHub Actions workflow, configure `BIQUOTE_DEMO_KEY` under repository Actions secrets; the workflow deliberately accepts no credential as a dispatch input. For a public-hub handshake/tick check, manually run `Live Biquote SignalR smoke` and select a supported symbol; it waits up to 60 seconds and requires no account key. Live raw payload fixtures and production reconnect soak tests remain separate verification gates.
 
 ## 7. Production gates
 
