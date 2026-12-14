@@ -46,19 +46,23 @@ def _signalrcore_factory(url: str):
 class BiquoteHistoryBackfill:
     """Fetch and normalize recent historical ticks after a SignalR reconnect."""
 
-    def __init__(self, *, count: int = 1000, timeout: float = 10.0,
-                 max_age_seconds: int = 300, opener=None):
+    def __init__(self, *, base_url: str = "https://biquote.io", count: int = 1000,
+                 timeout: float = 10.0, max_age_seconds: int = 300, opener=None):
         if not 1 <= count <= 1000:
             raise ValueError("history count must be between 1 and 1000")
         if timeout <= 0 or max_age_seconds <= 0:
             raise ValueError("timeout and max_age_seconds must be positive")
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("base_url must be an absolute HTTP(S) URL")
+        self.base_url = base_url.rstrip("/")
         self.count = count
         self.timeout = timeout
         self.max_age_seconds = max_age_seconds
         self._opener = opener or urlopen
 
     def __call__(self, symbol: str, since: datetime | None):
-        url = f"https://biquote.io/api/{quote(symbol, safe='')}/history?count={self.count}"
+        url = f"{self.base_url}/api/{quote(symbol, safe='')}/history?count={self.count}"
         request = Request(url, headers={"Accept": "application/json", "User-Agent": "biquote-trading-engine/0.1"})
         with self._opener(request, timeout=self.timeout) as response:
             payload = json.loads(response.read(), parse_float=Decimal)
