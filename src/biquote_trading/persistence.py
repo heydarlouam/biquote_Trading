@@ -23,6 +23,15 @@ class SQLiteStateStore:
         self._connection.execute("PRAGMA foreign_keys=ON")
         self._connection.execute("PRAGMA busy_timeout=5000")
         self._connection.executescript("""
+            CREATE TABLE IF NOT EXISTS market_quotes (
+                symbol TEXT PRIMARY KEY,
+                bid TEXT NOT NULL,
+                ask TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                market_state TEXT NOT NULL,
+                stale INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
             CREATE TABLE IF NOT EXISTS account_snapshots (
                 account_id TEXT PRIMARY KEY,
                 version INTEGER NOT NULL,
@@ -283,6 +292,40 @@ class SQLiteStateStore:
             "sequence": row[0], "event_type": row[1], "occurred_at": row[2],
             "aggregate_id": row[3], "payload": json.loads(row[4]),
         } for row in rows)
+
+    def save_quote(self, quote) -> bool:
+        """Persist a quote unless the database already holds a newer source timestamp."""
+        with self._lock:
+            cursor = self._connection.execute("""
+                INSERT INTO market_quotes(symbol, bid, ask, timestamp, market_state, stale)
+                VALUES(?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    bid=excluded.bid, ask=excluded.ask, timestamp=excluded.timestamp,
+                    market_state=excluded.market_state, stale=excluded.stale,
+                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE julianday(excluded.timestamp) >= julianday(market_quotes.timestamp)
+            """, (
+                quote.symbol, str(quote.bid), str(quote.ask), quote.timestamp.isoformat(),
+                quote.market_state, int(quote.stale),
+            ))
+            return cursor.rowcount == 1
+
+    def load_quotes(self) -> tuple[object, ...]:
+        """Load the latest shared quote set for this database."""
+        from datetime import datetime
+        from .domain import Quote
+        with self._lock:
+            rows = self._connection.execute("""
+                SELECT symbol, bid, ask, timestamp, market_state, stale
+                FROM market_quotes ORDER BY symbol
+            """).fetchall()
+        return tuple(
+            Quote(
+                row[0], Decimal(row[1]), Decimal(row[2]),
+                datetime.fromisoformat(row[3]), row[4], bool(row[5]),
+            )
+            for row in rows
+        )
 
     def latest_event_sequence(self, account_id: str) -> int:
         """Return the durable high-water mark for one account."""
