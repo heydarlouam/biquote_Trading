@@ -143,6 +143,11 @@ class BiquoteTickClient:
         self._unsubscribe_method = unsubscribe_method
         self._connection: Any | None = None
         self._lock = RLock()
+        # Subscription-state events can arrive before the first tick for a
+        # symbol. Keep them independently of QuoteStore so the first quote
+        # inherits the authoritative market state instead of defaulting to
+        # "unknown".
+        self._market_states: dict[str, str] = {}
         self._started = False
         self._closed_by_user = False
 
@@ -254,19 +259,41 @@ class BiquoteTickClient:
                 logger.exception("Ignoring malformed Biquote ReceiveTick item")
 
     def _accept_tick(self, payload: Mapping[str, Any], *, source: str) -> None:
-        # REST history does not necessarily include marketState. Never infer
-        # that a market is open; preserve a state already learned from a live
-        # tick or subscription-state event, otherwise leave it unknown.
-        if source == "backfill" and not payload.get("marketState"):
-            symbol = payload.get("symbol")
-            current = self.quotes.get(symbol) if isinstance(symbol, str) else None
-            if current is not None:
-                payload = {**payload, "marketState": current.market_state}
-        quote = normalize_tick(payload)
-        if quote.symbol not in self.symbols:
-            logger.debug("Ignoring unsubscribed symbol %s from %s", quote.symbol, source)
+        symbol = payload.get("symbol")
+        if not isinstance(symbol, str):
+            raise ValueError("tick is missing symbol")
+        symbol = symbol.upper()
+        if symbol not in self.symbols:
+            logger.debug("Ignoring unsubscribed symbol %s from %s", symbol, source)
             return
-        result = self.quotes.update(quote)
+
+        # Serialize state lookup and quote insertion with subscription-state
+        # handling. This prevents a state event racing with a tick that omits
+        # marketState and accidentally being overwritten with "unknown".
+        with self._lock:
+            tick_payload = dict(payload)
+            supplied_state = tick_payload.get("marketState")
+            valid_states = {"open", "closed", "unknown"}
+            if isinstance(supplied_state, str) and supplied_state.lower() in valid_states:
+                normalized_state = supplied_state.lower()
+                self._market_states[symbol] = normalized_state
+                tick_payload["marketState"] = normalized_state
+            elif not isinstance(supplied_state, str) or not supplied_state.strip():
+                # Biquote history and some live tick batches omit marketState.
+                # Prefer the authoritative subscription state cached above;
+                # retain a previously stored quote state as a recovery fallback.
+                normalized_state = self._market_states.get(symbol)
+                if normalized_state is None and source == "backfill":
+                    current = self.quotes.get(symbol)
+                    if current is not None and current.market_state in valid_states:
+                        normalized_state = current.market_state
+                        self._market_states[symbol] = normalized_state
+                if normalized_state is not None:
+                    tick_payload["marketState"] = normalized_state
+
+            quote = normalize_tick(tick_payload)
+            result = self.quotes.update(quote)
+
         if not result.accepted:
             logger.debug("Ignoring out-of-order %s tick for %s", source, quote.symbol)
             return
@@ -289,7 +316,13 @@ class BiquoteTickClient:
                 if symbol not in self.symbols:
                     continue
                 normalized_state = state.lower()
-                self.quotes.update_market_state(symbol, normalized_state)
+                if normalized_state not in {"open", "closed", "unknown"}:
+                    raise ValueError(f"unsupported subscription market state: {state!r}")
+                # Cache even when no quote exists yet; the first tick must
+                # inherit this state rather than losing the event.
+                with self._lock:
+                    self._market_states[symbol] = normalized_state
+                    self.quotes.update_market_state(symbol, normalized_state)
                 if self._on_state_callback is not None:
                     self._on_state_callback(symbol, normalized_state)
             except Exception:
