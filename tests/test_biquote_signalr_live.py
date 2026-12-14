@@ -26,7 +26,7 @@ class LiveSignalRSmokeTests(unittest.TestCase):
             self.assertLessEqual(quote.bid, quote.ask)
 
     def test_subscribe_receives_a_live_tick(self):
-        symbol = os.getenv("BIQUOTE_LIVE_SYMBOL", "BTCUSD").strip().upper()
+        symbol = (os.getenv("BIQUOTE_LIVE_SYMBOL") or "XAUUSD").strip().upper()
         timeout = float(os.getenv("BIQUOTE_LIVE_TIMEOUT_SECONDS", "60"))
         quotes = QuoteStore()
         received = []
