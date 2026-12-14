@@ -111,3 +111,12 @@
 - Added independent-connection regression coverage for event visibility, cursor ordering and page limits.
 - Verified by CI run 428: 122 tests discovered, 114 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - Account summaries, quote fanout and account ownership remain process-local; deployment remains single-worker.
+
+
+## Unreleased — Cross-registry account refresh
+- Added durable event-sequence watermark checks when resolving cached account engines; newer committed snapshots and event streams are reloaded from SQLite.
+- Cached engines marked persistence-failed are recovered from durable state even when local and durable event sequence numbers collide.
+- Persistent WebSocket streams refresh the account engine before sending periodic `ReceiveAccount` summaries, exposing changes committed through another registry/process.
+- Added regression coverage for cross-registry open/close visibility, stale writer recovery and WebSocket account summary refresh.
+- Verified by CI run 441: 124 tests discovered, 116 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- Cross-process quote fanout and account ownership/leases remain outstanding; deployment remains single-worker.
