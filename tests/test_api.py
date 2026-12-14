@@ -208,6 +208,9 @@ class MultiAccountApiTests(unittest.TestCase):
     def test_account_creation_is_admin_only(self):
         denied = self.client.post("/accounts", json={})
         self.assertEqual(denied.status_code, 401)
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        too_large = self.client.post("/accounts", headers=admin, json={"balance": "10000001"})
+        self.assertEqual(too_large.status_code, 400, too_large.text)
         created = self.create_account("Account A")
         self.assertTrue(created["accountKey"])
         self.assertEqual(created["account"]["balance"], "1200")
