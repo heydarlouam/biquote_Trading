@@ -212,6 +212,20 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "note": "Send this key in X-API-Key. It is shown once and cannot be recovered.",
                 "account": account_out(created_engine)}
 
+    @app.post("/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
+    def rotate_account_key(account_id: str):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        new_key = guarded(lambda: registry.rotate_account_key(account_id))
+        return {"accountId": account_id, "accountKey": new_key}
+
+    @app.delete("/accounts/{account_id}", status_code=204, dependencies=[Depends(admin_authenticated)])
+    def revoke_account(account_id: str):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        guarded(lambda: registry.revoke_account(account_id))
+        return Response(status_code=204)
+
     @app.get("/health")
     def health():
         return {"status": "ok", "market_quotes": len(quote_store)}
