@@ -54,3 +54,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
 Latest GitHub Actions run: 115 tests discovered, 107 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49235584107. Credentialed live smoke tests remain separate.
+
+
+## Latest hardening work
+- Added `tests/test_engine_concurrency.py` covering concurrent idempotent order submission and concurrent duplicate close attempts. These tests assert one position/open event and one realized close/event respectively. They validate the existing per-engine lock only; cross-process safety remains explicitly unsupported.
