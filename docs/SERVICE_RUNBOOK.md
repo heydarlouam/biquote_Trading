@@ -17,6 +17,9 @@ Set:
 - `TRADING_ADMIN_KEY`: random secret, at least 24 characters.
 - `ACCOUNT_KEY_PEPPER`: separate random secret, at least 32 characters.
 - `BIQUOTE_SYMBOLS`: exact tradeable symbols to load.
+- `BIQUOTE_BASE_URL`: Biquote REST base URL used for both instrument metadata and history backfill.
+- `BIQUOTE_HTTP_TIMEOUT_SECONDS`: request timeout for instrument metadata and reconnect history.
+- `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 
 Do not commit `.env`, the SQLite database, account keys, admin keys or peppers.
