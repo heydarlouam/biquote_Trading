@@ -14,7 +14,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 | 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
 | 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
 | 9 API compatibility | Registry-backed multi-account FastAPI gateway and environment-driven ASGI service factory implemented |
-| 10 Hardening/release | Runnable single-worker service exists; cross-process realtime, live feed, security, observability and deployment gates remain |
+| 10 Hardening/release | Runnable single-worker service and persistent Docker deployment exist; cross-process realtime, live feed, security and observability gates remain |
 
 ## Implemented milestones
 
@@ -39,6 +39,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
 - [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
 - [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle, `.env.example` and feed-aware `/ready` endpoint.
+- [x] Non-root Docker image, persistent single-worker Compose service, and CI container-build validation.
 - [x] Explicit direct/inverse/triangulated FX symbol configuration validation at startup.
 - [x] Unit and API tests wired into GitHub Actions.
 
