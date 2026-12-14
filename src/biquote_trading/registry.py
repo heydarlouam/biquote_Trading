@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import time
+from threading import RLock
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -42,6 +44,8 @@ class AccountRegistry:
         if self.default_balance < 0 or self.max_balance < self.default_balance:
             raise ValueError("invalid account balance limits")
         self._engines: dict[str, TradingEngine] = {}
+        self._lock = RLock()
+        self._last_sweep = 0.0
 
     def _key_hash(self, key: str) -> str:
         return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -72,6 +76,12 @@ class AccountRegistry:
         return CreatedAccount(account.account_id, raw_key, name, currency, initial)
 
     def get_engine(self, account_key: str) -> TradingEngine:
+        now = time.monotonic()
+        if now - self._last_sweep >= 3600:
+            with self._lock:
+                if now - self._last_sweep >= 3600:
+                    self.sweep_expired_accounts()
+                    self._last_sweep = now
         if not account_key:
             raise KeyError("invalid account key")
         account_id = self.store.account_id_for_key(self._key_hash(account_key))
