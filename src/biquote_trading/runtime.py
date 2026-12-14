@@ -84,7 +84,11 @@ class TradingRuntime:
         self.client.start()
 
     def stop(self) -> None:
-        self.client.stop()
+        try:
+            self.client.stop()
+        finally:
+            if self.registry is not None:
+                self.registry.release_owned_leases()
 
     @property
     def is_started(self) -> bool:
