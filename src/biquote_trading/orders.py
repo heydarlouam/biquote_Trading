@@ -88,6 +88,19 @@ class OpenPosition:
 
 
 
+
+def validate_stops(side: Side, reference_price: Decimal, stop_loss: Decimal | None,
+                   take_profit: Decimal | None) -> None:
+    if stop_loss is not None:
+        valid_sl = stop_loss < reference_price if side is Side.BUY else stop_loss > reference_price
+        if not valid_sl:
+            raise ValueError("invalid_stops: stop loss is on the wrong side of the market")
+    if take_profit is not None:
+        valid_tp = take_profit > reference_price if side is Side.BUY else take_profit < reference_price
+        if not valid_tp:
+            raise ValueError("invalid_stops: take profit is on the wrong side of the market")
+
+
 def validate_pending_price(request: OrderRequest, quote: Quote) -> None:
     """Validate pending-order price is on the documented side of the current market."""
     if request.order_type is OrderType.MARKET:
