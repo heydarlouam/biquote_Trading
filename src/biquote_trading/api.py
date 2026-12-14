@@ -500,6 +500,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             event_engine = engine
         await websocket.accept()
         last_sequence = max(0, after)
+        event_account_id = event_engine.account.account_id
         last_account_sent = 0.0
         last_account_touch = 0.0
         try:
@@ -539,7 +540,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     last_account_touch = now
                 if now - last_account_sent >= 1.0:
                     try:
+                        if registry is not None:
+                            event_engine = registry.get_engine_by_id(event_account_id)
                         await websocket.send_json({"type": "ReceiveAccount", "account": account_out(event_engine)})
+                    except KeyError:
+                        break
                     except HTTPException:
                         pass
                     last_account_sent = now
