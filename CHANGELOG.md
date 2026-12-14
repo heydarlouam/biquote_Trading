@@ -103,3 +103,11 @@
 - Added regression tests using independent SQLite connections for stale event and snapshot writes.
 - Verified by CI run 421: 121 tests discovered, 113 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - Multi-worker deployment remains disabled pending shared account coordination and cross-process WebSocket fanout.
+
+
+## Unreleased — Durable realtime event replay
+- Added bounded SQLite event-tail reads by account and sequence cursor.
+- Persistent WebSocket streams now poll durable events rather than relying solely on each process's in-memory event list, enabling cross-process event visibility.
+- Added independent-connection regression coverage for event visibility, cursor ordering and page limits.
+- Verified by CI run 428: 122 tests discovered, 114 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- Account summaries, quote fanout and account ownership remain process-local; deployment remains single-worker.
