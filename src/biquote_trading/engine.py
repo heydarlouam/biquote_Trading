@@ -49,6 +49,7 @@ class TradingEngine:
         self.account = account
         self.conversion_rates = dict(conversion_rates or {})
         self._positions: dict[str, OpenPosition] = {}
+        self._latest_quotes: dict[str, Quote] = {}
         self._pending: dict[str, PendingOrder] = {}
         self._events: list[TradeEvent] = []
         self._history: list[ClosedTrade] = []
@@ -74,6 +75,7 @@ class TradingEngine:
         with self._lock:
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._idempotency[idempotency_key]
+            self._latest_quotes.update(quotes)
             quote = quotes.get(request.instrument.symbol)
             if quote is None:
                 raise ValueError("missing market quote")
@@ -92,20 +94,17 @@ class TradingEngine:
         price = opening_price(request.side, quote)
         rate = self.conversion_rates.get(request.instrument.profit_currency, Decimal("1"))
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
+        available_quotes = dict(self._latest_quotes)
+        available_quotes[quote.symbol] = quote
         metrics = calculate_account_metrics(
             balance=self.account.balance,
             positions=[x.position for x in self._positions.values()],
-            quotes={request.instrument.symbol: quote, **{
-                p.position.instrument.symbol: quote for p in self._positions.values()
-                if p.position.instrument.symbol == request.instrument.symbol
-            }},
+            quotes=available_quotes,
             conversion_rates=self.conversion_rates,
-        ) if self._positions and all(p.position.instrument.symbol == request.instrument.symbol for p in self._positions.values()) else None
-        if metrics is not None and metrics.free_margin < required:
+        )
+        if metrics.free_margin < required:
             self._emit("order_rejected", request.instrument.symbol, reason="insufficient_margin")
             raise ValueError("insufficient margin")
-        # For positions on other symbols, margin is checked against an account snapshot
-        # only when the caller provides all required quotes through process_quote/snapshot.
         position = Position(request.instrument, request.side, request.volume, price, self.account.settings.leverage)
         opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit)
         self._positions[opened.position_id] = opened
@@ -125,6 +124,7 @@ class TradingEngine:
     def process_quote(self, quote: Quote) -> None:
         """Evaluate pending entries, SL/TP, margin-call and stop-out for one symbol."""
         with self._lock:
+            self._latest_quotes[quote.symbol] = quote
             for order_id, order in tuple(self._pending.items()):
                 if pending_triggered(order.request, quote):
                     try:
@@ -179,7 +179,8 @@ class TradingEngine:
 
     def evaluate_risk(self, quotes: Mapping[str, Quote]) -> None:
         with self._lock:
-            metrics = self.snapshot(quotes)
+            self._latest_quotes.update(quotes)
+            metrics = self.snapshot(self._latest_quotes)
             if metrics.margin_level is None:
                 self._margin_call_active = False
                 return
@@ -206,7 +207,7 @@ class TradingEngine:
                 if pnl >= ZERO and threshold == ZERO:
                     break
                 self._close(pid, q, None, "stop_out")
-                metrics = self.snapshot(quotes)
+                metrics = self.snapshot(self._latest_quotes)
                 level = metrics.margin_level if metrics.margin_level is not None else Decimal("Infinity")
             if not self._positions and self.account.balance < ZERO:
                 loss = self.account.balance
