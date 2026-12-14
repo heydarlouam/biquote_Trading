@@ -17,7 +17,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Biquote instrument contract provider using the official per-symbol demo instrument endpoint.
 - Account-scoped WebSocket event stream with authentication and sequence-based replay.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
-- RegistryTradingRuntime fan-out of accepted feed ticks to every active account, including accounts created after feed startup.
+- TradingRuntime fan-out of accepted feed ticks to every active account, including accounts created after feed startup.
 
 ## Quick start
 
@@ -65,16 +65,16 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 - GET /history
 - WebSocket /ws/events?after=SEQUENCE
 
-All routes except health and admin-only account creation require X-API-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
+All trading routes require X-API-Key. Admin account creation, key rotation and account deletion require X-Admin-Key. Exact decimal values are sent as strings to avoid binary floating-point loss. Order placement and close accept Idempotency-Key.
 
 ## Important boundaries
 
 - Instrument values must come from a trusted catalogue response.
-- Foreign-currency P/L/margin requires an explicit fresh conversion rate; missing paths fail closed.
+- Foreign-currency P/L/margin requires a fresh conversion path to USD. Configure actual FX pairs in BIQUOTE_FX_SYMBOLS; runtime ticks refresh the shared FXRateBook and missing/stale paths fail closed.
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
-- The SignalR adapter is covered by fake-transport tests only. Live Subscribe signature, raw event payloads and official history backfill remain unverified.
+- The SignalR Subscribe/Unsubscribe string-array contract and history route are documented and implemented. Live hub handshake, raw ReceiveTick payload fixtures and response-envelope conformance remain unverified.
 - Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
-- Production deployment still needs cross-process realtime fanout, key rotation/revocation administration, rate limits, monitoring and load/concurrency hardening.
+- Production deployment still needs cross-process realtime fanout, general per-request rate limits, monitoring and load/concurrency hardening.
 
 ## Documentation
 
@@ -88,10 +88,11 @@ All routes except health and admin-only account creation require X-API-Key. Exac
 - Black-box runbook: docs/BLACK_BOX_RUNBOOK.md
 - Architecture decisions: docs/DECISIONS.md
 - Implementation status: docs/IMPLEMENTATION_STATUS.md
+- Service runbook: docs/SERVICE_RUNBOOK.md
 - Changelog: CHANGELOG.md
 
 ## Tests
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Credentialed live Biquote smoke tests remain separate and must not run as part of ordinary local unit tests.
+Latest CI discovered 98 tests: 92 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
