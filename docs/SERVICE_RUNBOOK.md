@@ -60,7 +60,7 @@ Create an account:
       -H "Content-Type: application/json" \
       -d '{"balance":"10000","leverage":100}'
 
-The response contains a one-time `accountKey`. Store it securely and send it as `X-API-Key` for that account. The server stores only an HMAC hash.
+The response contains a one-time `accountKey`. Store it securely and send it as `X-API-Key` or the Biquote-compatible `X-Demo-Key` header for that account. The server stores only an HMAC hash.
 
 Admin key rotation:
 
