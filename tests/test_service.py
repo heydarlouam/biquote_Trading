@@ -62,6 +62,7 @@ class ServiceFactoryTests(unittest.TestCase):
             app = create_service(
                 self.environment(
                     directory,
+                    BIQUOTE_BASE_URL="https://feed.example.test",
                     BIQUOTE_HTTP_TIMEOUT_SECONDS="3.5",
                     QUOTE_STALE_AFTER_SECONDS="120",
                 ),
@@ -70,6 +71,7 @@ class ServiceFactoryTests(unittest.TestCase):
             )
             runtime = app.state.trading_runtime
             self.assertEqual(runtime.symbols, ("XAUUSD",))
+            self.assertEqual(runtime.kwargs["backfill"].base_url, "https://feed.example.test")
             self.assertEqual(runtime.kwargs["backfill"].timeout, 3.5)
             self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 120)
             with TestClient(app) as client:
