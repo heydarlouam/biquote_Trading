@@ -58,6 +58,7 @@ class TradingEngine:
         self._lock = RLock()
         self._margin_call_active = False
         self._deleted = False
+        self._persistence_failed = False
         if self.store is not None:
             from .serialization import restore_engine
             saved = self.store.load_snapshot(self.account.account_id)
@@ -76,18 +77,26 @@ class TradingEngine:
     def _persist_snapshot(self):
         if self.store is not None:
             from .serialization import dump_engine
-            self.store.save_snapshot(self.account.account_id, dump_engine(self))
+            try:
+                self.store.save_snapshot(self.account.account_id, dump_engine(self))
+            except Exception:
+                self._persistence_failed = True
+                raise
 
     def _emit(self, event_type: str, aggregate_id: str, **payload) -> TradeEvent:
         event = TradeEvent(len(self._events) + 1, event_type, datetime.now(timezone.utc), aggregate_id, payload)
         self._events.append(event)
         if self.store is not None:
             from .serialization import dump_engine
-            self.store.commit(self.account.account_id, dump_engine(self), {
-                "sequence": event.sequence, "event_type": event.event_type,
-                "occurred_at": event.occurred_at.isoformat(), "aggregate_id": event.aggregate_id,
-                "payload": event.payload,
-            })
+            try:
+                self.store.commit(self.account.account_id, dump_engine(self), {
+                    "sequence": event.sequence, "event_type": event.event_type,
+                    "occurred_at": event.occurred_at.isoformat(), "aggregate_id": event.aggregate_id,
+                    "payload": event.payload,
+                })
+            except Exception:
+                self._persistence_failed = True
+                raise
         return event
 
     def _rate_for(self, currency: str) -> Decimal:
@@ -99,6 +108,8 @@ class TradingEngine:
         return decimal_value(self.conversion_rates[currency], field=f"conversion_rate_{currency}")
 
     def _ensure_active(self):
+        if self._persistence_failed:
+            raise RuntimeError("persistence failed; restart and recover from the last committed snapshot")
         if self._deleted:
             raise RuntimeError("account has been deleted")
 
