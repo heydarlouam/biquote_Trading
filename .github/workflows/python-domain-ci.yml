@@ -28,3 +28,9 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build production container image
+        run: docker build --tag biquote-trading:ci .
