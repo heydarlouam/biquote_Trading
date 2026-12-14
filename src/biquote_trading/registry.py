@@ -87,25 +87,48 @@ class AccountRegistry:
         account_id = self.store.account_id_for_key(self._key_hash(account_key))
         if account_id is None:
             raise KeyError("invalid account key")
-        cached = self._engines.get(account_id)
-        if cached is not None:
-            if cached._deleted:
+        return self.get_engine_by_id(account_id)
+
+    def get_engine_by_id(self, account_id: str) -> TradingEngine:
+        """Resolve an active engine internally without exposing account credentials."""
+        if account_id not in self.store.list_account_ids():
+            raise KeyError(account_id)
+        with self._lock:
+            cached = self._engines.get(account_id)
+            if cached is not None:
+                if cached._deleted:
+                    self.store.revoke_account_key(account_id)
+                    raise KeyError("account is deleted")
+                return cached
+            snapshot = self.store.load_snapshot(account_id)
+            if snapshot is None:
+                raise RuntimeError("account snapshot is missing")
+            account = snapshot["account"]
+            engine = TradingEngine(
+                TradingAccount(Decimal("0"), currency=account["currency"], account_id=account_id),
+                conversion_rates=self.conversion_rates, store=self.store,
+            )
+            if engine._deleted:
                 self.store.revoke_account_key(account_id)
                 raise KeyError("account is deleted")
-            return cached
-        snapshot = self.store.load_snapshot(account_id)
-        if snapshot is None:
-            raise RuntimeError("account snapshot is missing")
-        account = snapshot["account"]
-        engine = TradingEngine(
-            TradingAccount(Decimal("0"), currency=account["currency"], account_id=account_id),
-            conversion_rates=self.conversion_rates, store=self.store,
-        )
-        if engine._deleted:
-            self.store.revoke_account_key(account_id)
-            raise KeyError("account is deleted")
-        self._engines[account_id] = engine
-        return engine
+            self._engines[account_id] = engine
+            return engine
+
+    def active_engines(self) -> tuple[TradingEngine, ...]:
+        """Return every non-revoked account engine, loading accounts created by other requests."""
+        now = time.monotonic()
+        if now - self._last_sweep >= 3600:
+            with self._lock:
+                if now - self._last_sweep >= 3600:
+                    self.sweep_expired_accounts()
+                    self._last_sweep = now
+        engines = []
+        for account_id in self.store.list_account_ids():
+            try:
+                engines.append(self.get_engine_by_id(account_id))
+            except KeyError:
+                continue
+        return tuple(engines)
 
     def delete_account(self, account_key: str) -> None:
         engine = self.get_engine(account_key)
