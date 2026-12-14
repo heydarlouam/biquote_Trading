@@ -26,6 +26,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
 - Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration and feed-aware `/ready` endpoint.
+- Non-root Python container, persistent single-worker Docker Compose deployment and CI validation of Compose plus image build.
 
 ## Current API boundary
 
@@ -52,4 +53,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 108 tests discovered, 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233116965. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 108 tests discovered, 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233468486. Credentialed live smoke tests remain separate.
