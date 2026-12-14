@@ -185,12 +185,12 @@ class SignalRClientTests(unittest.TestCase):
             requests.append((request.full_url, timeout))
             return Response()
 
-        backfill = BiquoteHistoryBackfill(count=50, opener=opener)
+        backfill = BiquoteHistoryBackfill(base_url="https://mirror.biquote.test", count=50, opener=opener)
         result = backfill("XAUUSD", now - timedelta(seconds=20))
         self.assertEqual(len(result), 2)
         self.assertEqual([x["bid"] for x in result], [D("2000.1"), D("2000.2")])
         self.assertTrue(all(x["marketState"] == "open" for x in result))
-        self.assertIn("/api/XAUUSD/history?count=50", requests[0][0])
+        self.assertIn("https://mirror.biquote.test/api/XAUUSD/history?count=50", requests[0][0])
 
     def test_history_backfill_rejects_invalid_count(self):
         with self.assertRaises(ValueError):
