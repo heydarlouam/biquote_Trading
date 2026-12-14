@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete deterministic CI run: 97 tests passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231830789.
+Latest complete CI run: 97 tests discovered; 91 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231830789.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -138,6 +138,7 @@ Covered locally:
 - [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
 - [x] Account initial-balance persistence/reset and unique deal IDs across restart.
 - [x] Instrument price precision and starting-balance cap enforcement.
+- [x] Single, reason-accurate order rejection events and deleted-engine quote rejection.
 
 Not covered by these deterministic tests:
 - Live SignalR handshake, raw hub payloads and Subscribe signature.
