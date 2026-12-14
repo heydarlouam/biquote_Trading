@@ -33,6 +33,7 @@ Edit `.env`:
 - Set `TRADING_ADMIN_KEY` to a random secret of at least 24 characters.
 - Set `ACCOUNT_KEY_PEPPER` to a separate random secret of at least 32 characters.
 - Set `BIQUOTE_SYMBOLS` to the exact symbols to trade. Instrument metadata is fetched from Biquote at startup; unsupported or incomplete metadata prevents startup.
+- Set `TRADING_CORS_ORIGINS` to comma-separated exact browser origins (scheme + host + optional port) used by the Flutter Web panel. Wildcards and paths are rejected; leave empty to disable browser CORS and reject browser WebSocket origins.
 - If any configured instrument reports a non-USD `profitCurrency`, set `BIQUOTE_FX_SYMBOLS` to the actual Biquote USD conversion pair(s). The service does not guess FX symbols.
 
 Start the complete service:
