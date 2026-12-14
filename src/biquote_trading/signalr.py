@@ -65,7 +65,7 @@ class BiquoteTickClient:
             raise ValueError("at least one symbol is required")
         self.symbols = normalized
         self.hub_url = hub_url
-        self.quotes = quote_store or QuoteStore()
+        self.quotes = quote_store if quote_store is not None else QuoteStore()
         self._factory = connection_factory or _signalrcore_factory
         self._backfill = backfill
         self._on_quote_callback = on_quote
