@@ -61,10 +61,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     class CreateAccountBody(StrictBody):
-        balance: StrictStr | None = None
+        balance: StrictStr | Decimal | None = None
         leverage: int = 100
-        stop_out_level: StrictStr = Field(default="50", alias="stopOutLevel")
-        margin_call_level: StrictStr = Field(default="100", alias="marginCallLevel")
+        stop_out_level: StrictStr | Decimal = Field(default="50", alias="stopOutLevel")
+        margin_call_level: StrictStr | Decimal = Field(default="100", alias="marginCallLevel")
         name: str | None = None
         currency: str = "USD"
 
@@ -72,17 +72,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         symbol: str
         side: Literal["buy", "sell"]
         type: Literal["market", "limit", "stop"] = "market"
-        volume: StrictStr
-        price: StrictStr | None = None
-        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
-        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
+        volume: StrictStr | Decimal
+        price: StrictStr | Decimal | None = None
+        stop_loss: StrictStr | Decimal | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | Decimal | None = Field(default=None, alias="takeProfit")
         comment: str = ""
 
     class ModifyOrderBody(StrictBody):
-        price: StrictStr | None = None
-        volume: StrictStr | None = None
-        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
-        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
+        price: StrictStr | Decimal | None = None
+        volume: StrictStr | Decimal | None = None
+        stop_loss: StrictStr | Decimal | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | Decimal | None = Field(default=None, alias="takeProfit")
 
     class ModifyPositionBody(StrictBody):
         stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
@@ -92,12 +92,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         volume: StrictStr | None = None
 
     class ResetAccountBody(StrictBody):
-        balance: StrictStr | None = None
+        balance: StrictStr | Decimal | None = None
 
     class UpdateAccountBody(StrictBody):
         leverage: int | None = None
-        stop_out_level: StrictStr | None = Field(default=None, alias="stopOutLevel")
-        margin_call_level: StrictStr | None = Field(default=None, alias="marginCallLevel")
+        stop_out_level: StrictStr | Decimal | None = Field(default=None, alias="stopOutLevel")
+        margin_call_level: StrictStr | Decimal | None = Field(default=None, alias="marginCallLevel")
         name: str | None = None
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
