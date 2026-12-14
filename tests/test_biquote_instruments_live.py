@@ -27,10 +27,10 @@ class LiveInstrumentMetadataTests(unittest.TestCase):
     def test_all_target_instruments_return_complete_tradable_contracts(self):
         symbols = tuple(
             item.strip().upper()
-            for item in os.getenv("BIQUOTE_LIVE_SYMBOLS", ",".join(TARGET_SYMBOLS)).split(",")
+            for item in (os.getenv("BIQUOTE_LIVE_SYMBOLS") or ",".join(TARGET_SYMBOLS)).split(",")
             if item.strip()
         )
-        leverage = int(os.getenv("BIQUOTE_LIVE_LEVERAGE", "100"))
+        leverage = int(os.getenv("BIQUOTE_LIVE_LEVERAGE") or "100")
         self.assertEqual(len(symbols), len(set(symbols)), "symbol list contains duplicates")
         self.assertTrue(symbols, "at least one symbol is required")
 

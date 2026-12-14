@@ -6,7 +6,7 @@ on:
       symbol:
         description: Public Biquote symbol to subscribe to
         required: true
-        default: BTCUSD
+        default: XAUUSD
         type: string
 
 permissions:

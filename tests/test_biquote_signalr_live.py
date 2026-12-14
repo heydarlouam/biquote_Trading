@@ -16,7 +16,7 @@ from biquote_trading.signalr import BiquoteHistoryBackfill, BiquoteTickClient
 class LiveSignalRSmokeTests(unittest.TestCase):
 
     def test_documented_tick_history_endpoint_and_payloads(self):
-        symbol = os.getenv("BIQUOTE_LIVE_SYMBOL", "BTCUSD").strip().upper()
+        symbol = (os.getenv("BIQUOTE_LIVE_SYMBOL") or "XAUUSD").strip().upper()
         rows = list(BiquoteHistoryBackfill()(symbol, None))
         self.assertTrue(rows, f"no recent history rows were returned for {symbol}")
         self.assertLessEqual(len(rows), 1000)
