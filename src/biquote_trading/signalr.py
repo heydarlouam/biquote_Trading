@@ -46,7 +46,7 @@ def _signalrcore_factory(url: str):
 class BiquoteHistoryBackfill:
     """Fetch and normalize recent historical ticks after a SignalR reconnect."""
 
-    def __init__(self, *, count: int = 100, timeout: float = 10.0,
+    def __init__(self, *, count: int = 1000, timeout: float = 10.0,
                  max_age_seconds: int = 300, opener=None):
         if not 1 <= count <= 1000:
             raise ValueError("history count must be between 1 and 1000")
