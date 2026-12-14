@@ -1,6 +1,6 @@
 # Market Data Adapter — Design and Evidence
 
-Status: Implemented against the current official REST/SignalR contract; live hub handshake and raw payload conformance remain unverified.
+Status: Live SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing verified on 2026-12-14. All-seven simultaneous streaming and reconnect soak remain unverified.
 Branch: main
 Official reference: https://biquote.io/docs/
 
@@ -29,11 +29,9 @@ The legacy SDK documentation also described ReceiveSubscriptionState. The adapte
 
 ## Still unverified
 
-1. Live SignalR handshake and actual Python signalrcore interoperability.
-2. Raw ReceiveTick payload fixture from a live connection.
-3. Whether the public history endpoint's response envelope changes across symbols/market states; parser accepts list, ticks, items or data arrays.
-4. Reconnect soak, backfill gaps beyond the 1,000-tick window and exact event ordering.
-5. The legacy ReceiveSubscriptionState event is not relied on.
+1. Simultaneous live streaming for all seven target symbols on one connection.
+2. Reconnect soak, backfill gaps beyond the 1,000-tick window and exact event ordering.
+3. The live hub emitted a ReceiveSubscriptionState event with a non-object payload during the smoke test; the adapter logged and ignored it. This legacy event is not relied on.
 
 ## Backfill behavior
 
@@ -52,3 +50,9 @@ These tests use fake SignalR transport and injected HTTP responses. They verify 
 - A closed market is not a current executable quote even if the last known price is present.
 - The adapter does not invent local timestamps when source timestamps are absent.
 - Do not use the feed as the trading ledger. It supplies market prices only.
+
+
+## 2026-12-14 live Biquote verification
+- [x] All seven target instrument metadata requests passed at leverage 100: BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD, XAUUSD. All were tradable with valid contract size, volume bounds/step, digits and USD profit currency. Provenance: broker for BTCUSD/ETHUSD/UKOIL/US30/USOIL; config for XAGUSD/XAUUSD. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
+- [x] Live Python SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+- [ ] Live streaming for all seven symbols on one connection and reconnect/backfill soak remain unverified.
