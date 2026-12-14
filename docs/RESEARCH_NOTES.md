@@ -33,10 +33,12 @@
 - [ ] Inspect all SDK modules, tests and examples.
 - [ ] Enumerate Playground requests/responses for all 15 operations.
 - [ ] Capture sanitized success and failure fixture per endpoint.
-- [ ] Probe volume, price, leverage, SL/TP and account limits.
+- [x] Record documented volume, price precision, leverage, SL/TP and account limits.
+- [ ] Black-box verify boundary behavior and exact rejection payloads.
 - [ ] Probe partial close and omitted-field behavior.
 - [ ] Probe stop-out ordering and tie-break.
-- [ ] Capture all SignalR event payloads and reconnect behavior.
+- [x] Record documented SignalR Subscribe/Unsubscribe signature and tick-history endpoint.
+- [ ] Capture live SignalR handshake, raw ReceiveTick payloads and reconnect behavior.
 - [ ] Probe concurrent order/close/cancel races.
 - [ ] Review Biquote and upstream provider data-use restrictions.
 
@@ -80,3 +82,25 @@ Public API reachability does not imply redistribution rights. Review current Biq
 - Swagger declares DELETE /api/demo/account as 200; human reference says 204 no body. Swagger declares POST /api/demo/orders as 200; human reference says 201. These conflicts require Playground/live verification.
 - The OpenAPI document did not expose X-Demo-Key as an explicit security scheme or operation header parameter in inspected output; actual header requirement is stated in human docs/SDK and must be retained.
 - Full OpenAPI JSON inspection supersedes the earlier incomplete search-index observation: all Demo Trading routes are present. Remaining OpenAPI limitation is response-schema/status/header detail, not missing paths.
+
+
+## Discovery pass 3 — official market-data and account lifecycle contract
+
+Current official documentation reviewed on 2026-12-14:
+- Tick hub: https://biquote.io/hubs/tick.
+- Subscribe accepts one string-array argument: Subscribe(symbols: string[]); Unsubscribe(symbols: string[]) removes the subscriptions.
+- ReceiveTick is the documented tick event. ReceiveSubscriptionState is not relied on as part of the current public hub contract; the adapter retains an optional compatibility handler only.
+- Tick history: GET /api/{symbol}/history?count=1..1000. Results are oldest-first and the last record is the newest.
+- Instrument contract lookup: GET /api/demo/instruments/{symbol}, optionally with ?leverage=...; the endpoint returns effective contract terms and margin per lot. Reading instrument metadata does not require the demo account key.
+- Account constraints: USD account currency, starting balance up to 10,000,000, at most 20 account creations per IP per UTC day, and account deletion after 30 days of inactivity.
+- Market closure: no fresh quote for five minutes is treated as closed.
+- Price and volume constraints are instrument-specific; pending order entry prices must be on the correct side of the current Bid/Ask, and price precision follows instrument digits.
+
+Implementation consequence:
+- SignalR subscriptions now send the complete configured symbol array in one invocation and send Unsubscribe on shutdown.
+- Reconnect backfill uses the official history endpoint, caps requests at 1,000 ticks and only replays the last five minutes.
+- The instrument provider fetches effective contract metadata rather than guessing contract size, digits or volume limits.
+- AccountRegistry enforces USD-only accounts, the per-IP daily creation quota, inactivity expiry, hashed API keys and admin key rotation/revocation.
+- TradingRuntime updates a freshness-aware FXRateBook from live six-character currency/asset pair quotes.
+
+Still not verified by live execution: actual SignalR handshake interoperability, raw tick event fixtures, history response envelope across all symbols, and black-box order/risk boundary behavior. Deterministic local tests do not close those evidence gaps.
