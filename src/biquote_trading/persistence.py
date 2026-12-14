@@ -135,6 +135,15 @@ class SQLiteStateStore:
                 )
         return row[0] if row else None
 
+    def replace_account_key(self, account_id: str, key_hash: str) -> None:
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE account_credentials SET key_hash=?, revoked=0, last_used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE account_id=?",
+                (key_hash, account_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(account_id)
+
     def revoke_account_key(self, account_id: str) -> None:
         with self._lock:
             self._connection.execute(
