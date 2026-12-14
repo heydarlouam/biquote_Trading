@@ -78,3 +78,70 @@ class TradingRuntime:
 
     def __exit__(self, *_):
         self.stop()
+
+class RegistryTradingRuntime:
+    """Distribute each accepted market quote to every active account engine.
+
+    Accounts are resolved from the registry on each tick, so accounts created
+    after the feed starts receive pending-order, SL/TP and risk processing too.
+    """
+
+    def __init__(self, registry, symbols: Iterable[str], *,
+                 quote_store: QuoteStore | None = None, hub_url: str = "https://biquote.io/hubs/tick",
+                 connection_factory: Callable[[str], Any] | None = None,
+                 backfill: Backfill | None = None,
+                 on_quote: Callable[[object], None] | None = None):
+        self.registry = registry
+        self.quotes = quote_store if quote_store is not None else QuoteStore()
+        self._on_quote = on_quote
+        self.fx_rate_book: FXRateBook | None = (
+            registry.conversion_rates if isinstance(registry.conversion_rates, FXRateBook) else None
+        )
+        self.client = BiquoteTickClient(
+            symbols, hub_url=hub_url, quote_store=self.quotes,
+            connection_factory=connection_factory,
+            backfill=backfill if backfill is not None else BiquoteHistoryBackfill(),
+            on_quote=self._handle_quote,
+        )
+
+    def _handle_quote(self, quote) -> None:
+        if self.fx_rate_book is not None and not quote.stale and quote.market_state == "open" and len(quote.symbol) == 6:
+            base, quote_currency = quote.symbol[:3], quote.symbol[3:]
+            if base.isalpha() and quote_currency.isalpha():
+                self.fx_rate_book.update(FXRate(base, quote_currency, (quote.bid + quote.ask) / 2, quote.timestamp))
+        snapshot = self.quotes.snapshot()
+        for engine in self.registry.active_engines():
+            try:
+                engine.process_quote(quote)
+                positions = engine.positions
+                if positions and all(
+                    (current := snapshot.get(item.position.instrument.symbol)) is not None
+                    and not current.stale and current.market_state == "open"
+                    for item in positions
+                ):
+                    engine.evaluate_risk(snapshot)
+            except Exception:
+                logger.exception(
+                    "Local engine failed while processing quote for account %s",
+                    engine.account.account_id,
+                )
+        if self._on_quote is not None:
+            self._on_quote(quote)
+
+    def start(self) -> None:
+        self.client.start()
+
+    def stop(self) -> None:
+        self.client.stop()
+
+    @property
+    def is_started(self) -> bool:
+        return self.client.is_started
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop()
+
