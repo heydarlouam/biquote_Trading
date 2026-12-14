@@ -135,13 +135,13 @@ class MultiAccountApiTests(unittest.TestCase):
         denied = self.client.post("/accounts", json={})
         self.assertEqual(denied.status_code, 401)
         created = self.create_account("Account A")
-        self.assertTrue(created["account_key"])
+        self.assertTrue(created["accountKey"])
         self.assertEqual(created["balance"], "1200")
 
 
     def test_account_websocket_uses_account_key(self):
         account = self.create_account("Realtime account")
-        headers = {"X-API-Key": account["account_key"]}
+        headers = {"X-API-Key": account["accountKey"]}
         placed = self.client.post("/orders", headers=headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
@@ -154,8 +154,8 @@ class MultiAccountApiTests(unittest.TestCase):
     def test_account_keys_isolate_trading_state(self):
         a = self.create_account("Account A")
         b = self.create_account("Account B")
-        headers_a = {"X-API-Key": a["account_key"]}
-        headers_b = {"X-API-Key": b["account_key"]}
+        headers_a = {"X-API-Key": a["accountKey"]}
+        headers_b = {"X-API-Key": b["accountKey"]}
         self.assertEqual(self.client.get("/account", headers=headers_a).json()["balance"], "1200")
         placed = self.client.post("/orders", headers=headers_a, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
