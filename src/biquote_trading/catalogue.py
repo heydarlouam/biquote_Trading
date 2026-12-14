@@ -10,6 +10,9 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from threading import RLock
 from typing import Iterable, Mapping
+import json
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 from .domain import Instrument, ZERO, decimal_value
 
@@ -34,6 +37,54 @@ class InstrumentMetadata:
             object.__setattr__(self, "margin_per_lot", value)
 
 
+class BiquoteDemoInstrumentProvider:
+    """Fetch exact effective contract terms from Biquote's public demo instrument endpoint."""
+
+    def __init__(self, *, base_url: str = "https://biquote.io", timeout: float = 10.0, opener=None):
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._opener = opener or urlopen
+
+    def fetch(self, symbol: str, *, leverage: int = 100) -> InstrumentMetadata:
+        if not 1 <= leverage <= 1000:
+            raise ValueError("leverage must be between 1 and 1000")
+        url = f"{self.base_url}/api/demo/instruments/{quote(symbol.upper(), safe='')}?{urlencode({'leverage': leverage})}"
+        request = Request(url, headers={"Accept": "application/json", "User-Agent": "biquote-trading-engine/0.1"})
+        with self._opener(request, timeout=self.timeout) as response:
+            payload = json.loads(response.read(), parse_float=Decimal)
+        if not isinstance(payload, Mapping):
+            raise ValueError("instrument endpoint must return a JSON object")
+        data = payload.get("instrument", payload)
+        if not isinstance(data, Mapping):
+            raise ValueError("instrument payload is invalid")
+
+        def required(*names):
+            for name in names:
+                if name in data and data[name] is not None:
+                    return data[name]
+            raise ValueError(f"instrument metadata missing required field: {names[0]}")
+
+        tradable = bool(data.get("tradable", data.get("isTradable", True)))
+        instrument = Instrument(
+            symbol=str(data.get("symbol", data.get("name", symbol))).upper(),
+            contract_size=decimal_value(required("contractSize", "contract_size"), field="contract_size"),
+            profit_currency=str(required("profitCurrency", "profit_currency")).upper(),
+            min_volume=decimal_value(required("minVolume", "min_volume"), field="min_volume"),
+            volume_step=decimal_value(required("volumeStep", "volume_step"), field="volume_step"),
+            max_volume=decimal_value(required("maxVolume", "max_volume"), field="max_volume"),
+            digits=int(required("digits")),
+            tradable=tradable,
+        )
+        source = str(required("source"))
+        effective_leverage = int(data.get("leverage", leverage))
+        margin_value = data.get("marginPerLot", data.get("margin_per_lot"))
+        margin_per_lot = decimal_value(margin_value, field="margin_per_lot") if margin_value is not None else None
+        return InstrumentMetadata(instrument, source, tradable, effective_leverage, margin_per_lot)
+
+    def fetch_many(self, symbols: Iterable[str], *, leverage: int = 100) -> tuple[InstrumentMetadata, ...]:
+        return tuple(self.fetch(symbol, leverage=leverage) for symbol in symbols)
+
+
 class InstrumentCatalogue:
     """Thread-safe catalogue; refresh is atomic and duplicate symbols are rejected."""
 
@@ -51,6 +102,9 @@ class InstrumentCatalogue:
             candidate[symbol] = item
         with self._lock:
             self._items = candidate
+
+    def refresh_from_provider(self, provider: BiquoteDemoInstrumentProvider, symbols: Iterable[str], *, leverage: int = 100) -> None:
+        self.replace(provider.fetch_many(symbols, leverage=leverage))
 
     def upsert(self, item: InstrumentMetadata) -> None:
         with self._lock:
