@@ -115,6 +115,25 @@ class SQLitePersistenceTests(unittest.TestCase):
             store_b.close()
             store_a.close()
 
+    def test_durable_event_tail_respects_sequence_cursor_and_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "event-tail.sqlite3")
+            engine = TradingEngine(TradingAccount(D("1000"), account_id="event-tail-account"), store=store)
+            engine.place_order(request(), {"XAUUSD": quote()})
+            opened = engine.positions[0]
+            engine.close(opened.position_id, quote("2010", "2011"))
+
+            tail = store.load_events_after("event-tail-account", 1, limit=1)
+            self.assertEqual(len(tail), 1)
+            self.assertEqual(tail[0]["sequence"], 2)
+            self.assertEqual(tail[0]["event_type"], "position_closed")
+            self.assertEqual(store.load_events_after("event-tail-account", 2), ())
+            with self.assertRaises(ValueError):
+                store.load_events_after("event-tail-account", -1)
+            with self.assertRaises(ValueError):
+                store.load_events_after("event-tail-account", 0, limit=5001)
+            store.close()
+
     def test_engine_fails_closed_after_store_commit_failure(self):
         class BrokenStore:
             def load_snapshot(self, _account_id):
