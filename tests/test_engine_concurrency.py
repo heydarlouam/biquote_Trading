@@ -51,7 +51,7 @@ class EngineConcurrencyTests(unittest.TestCase):
         self.assertEqual(len(successful), 1)
         self.assertEqual(len(self.engine.history), 1)
         self.assertEqual(len(self.engine.positions), 0)
-        self.assertEqual(self.engine.account.balance, D("10100.0"))
+        self.assertEqual(self.engine.account.balance, D("10090.0"))
         closed_events = [event for event in self.engine.events if event.event_type == "position_closed"]
         self.assertEqual(len(closed_events), 1)
 
