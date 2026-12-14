@@ -19,7 +19,7 @@ This document describes the local execution stack currently implemented in the r
 
 ## Account creation and credentials
 
-AccountRegistry generates a high-entropy account key once. It stores only an HMAC-SHA256 hash keyed by the configured pepper. The pepper must be kept in secret storage and must not be committed. The raw account key is returned only in CreatedAccount and cannot be recovered from the database.
+AccountRegistry generates a high-entropy account key once. It stores only an HMAC-SHA256 hash keyed by the configured pepper. The pepper must be kept in secret storage and must not be committed. The raw account key is returned only in CreatedAccount and cannot be recovered from the database. The registry enforces 20 account creations per IP per UTC day, expires accounts after 30 days of inactivity, and supports admin rotation/revocation.
 
 Recorded reference defaults are used for account creation: starting balance 10,000, leverage 100, stop-out 50 and margin-call 100. Balance is capped at 10,000,000. Treat these limits as documented reference values pending further live contract tests.
 
@@ -75,11 +75,13 @@ For a multi-account service:
     app = create_app(None, quote_store, instrument_catalogue,
                      registry=registry, admin_key=os.environ["TRADING_ADMIN_KEY"])
 
-All endpoints except /health require X-API-Key. The app supports both single-account mode (one service API key) and registry-backed multi-account mode. In multi-account mode, POST /accounts is protected by X-Admin-Key and creates a one-time account key; all account routes resolve X-API-Key through AccountRegistry. The registry stores only HMAC hashes of account keys.
+All endpoints except /health require X-API-Key. The app supports both single-account mode (one service API key) and registry-backed multi-account mode. In multi-account mode, POST /accounts is protected by X-Admin-Key and creates a one-time account key; all account routes resolve X-API-Key through AccountRegistry. The registry stores only HMAC hashes of account keys. Admins can rotate a key or revoke/delete an account.
 
 Implemented routes:
 - GET /health
 - POST /accounts (admin key, registry mode)
+- POST /accounts/{accountId}/rotate-key (admin key)
+- DELETE /accounts/{accountId} (admin key)
 - GET/PATCH/DELETE /account
 - POST /account/reset
 - GET /instruments and GET /instruments/{symbol}
