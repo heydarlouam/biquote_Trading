@@ -127,6 +127,8 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(len(registry.iter_engines()), 2)
             self.assertTrue(all(len(account_engine.positions) == 1 for account_engine in registry.iter_engines()))
             runtime.stop()
+            self.assertIsNone(store.account_lease_owner(first.account_id))
+            self.assertIsNone(store.account_lease_owner(second.account_id))
             store.close()
 
 
