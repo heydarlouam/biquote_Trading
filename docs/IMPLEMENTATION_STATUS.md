@@ -24,7 +24,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
-- TradingRuntime connecting feed ticks to pending-order fills, SL/TP processing and risk evaluation.
+- TradingRuntime fanning feed ticks out to every active registered account for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
 
 ## Current API boundary
 
