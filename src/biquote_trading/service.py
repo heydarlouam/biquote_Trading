@@ -12,6 +12,7 @@ from .market_data import QuoteStore
 from .persistence import SQLiteStateStore
 from .registry import AccountRegistry
 from .runtime import TradingRuntime
+from .signalr import BiquoteHistoryBackfill
 
 
 def _required(env: Mapping[str, str], key: str, minimum: int = 1) -> str:
