@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
+import json
 from decimal import Decimal as D
 import unittest
 
 from biquote_trading.market_data import QuoteStore, normalize_tick, parse_timestamp
-from biquote_trading.signalr import BiquoteTickClient
+from biquote_trading.signalr import BiquoteHistoryBackfill, BiquoteTickClient
 
 
 def tick(symbol="XAUUSD", bid="2000", ask="2001", timestamp="2026-12-14T06:00:00Z", **extra):
@@ -119,7 +120,7 @@ class SignalRClientTests(unittest.TestCase):
         self.client.start()
         self.assertEqual(
             self.connection.sent,
-            [("Subscribe", ["XAUUSD"]), ("Subscribe", ["BTCUSD"])],
+            [("Subscribe", [["XAUUSD", "BTCUSD"]])],
         )
 
     def test_receive_tick_updates_store_and_callback(self):
@@ -144,7 +145,7 @@ class SignalRClientTests(unittest.TestCase):
         self.client.start()
         self.connection.handlers["ReceiveTick"]([tick()])
         self.connection.open_callback()
-        self.assertEqual(len(self.connection.sent), 4)
+        self.assertEqual(len(self.connection.sent), 2)
         self.assertEqual(self.backfills[0][0], "XAUUSD")
         self.assertEqual(
             self.backfills[0][1],
@@ -160,6 +161,40 @@ class SignalRClientTests(unittest.TestCase):
     def test_invalid_hub_url_rejected(self):
         with self.assertRaises(ValueError):
             BiquoteTickClient(["XAUUSD"], hub_url="not-a-url")
+
+
+    def test_history_backfill_filters_since_and_sorts_oldest_first(self):
+        now = datetime.now(timezone.utc)
+        rows = [
+            {"bid": 2000.2, "ask": 2000.3, "timestamp": (now - timedelta(seconds=10)).isoformat()},
+            {"bid": 1999.9, "ask": 2000.0, "timestamp": (now - timedelta(seconds=30)).isoformat()},
+            {"bid": 2000.1, "ask": 2000.2, "timestamp": (now - timedelta(seconds=15)).isoformat()},
+        ]
+        body = json.dumps(rows).encode()
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return body
+
+        requests = []
+        def opener(request, timeout):
+            requests.append((request.full_url, timeout))
+            return Response()
+
+        backfill = BiquoteHistoryBackfill(count=50, opener=opener)
+        result = backfill("XAUUSD", now - timedelta(seconds=20))
+        self.assertEqual(len(result), 2)
+        self.assertEqual([x["bid"] for x in result], [D("2000.1"), D("2000.2")])
+        self.assertTrue(all(x["marketState"] == "open" for x in result))
+        self.assertIn("/api/XAUUSD/history?count=50", requests[0][0])
+
+    def test_history_backfill_rejects_invalid_count(self):
+        with self.assertRaises(ValueError):
+            BiquoteHistoryBackfill(count=1001)
 
 
 if __name__ == "__main__":
