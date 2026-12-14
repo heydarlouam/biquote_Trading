@@ -24,11 +24,12 @@ Milestone: Local engine, durable persistence and multi-account API
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
-- TradingRuntime fanning feed ticks out to every active registered account for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
+- TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
+- Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store and `.env.example` configuration.
 
 ## Current API boundary
 
-The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. WebSocket delivery is currently process-local and polls the in-memory event sequence; cross-process fanout, bounded retention and general per-request throttling remain outstanding.
+The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. The service factory loads configured instrument metadata, wires a shared feed to all active account engines, and manages feed/store lifecycle through ASGI lifespan. Run one worker only: SQLite snapshots and account locks are process-local. WebSocket delivery is also process-local; cross-process locking/fanout, bounded retention and general per-request throttling remain outstanding.
 
 ## Not yet live-verified
 
@@ -51,4 +52,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 97 tests discovered, 91 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 106 tests discovered, 100 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49232548391. Credentialed live smoke tests remain separate.
