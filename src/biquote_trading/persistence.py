@@ -230,6 +230,15 @@ class SQLiteStateStore:
             "aggregate_id": row[3], "payload": json.loads(row[4]),
         } for row in rows)
 
+    def latest_event_sequence(self, account_id: str) -> int:
+        """Return the durable high-water mark for one account."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT COALESCE(MAX(sequence), 0) FROM trade_events WHERE account_id=?",
+                (account_id,),
+            ).fetchone()
+        return int(row[0])
+
     def load_events_after(self, account_id: str, sequence: int, limit: int = 500) -> tuple[dict, ...]:
         """Read a bounded durable event page after a WebSocket replay cursor."""
         if sequence < 0:
