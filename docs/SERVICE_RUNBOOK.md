@@ -37,7 +37,7 @@ Or:
 
 Or:
 
-    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 
 The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite.
 
