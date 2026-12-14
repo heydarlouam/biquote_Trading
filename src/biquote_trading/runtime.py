@@ -61,6 +61,11 @@ class TradingRuntime:
             engines = self.registry.iter_engines() if self.registry is not None else (self.engine,)
             for account_engine in engines:
                 try:
+                    if (
+                        self.registry is not None
+                        and not self.registry.owns_processing_lease(account_engine.account.account_id)
+                    ):
+                        continue
                     account_engine.process_quote(quote)
                     positions = account_engine.positions
                     if positions and all(
