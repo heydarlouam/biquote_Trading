@@ -1,0 +1,66 @@
+"""Local demo account aggregate; independent of Biquote account credentials."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from uuid import uuid4
+
+from .domain import ZERO, decimal_value
+
+
+@dataclass(frozen=True, slots=True)
+class AccountSettings:
+    leverage: int = 100
+    stop_out_level: Decimal = Decimal("50")
+    margin_call_level: Decimal = Decimal("100")
+    name: str = "Demo Account"
+
+    def __post_init__(self):
+        stop = decimal_value(self.stop_out_level, field="stop_out_level")
+        call = decimal_value(self.margin_call_level, field="margin_call_level")
+        if not 1 <= self.leverage <= 1000:
+            raise ValueError("leverage must be between 1 and 1000")
+        if stop < ZERO or stop > Decimal("100"):
+            raise ValueError("stop_out_level must be between 0 and 100")
+        if call < stop or call > Decimal("1000"):
+            raise ValueError("margin_call_level must be between stop-out and 1000")
+        if not self.name or len(self.name) > 64:
+            raise ValueError("name must contain 1..64 characters")
+        object.__setattr__(self, "stop_out_level", stop)
+        object.__setattr__(self, "margin_call_level", call)
+
+
+@dataclass(slots=True)
+class TradingAccount:
+    balance: Decimal
+    currency: str = "USD"
+    settings: AccountSettings = field(default_factory=AccountSettings)
+    account_id: str = field(default_factory=lambda: str(uuid4()))
+    created_at: str | None = None
+    version: int = 0
+
+    def __post_init__(self):
+        self.balance = decimal_value(self.balance, field="balance")
+        if self.balance < ZERO:
+            raise ValueError("initial balance cannot be negative")
+        if not self.currency or self.currency != self.currency.upper():
+            raise ValueError("currency must be an uppercase code")
+        if not self.account_id:
+            raise ValueError("account_id is required")
+
+    def update_settings(self, settings: AccountSettings, *, current_margin_level: Decimal | None = None) -> None:
+        if current_margin_level is not None and current_margin_level < settings.stop_out_level:
+            raise ValueError("settings would place the account immediately into stop-out")
+        self.settings = settings
+        self.version += 1
+
+    def reset(self, balance: Decimal | str | None = None) -> None:
+        value = self.balance if balance is None else decimal_value(balance, field="balance")
+        if value < ZERO:
+            raise ValueError("reset balance cannot be negative")
+        self.balance = value
+        self.version += 1
+
+    def apply_realized_profit(self, amount: Decimal | str) -> None:
+        self.balance += decimal_value(amount, field="amount")
+        self.version += 1
