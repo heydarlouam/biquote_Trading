@@ -9,8 +9,8 @@ from biquote_trading.signalr import BiquoteTickClient
 def tick(symbol="XAUUSD", bid="2000", ask="2001", timestamp="2026-12-14T06:00:00Z", **extra):
     return {
         "symbol": symbol, "bid": bid, "ask": ask, "mid": "2000.5",
-        "timestamp": timestamp, "marketState": "open", "stale": False,
-        "quoteAgeSeconds": 0, **extra,
+        "timestamp": timestamp, "lastQuoteAt": timestamp,
+        "marketState": "open", "stale": False, "quoteAgeSeconds": 0, **extra,
     }
 
 
