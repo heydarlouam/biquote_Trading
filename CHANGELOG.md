@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — core account funding
+
+- Added an admin balance-adjustment endpoint for existing demo accounts. Supports explicit credit/debit operations and returns the refreshed account summary.
+- Balance adjustments are recorded as `balance_adjusted` engine events and persisted without clearing open positions, pending orders or trade history.
+- Added regression coverage for credit/debit, insufficient-balance debit rejection, admin-only access and preservation of open positions.
+
+
 ## Unreleased — Biquote HTTP compatibility
 
 - Added `/api/demo` aliases for account, instrument, order, position, history, health and WebSocket routes while preserving the local routes.
