@@ -39,9 +39,7 @@ class OrderRequest:
         for field_name in ("price", "stop_loss", "take_profit"):
             value = getattr(self, field_name)
             if value is not None:
-                value = decimal_value(value, field=field_name)
-                if value <= ZERO:
-                    raise ValueError(f"{field_name} must be positive")
+                value = self.instrument.validate_price(value, field=field_name)
                 object.__setattr__(self, field_name, value)
         if self.order_type is not OrderType.MARKET and self.price is None:
             raise ValueError("pending order requires price")
@@ -77,9 +75,7 @@ class OpenPosition:
         for field_name in ("stop_loss", "take_profit"):
             value = getattr(self, field_name)
             if value is not None:
-                value = decimal_value(value, field=field_name)
-                if value <= ZERO:
-                    raise ValueError(f"{field_name} must be positive")
+                value = self.position.instrument.validate_price(value, field=field_name)
                 object.__setattr__(self, field_name, value)
         if not self.position_id:
             object.__setattr__(self, "position_id", str(uuid4()))
