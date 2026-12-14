@@ -52,7 +52,7 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 
 **Deployment boundary:** run one application worker. SQLite snapshots and account engine locks are currently process-local; multiple Uvicorn workers or multiple service instances are not safe until cross-process transaction locking and event fanout are implemented. Cross-process replay, general per-request throttling, audit logging and production monitoring remain release gates.
 
-## Docker quick start
+## Local one-command setup\n\nFrom the repository root, run `python3 scripts/local.py`. It creates an isolated `.venv`, installs the API and Biquote market-data dependencies, creates `.env` with fresh local secrets when needed, and starts the single-worker service. In a second terminal, run `python3 scripts/test.py` for the deterministic test suite. See [Local testing](docs/LOCAL_TESTING.md) for readiness checks and account creation.\n\n## Docker quick start
 
 After creating and editing `.env` from `.env.example`:
 
