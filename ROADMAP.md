@@ -38,7 +38,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
 - [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
-- [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle and `.env.example`.
+- [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle, `.env.example` and feed-aware `/ready` endpoint.
 - [x] Explicit direct/inverse/triangulated FX symbol configuration validation at startup.
 - [x] Unit and API tests wired into GitHub Actions.
 
@@ -50,7 +50,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 2. Add cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 3. Verify exact rounding, FX source/freshness, stop-out boundaries/tie-breaks and all optional/null semantics against sanitized reference fixtures.
 4. Add cross-process concurrency/locking, crash-injection and property-based financial invariant tests.
-5. Add general request rate limits, audit logging, metrics and deployment health/readiness.
+5. Add general request rate limits, audit logging, metrics and deployment alerting.
 6. Run feed soak, API load and recovery tests; review upstream market-data redistribution terms.
 
 ## Engineering gates
