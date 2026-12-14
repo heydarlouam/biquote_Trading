@@ -340,19 +340,27 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             event_engine = engine
         await websocket.accept()
         last_sequence = max(0, after)
+        last_account_sent = 0.0
         try:
             while True:
                 for event in event_engine.events:
                     if event.sequence <= last_sequence:
                         continue
                     await websocket.send_json({
-                        "sequence": event.sequence, "event_type": event.event_type,
+                        "type": event.event_type, "sequence": event.sequence, "event_type": event.event_type,
                         "occurred_at": event.occurred_at.isoformat(),
                         "aggregate_id": event.aggregate_id, "payload": dict(event.payload),
                     })
                     last_sequence = event.sequence
                 if event_engine._deleted:
                     break
+                now = asyncio.get_running_loop().time()
+                if now - last_account_sent >= 1.0:
+                    try:
+                        await websocket.send_json({"type": "ReceiveAccount", "account": account_out(event_engine)})
+                    except HTTPException:
+                        pass
+                    last_account_sent = now
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
