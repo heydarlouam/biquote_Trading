@@ -31,6 +31,6 @@ jobs:
         env:
           PYTHONPATH: src
           BIQUOTE_LIVE_SIGNALR: "1"
-          BIQUOTE_LIVE_SYMBOL: \${{ inputs.symbol }}
+          BIQUOTE_LIVE_SYMBOL: ${{ inputs.symbol }}
           BIQUOTE_LIVE_TIMEOUT_SECONDS: "60"
         run: python -m unittest discover -s tests -p "test_biquote_signalr_live.py" -v
