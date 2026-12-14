@@ -56,23 +56,41 @@ class TradingEngine:
         self._idempotency: dict[str, object] = {}
         self._lock = RLock()
         self._margin_call_active = False
+        self._deleted = False
 
     def _emit(self, event_type: str, aggregate_id: str, **payload) -> TradeEvent:
         event = TradeEvent(len(self._events) + 1, event_type, datetime.now(timezone.utc), aggregate_id, payload)
         self._events.append(event)
         return event
 
+    def _rate_for(self, currency: str) -> Decimal:
+        currency = currency.upper()
+        if currency == self.account.currency:
+            return Decimal("1")
+        if currency not in self.conversion_rates:
+            raise LookupError(f"missing conversion rate from {currency} to {self.account.currency}")
+        return Decimal(str(self.conversion_rates[currency]))
+
+    def _ensure_active(self):
+        if self._deleted:
+            raise RuntimeError("account has been deleted")
+
     def snapshot(self, quotes: Mapping[str, Quote]):
         with self._lock:
+            self._ensure_active()
+            for item in self._positions.values():
+                self._rate_for(item.position.instrument.profit_currency)
+            rates = {item.position.instrument.profit_currency: self._rate_for(item.position.instrument.profit_currency) for item in self._positions.values()}
             return calculate_account_metrics(
                 balance=self.account.balance,
                 positions=[x.position for x in self._positions.values()],
                 quotes=quotes,
-                conversion_rates=self.conversion_rates,
+                conversion_rates=rates,
             )
 
     def place_order(self, request: OrderRequest, quotes: Mapping[str, Quote], *, idempotency_key: str | None = None):
         with self._lock:
+            self._ensure_active()
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._idempotency[idempotency_key]
             self._latest_quotes.update(quotes)
@@ -91,8 +109,11 @@ class TradingEngine:
             return result
 
     def _open(self, request: OrderRequest, quote: Quote, *, reason: str):
+        self._ensure_active()
+        if not request.instrument.tradable:
+            raise ValueError("instrument is not tradable")
         price = opening_price(request.side, quote)
-        rate = self.conversion_rates.get(request.instrument.profit_currency, Decimal("1"))
+        rate = self._rate_for(request.instrument.profit_currency)
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
         available_quotes = dict(self._latest_quotes)
         available_quotes[quote.symbol] = quote
@@ -100,7 +121,7 @@ class TradingEngine:
             balance=self.account.balance,
             positions=[x.position for x in self._positions.values()],
             quotes=available_quotes,
-            conversion_rates=self.conversion_rates,
+            conversion_rates={p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency) for p in self._positions.values()},
         )
         if metrics.free_margin < required:
             self._emit("order_rejected", request.instrument.symbol, reason="insufficient_margin")
@@ -158,7 +179,7 @@ class TradingEngine:
         full = closed_volume == opened.position.volume
         closing_position = Position(opened.position.instrument, opened.position.side, closed_volume,
                                     opened.position.entry_price, opened.position.leverage)
-        rate = self.conversion_rates.get(opened.position.instrument.profit_currency, Decimal("1"))
+        rate = self._rate_for(opened.position.instrument.profit_currency)
         # Reuse the canonical P/L function against the actual close-side quote.
         pnl = calculate_position_pnl(closing_position, quote, conversion_rate=rate)
         self.account.apply_realized_profit(pnl)
@@ -214,6 +235,56 @@ class TradingEngine:
                 self.account.balance = ZERO
                 self.account.version += 1
                 self._emit("negative_balance_reset", self.account.account_id, loss=str(loss))
+
+    def modify_order(self, order_id: str, *, price=None, volume=None, stop_loss=None, take_profit=None):
+        """Modify pending order. Omitted price/volume preserve; omitted stops clear."""
+        with self._lock:
+            self._ensure_active()
+            old = self._pending.get(order_id)
+            if old is None:
+                raise KeyError(order_id)
+            request = old.request
+            updated = OrderRequest(request.instrument, request.side, request.order_type,
+                                   request.volume if volume is None else volume,
+                                   request.price if price is None else price,
+                                   stop_loss, take_profit, request.comment)
+            replacement = PendingOrder(updated, old.order_id, old.created_at, old.status)
+            self._pending[order_id] = replacement
+            self._emit("order_modified", order_id, symbol=request.instrument.symbol)
+            return replacement
+
+    def modify_position(self, position_id: str, *, stop_loss=None, take_profit=None):
+        """Replace stop fields; omitted values clear them, matching the reference contract."""
+        with self._lock:
+            self._ensure_active()
+            old = self._positions.get(position_id)
+            if old is None:
+                raise KeyError(position_id)
+            updated = OpenPosition(old.position, old.position_id, stop_loss, take_profit, old.opened_at)
+            self._positions[position_id] = updated
+            self._emit("position_modified", position_id, symbol=old.position.instrument.symbol)
+            return updated
+
+    def reset(self, balance=None):
+        """Reset local demo state: clear open/pending/history and set starting balance."""
+        with self._lock:
+            self._ensure_active()
+            self._positions.clear()
+            self._pending.clear()
+            self._history.clear()
+            self._idempotency.clear()
+            self.account.reset(balance)
+            self._margin_call_active = False
+            self._emit("account_reset", self.account.account_id, balance=str(self.account.balance))
+
+    def delete(self):
+        """Disable this in-process account and clear its trading state."""
+        with self._lock:
+            self._ensure_active()
+            self._positions.clear()
+            self._pending.clear()
+            self._emit("account_deleted", self.account.account_id)
+            self._deleted = True
 
     @property
     def positions(self) -> tuple[OpenPosition, ...]:
