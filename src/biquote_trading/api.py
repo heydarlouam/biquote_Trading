@@ -179,7 +179,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "openTime": item.opened_at.isoformat(), "comment": None}
 
     def trade_out(trade):
-        return {"id": trade.position_id, "positionId": trade.position_id,
+        return {"id": trade.deal_id, "positionId": trade.position_id,
                 "symbol": trade.symbol, "side": trade.side.value,
                 "volume": str(trade.volume), "openPrice": str(trade.entry_price),
                 "closePrice": str(trade.exit_price), "profit": str(trade.realized_profit),
@@ -328,7 +328,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
         history = list(engine.history)
         if before is not None:
-            index = next((i for i, trade in enumerate(history) if trade.position_id == before), None)
+            index = next((i for i, trade in enumerate(history) if trade.deal_id == before), None)
             if index is None:
                 raise HTTPException(status_code=404, detail="not_found")
             history = history[:index]
