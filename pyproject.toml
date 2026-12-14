@@ -9,6 +9,9 @@ description = "Local demo trading engine compatible with documented Biquote Demo
 requires-python = ">=3.12"
 dependencies = []
 
+[project.scripts]
+biquote-trading = "biquote_trading.__main__:main"
+
 [project.optional-dependencies]
 market-data = ["signalrcore>=1.0.4,<2"]
 api = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "httpx>=0.27,<1"]
