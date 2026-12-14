@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 106 tests discovered; 100 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49232548391.
+Latest complete CI run: 108 tests discovered; 102 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49233116965.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -130,6 +130,8 @@ Covered locally:
 - [x] Fail-closed behavior after persistence write failure.
 - [x] Hashed account-key registry, restart lookup and revocation.
 - [x] API authentication, market order, close, close-all, unknown instrument and malformed decimal validation.
+- [x] Biquote-compatible `/api/demo` aliases and `X-Demo-Key` authentication in single- and multi-account modes.
+- [x] JSON numeric decimal fields are normalized to `Decimal` before engine calls.
 - [x] Admin-only account creation, per-account API key isolation and account-key revocation.
 - [x] Account-scoped WebSocket event authentication and replay from a sequence cursor.
 - [x] Feed-to-engine integration: SignalR tick triggers pending fill and updates QuoteStore.
