@@ -6,14 +6,14 @@ Milestone: Local engine, durable persistence and multi-account API
 
 ## Implemented
 
-- Decimal-safe instrument, quote and position domain objects.
+- Decimal-safe instrument, quote and position domain objects, including strict instrument-digit price validation without silent rounding.
 - Instrument metadata catalogue with source provenance and no invented fallback metadata.
 - Explicit FX conversion graph with direct, inverse and triangulated paths plus freshness checks.
-- Account aggregate with balance, leverage, stop-out and margin-call settings.
+- Account aggregate with balance, leverage, stop-out and margin-call settings, including the documented USD 10,000,000 starting/reset balance cap.
 - Account settings update with open-position re-margining and stop-out guard.
 - Market and pending order types, Ask/Bid execution, Limit/Stop triggers, modification and cancellation.
 - Full/partial close, close-all, SL/TP with stop-loss priority, realized P/L and history.
-- Margin checks, Margin Call event, largest-loss-first Stop Out and negative-balance reset.
+- Margin checks, single reason-accurate rejection events, Margin Call event, largest-loss-first Stop Out and negative-balance reset.
 - Configurable open-position and pending-order limits (defaults follow the recorded 200/200 reference limits).
 - Sequenced trade events and in-process idempotency keys.
 - SQLite snapshots and append-only event writes committed atomically.
@@ -51,4 +51,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-GitHub Actions runs all deterministic local unit and API suites. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 97 tests discovered, 91 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. Credentialed live smoke tests remain separate.
