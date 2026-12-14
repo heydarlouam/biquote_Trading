@@ -87,6 +87,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(cleared.status_code, 200, cleared.text)
         self.assertIsNone(self.engine.account.settings.name)
 
+
+    def test_reset_restores_initial_balance(self):
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        position_id = placed.json()["position"]["id"]
+        self.client.post(f"/positions/{position_id}/close", headers=self.headers, json={})
+        self.assertNotEqual(self.engine.account.balance, D("1000"))
+        reset = self.client.post("/account/reset", headers=self.headers, json={})
+        self.assertEqual(reset.status_code, 200, reset.text)
+        self.assertEqual(reset.json()["balance"], "1000")
+
     def test_invalid_decimal_string_returns_422(self):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "not-a-number"
