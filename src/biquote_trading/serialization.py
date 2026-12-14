@@ -57,7 +57,7 @@ def _idempotency_out(value):
         return {"kind": "trade", "position_id": value.position_id, "symbol": value.symbol, "side": value.side.value,
                 "volume": str(value.volume), "entry_price": str(value.entry_price), "exit_price": str(value.exit_price),
                 "realized_profit": str(value.realized_profit), "reason": value.reason,
-                "closed_at": value.closed_at.isoformat()}
+                "closed_at": value.closed_at.isoformat(), "deal_id": value.deal_id}
     raise TypeError("unsupported idempotency result")
 
 
@@ -144,5 +144,5 @@ def restore_engine(engine, data, event_rows):
                 descriptor["position_id"], descriptor["symbol"], Side(descriptor["side"]),
                 Decimal(descriptor["volume"]), Decimal(descriptor["entry_price"]),
                 Decimal(descriptor["exit_price"]), Decimal(descriptor["realized_profit"]),
-                descriptor["reason"], datetime.fromisoformat(descriptor["closed_at"]),
+                descriptor["reason"], datetime.fromisoformat(descriptor["closed_at"]), descriptor.get("deal_id"),
             )
