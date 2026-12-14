@@ -102,7 +102,7 @@ class AccountRegistry:
                     raise KeyError("account is deleted")
                 durable_sequence = self.store.latest_event_sequence(account_id)
                 local_sequence = len(cached._events)
-                if durable_sequence > local_sequence:
+                if durable_sequence > local_sequence or cached._persistence_failed:
                     snapshot = self.store.load_snapshot(account_id)
                     if snapshot is None or snapshot.get("deleted"):
                         cached._deleted = True
