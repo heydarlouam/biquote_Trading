@@ -66,7 +66,7 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 - GET /history
 - WebSocket /ws/events?after=SEQUENCE
 
-All trading routes require X-API-Key. Admin account creation, key rotation and account deletion require X-Admin-Key. The API accepts decimal strings and numeric JSON values (strings are recommended for exact client-side decimal handling). The Biquote-compatible route prefix is /api/demo; short local aliases remain available. Order placement and close accept Idempotency-Key.
+The original routes and Biquote-compatible `/api/demo` aliases are available. Trading routes accept either `X-API-Key` or `X-Demo-Key`; admin account creation, key rotation and account deletion require `X-Admin-Key`. The API accepts decimal strings and numeric JSON values (strings are recommended for exact client-side decimal handling). The Biquote-compatible route prefix is /api/demo; short local aliases remain available. Order placement and close accept Idempotency-Key.
 
 ## Important boundaries
 
@@ -96,4 +96,4 @@ All trading routes require X-API-Key. Admin account creation, key rotation and a
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest CI discovered 106 tests: 100 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
+Latest CI discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
