@@ -67,6 +67,9 @@ class AccountRegistry:
             raise KeyError("invalid account key")
         cached = self._engines.get(account_id)
         if cached is not None:
+            if cached._deleted:
+                self.store.revoke_account_key(account_id)
+                raise KeyError("account is deleted")
             return cached
         snapshot = self.store.load_snapshot(account_id)
         if snapshot is None:
@@ -76,6 +79,9 @@ class AccountRegistry:
             TradingAccount(Decimal("0"), currency=account["currency"], account_id=account_id),
             conversion_rates=self.conversion_rates, store=self.store,
         )
+        if engine._deleted:
+            self.store.revoke_account_key(account_id)
+            raise KeyError("account is deleted")
         self._engines[account_id] = engine
         return engine
 
