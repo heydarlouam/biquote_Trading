@@ -6,7 +6,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from .engine import TradingEngine
 from .market_data import QuoteStore
-from .signalr import Backfill, BiquoteTickClient
+from .signalr import Backfill, BiquoteHistoryBackfill, BiquoteTickClient
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,8 @@ class TradingRuntime:
         self._on_quote = on_quote
         self.client = BiquoteTickClient(
             symbols, hub_url=hub_url, quote_store=self.quotes,
-            connection_factory=connection_factory, backfill=backfill,
+            connection_factory=connection_factory,
+            backfill=backfill if backfill is not None else BiquoteHistoryBackfill(),
             on_quote=self._handle_quote,
         )
 
