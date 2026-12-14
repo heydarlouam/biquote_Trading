@@ -1,0 +1,130 @@
+"""Order and position lifecycle primitives for the local matching engine."""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from decimal import Decimal
+from enum import Enum
+from uuid import uuid4
+
+from .domain import Instrument, Position, Quote, Side, ZERO, decimal_value
+
+
+class OrderType(str, Enum):
+    MARKET = "market"
+    LIMIT = "limit"
+    STOP = "stop"
+
+
+class OrderStatus(str, Enum):
+    PENDING = "pending"
+    FILLED = "filled"
+    CANCELLED = "cancelled"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class OrderRequest:
+    instrument: Instrument
+    side: Side
+    order_type: OrderType
+    volume: Decimal
+    price: Decimal | None = None
+    stop_loss: Decimal | None = None
+    take_profit: Decimal | None = None
+    comment: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "volume", self.instrument.validate_volume(self.volume))
+        for field_name in ("price", "stop_loss", "take_profit"):
+            value = getattr(self, field_name)
+            if value is not None:
+                value = decimal_value(value, field=field_name)
+                if value <= ZERO:
+                    raise ValueError(f"{field_name} must be positive")
+                object.__setattr__(self, field_name, value)
+        if self.order_type is not OrderType.MARKET and self.price is None:
+            raise ValueError("pending order requires price")
+        if self.order_type is OrderType.MARKET and self.price is not None:
+            raise ValueError("market order cannot specify pending price")
+        if len(self.comment) > 256:
+            raise ValueError("comment is too long")
+
+
+@dataclass(frozen=True, slots=True)
+class PendingOrder:
+    request: OrderRequest
+    order_id: str = ""
+    created_at: datetime = datetime.min.replace(tzinfo=timezone.utc)
+    status: OrderStatus = OrderStatus.PENDING
+
+    def __post_init__(self):
+        if not self.order_id:
+            object.__setattr__(self, "order_id", str(uuid4()))
+        if self.created_at == datetime.min.replace(tzinfo=timezone.utc):
+            object.__setattr__(self, "created_at", datetime.now(timezone.utc))
+
+
+@dataclass(frozen=True, slots=True)
+class OpenPosition:
+    position: Position
+    position_id: str = ""
+    stop_loss: Decimal | None = None
+    take_profit: Decimal | None = None
+    opened_at: datetime = datetime.min.replace(tzinfo=timezone.utc)
+
+    def __post_init__(self):
+        if not self.position_id:
+            object.__setattr__(self, "position_id", str(uuid4()))
+        if self.opened_at == datetime.min.replace(tzinfo=timezone.utc):
+            object.__setattr__(self, "opened_at", datetime.now(timezone.utc))
+
+
+def pending_triggered(request: OrderRequest, quote: Quote) -> bool:
+    if request.instrument.symbol != quote.symbol:
+        return False
+    if quote.stale or quote.market_state != "open":
+        return False
+    assert request.price is not None
+    if request.order_type is OrderType.LIMIT:
+        return quote.ask <= request.price if request.side is Side.BUY else quote.bid >= request.price
+    if request.order_type is OrderType.STOP:
+        return quote.ask >= request.price if request.side is Side.BUY else quote.bid <= request.price
+    return False
+
+
+def opening_price(side: Side, quote: Quote) -> Decimal:
+    if quote.stale or quote.market_state != "open":
+        raise ValueError("market is closed or quote is stale")
+    return quote.ask if side is Side.BUY else quote.bid
+
+
+def close_position(position: OpenPosition, quote: Quote, volume: Decimal | str | None = None) -> tuple[Decimal, Decimal]:
+    """Return (closed volume, executable close price), validating any partial close."""
+    instrument = position.position.instrument
+    total = position.position.volume
+    closed = total if volume is None else instrument.validate_volume(volume)
+    if closed > total:
+        raise ValueError("close volume exceeds open position")
+    remaining = total - closed
+    if remaining != ZERO:
+        instrument.validate_volume(remaining)
+    if quote.symbol != instrument.symbol or quote.stale or quote.market_state != "open":
+        raise ValueError("matching fresh open-market quote is required")
+    return closed, quote.executable_price(position.position.side)
+
+
+def triggered_exit(position: OpenPosition, quote: Quote) -> str | None:
+    """Return stop_loss/take_profit using executable close-side price; SL has priority."""
+    if quote.symbol != position.position.instrument.symbol or quote.stale or quote.market_state != "open":
+        return None
+    price = quote.executable_price(position.position.side)
+    if position.stop_loss is not None:
+        hit = price <= position.stop_loss if position.position.side is Side.BUY else price >= position.stop_loss
+        if hit:
+            return "stop_loss"
+    if position.take_profit is not None:
+        hit = price >= position.take_profit if position.position.side is Side.BUY else price <= position.take_profit
+        if hit:
+            return "take_profit"
+    return None
