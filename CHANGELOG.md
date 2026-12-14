@@ -137,3 +137,11 @@
 - Durable quote upserts reject older source timestamps while accepting equal timestamps; market-state changes are persisted too.
 - Added independent-connection regression coverage for shared quote visibility and ordering.
 - Verified by CI run 460: 126 tests discovered, 118 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+
+
+## Unreleased — Account lease fencing
+- Added a current-lease ownership check immediately before processing each account's market tick.
+- A worker that loses its lease between account discovery and tick execution skips that account.
+- Added a regression test for lease loss immediately before tick processing.
+- Verified by CI run 469: 127 tests discovered, 119 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- This reduces stale-owner execution risk but does not replace a full fencing-token protocol or multi-worker failure testing.
