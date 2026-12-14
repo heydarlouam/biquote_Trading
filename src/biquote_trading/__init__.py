@@ -9,6 +9,7 @@ from .persistence import SQLiteStateStore
 from .registry import AccountLimitError, AccountRegistry, CreatedAccount
 from .runtime import TradingRuntime
 from .signalr import BiquoteHistoryBackfill, BiquoteTickClient
+from .service import create_service
 from .valuation import AccountMetrics, calculate_account_metrics, calculate_margin, calculate_position_pnl
 
 __all__ = [
@@ -18,5 +19,5 @@ __all__ = [
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
     "QuoteUpdate", "SQLiteStateStore", "Side", "TradeEvent", "TradingAccount", "TradingEngine", "TradingRuntime",
     "calculate_account_metrics", "calculate_margin", "calculate_position_pnl", "create_app",
-    "normalize_tick", "parse_timestamp",
+    "normalize_tick", "parse_timestamp", "create_service",
 ]
