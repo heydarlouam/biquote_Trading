@@ -20,6 +20,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Restart recovery for account, positions, pending orders, history, quotes, events and idempotency results.
 - Fail-closed engine behavior after a persistence write failure.
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
+- Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes.
 - Account-scoped WebSocket event delivery with sequence-based replay.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter.
@@ -27,7 +28,7 @@ Milestone: Local engine, durable persistence and multi-account API
 
 ## Current API boundary
 
-The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. WebSocket delivery is currently process-local and polls the in-memory event sequence; cross-process fanout, bounded retention, key rotation/revocation administration and rate limits remain outstanding.
+The FastAPI application supports a multi-account mode backed by AccountRegistry. Account creation requires X-Admin-Key; trading routes require the account's one-time X-API-Key. The registry stores only HMAC hashes of account keys. WebSocket delivery is currently process-local and polls the in-memory event sequence; cross-process fanout, bounded retention and general per-request throttling remain outstanding.
 
 ## Not yet live-verified
 
@@ -41,7 +42,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 - Cross-process database locking and concurrency tests.
 - Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
-- Rate limits, key rotation/admin revocation, audit log and monitoring.
+- General per-request rate limits, audit log and monitoring.
 - Deployment/readiness checks, load/soak and crash-injection testing.
 - Review Biquote/upstream data redistribution restrictions.
 
