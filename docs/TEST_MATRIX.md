@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 97 tests discovered; 91 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231830789.
+Latest complete CI run: 106 tests discovered; 100 passed and 6 credentialed live-smoke tests were skipped because `BIQUOTE_DEMO_KEY` was not configured. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49232548391.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -133,6 +133,9 @@ Covered locally:
 - [x] Admin-only account creation, per-account API key isolation and account-key revocation.
 - [x] Account-scoped WebSocket event authentication and replay from a sequence cursor.
 - [x] Feed-to-engine integration: SignalR tick triggers pending fill and updates QuoteStore.
+- [x] Registry-wide feed fanout processes existing accounts and accounts created after feed startup.
+- [x] Service factory validates configured direct/inverse/triangulated FX paths and includes configured pairs in feed subscriptions.
+- [x] ASGI service lifecycle starts/stops the feed and closes SQLite storage.
 - [x] Official Subscribe/Unsubscribe string-array argument shape and recent REST history backfill.
 - [x] Live FXRateBook refresh from currency-pair ticks and non-USD profit conversion.
 - [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
