@@ -145,7 +145,7 @@ class TradingEngine:
             if request.order_type is not OrderType.MARKET:
                 validate_pending_price(request, quote)
                 if len(self._pending) >= self.max_pending_orders:
-                    raise ValueError("pending order limit reached")
+                    raise ValueError("limit_reached: pending order limit reached")
                 pending = PendingOrder(request)
                 self._pending[pending.order_id] = pending
                 if idempotency_key:
@@ -161,9 +161,9 @@ class TradingEngine:
     def _open(self, request: OrderRequest, quote: Quote, *, reason: str, idempotency_key: str | None = None):
         self._ensure_active()
         if not request.instrument.tradable:
-            raise ValueError("instrument is not tradable")
+            raise ValueError("instrument_not_tradable: profit currency has no USD conversion rate or instrument is disabled")
         if len(self._positions) >= self.max_open_positions:
-            raise ValueError("open position limit reached")
+            raise ValueError("limit_reached: open position limit reached")
         price = opening_price(request.side, quote)
         validate_stops(request.side, price, request.stop_loss, request.take_profit)
         rate = self._rate_for(request.instrument.profit_currency)
@@ -178,7 +178,7 @@ class TradingEngine:
         )
         if metrics.free_margin < required:
             self._emit("order_rejected", request.instrument.symbol, reason="insufficient_margin")
-            raise ValueError("insufficient margin")
+            raise ValueError("insufficient_margin: available free margin is too low")
         position = Position(request.instrument, request.side, request.volume, price, self.account.settings.leverage)
         opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit)
         self._positions[opened.position_id] = opened
