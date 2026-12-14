@@ -69,7 +69,11 @@ class BiquoteHistoryBackfill:
         if isinstance(payload, list):
             rows = payload
         elif isinstance(payload, Mapping):
-            rows = payload.get("ticks") or payload.get("items") or payload.get("data")
+            rows = None
+            for key in ("ticks", "items", "data"):
+                if key in payload:
+                    rows = payload[key]
+                    break
         else:
             rows = None
         if not isinstance(rows, list):
