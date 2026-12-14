@@ -91,6 +91,21 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(self.engine.account.settings.name)
 
 
+
+    def test_history_cursor_uses_unique_deal_ids(self):
+        deal_ids = []
+        for _ in range(2):
+            placed = self.client.post("/orders", headers=self.headers, json={
+                "symbol": "XAUUSD", "side": "buy", "volume": "0.1"
+            })
+            position_id = placed.json()["position"]["id"]
+            closed = self.client.post(f"/positions/{position_id}/close", headers=self.headers, json={})
+            deal_ids.append(closed.json()["deals"][0]["id"])
+        page = self.client.get("/history?limit=10", headers=self.headers)
+        self.assertEqual([x["id"] for x in page.json()], list(reversed(deal_ids)))
+        older = self.client.get(f"/history?limit=10&before={deal_ids[1]}", headers=self.headers)
+        self.assertEqual([x["id"] for x in older.json()], [deal_ids[0]])
+
     def test_reset_restores_initial_balance(self):
         placed = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
