@@ -20,7 +20,7 @@
 - Added registry-backed admin account creation and per-account API-key isolation.
 - Added per-IP account creation quotas, 30-day inactivity expiry, admin key rotation and account revocation.
 - Added authenticated account-scoped WebSocket event replay using a sequence cursor.
-- Added TradingRuntime to route accepted feed ticks into order fills, SL/TP checks, account risk evaluation and live FX conversion updates.
+- Added TradingRuntime to fan accepted feed ticks out to every active registered account, driving order fills, SL/TP, risk evaluation and live FX conversion updates.
 - Corrected SignalR Subscribe/Unsubscribe to send one symbol-array argument and implemented official tick-history reconnect backfill.
 - Added account registry, persistence recovery and HTTP API tests.
 
