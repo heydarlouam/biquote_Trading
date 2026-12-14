@@ -1,5 +1,10 @@
 # Implementation Status
 
+## Current delivery scope — core demo trading first (2026-12-14)
+
+Immediate acceptance criteria are limited to: create demo users, assign/adjust virtual balance, expose live Biquote prices/instruments, accept user market and pending orders, and have the engine process fills, SL/TP, floating P/L, margin, close operations and history. Security hardening, general rate limiting, advanced observability, multi-worker readiness and load/soak work are explicitly deferred. Existing controls are retained but are not the current delivery target.
+
+
 Date: 2026-12-14
 Branch: main
 Milestone: Local engine, durable persistence and multi-account API
