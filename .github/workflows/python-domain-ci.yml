@@ -33,3 +33,4 @@ jobs:
           python -m unittest discover -s tests -p "test_persistence.py" -v
           python -m unittest discover -s tests -p "test_api.py" -v
           python -m unittest discover -s tests -p "test_registry.py" -v
+          python -m unittest discover -s tests -p "test_runtime.py" -v
