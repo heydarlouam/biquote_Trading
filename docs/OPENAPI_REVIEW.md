@@ -50,3 +50,18 @@
 
 ## Engineering rule
 Treat the OpenAPI schemas as structural input, human docs as behavioral guidance, SDK as a client compatibility reference, and live Playground fixtures as the arbiter for unresolved conflicts. Preserve the source and date with each fixture.
+
+
+## Local compatibility routes
+
+The local FastAPI service exposes the reference route family under `/api/demo` in addition to short local aliases:
+- `/api/demo/accounts` (admin-key protected locally; creation is intentionally not public)
+- `/api/demo/account`, `/api/demo/account/reset`
+- `/api/demo/instruments/{symbol}` (public read)
+- `/api/demo/orders`, `/api/demo/orders/{id}`
+- `/api/demo/positions`, `/api/demo/positions/{id}`, `/api/demo/positions/{id}/close`, `/api/demo/positions/close-all`
+- `/api/demo/history`
+
+Both `X-API-Key` and the Biquote-style `X-Demo-Key` are accepted for account-scoped requests. Decimal strings and numeric JSON values are accepted; strings are recommended by clients that need exact decimal representation. Admin-only local key rotation and account deletion are available under `/api/demo/accounts/{accountId}`.
+
+This is route/field compatibility, not a claim that every response edge case, undocumented status code or live Biquote SignalR behavior is identical.
