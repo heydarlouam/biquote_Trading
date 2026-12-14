@@ -16,7 +16,7 @@ from biquote_trading.catalogue import FXRateBook
 from biquote_trading.engine import TradingEngine
 from biquote_trading.market_data import QuoteStore
 from biquote_trading.orders import OrderRequest, OrderType
-from biquote_trading.runtime import RegistryTradingRuntime, TradingRuntime
+from biquote_trading.runtime import TradingRuntime
 
 
 class FakeConnection:
@@ -149,7 +149,7 @@ class RuntimeTests(unittest.TestCase):
                 registry.get_engine(created.account_key).place_order(pending, quote_store.snapshot())
 
             connection = FakeConnection()
-            runtime = RegistryTradingRuntime(
+            runtime = TradingRuntime(
                 registry, ["XAUUSD"], quote_store=quote_store,
                 connection_factory=lambda _url: connection,
             )
