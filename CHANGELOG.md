@@ -94,3 +94,12 @@
 - Rejects history rows whose normalized symbol does not match the requested symbol.
 - Added regression coverage for mixed valid and malformed rows.
 - Verified by CI run 415: 119 tests discovered, 111 passed and 8 opt-in live-smoke tests skipped; Docker Compose validation and production image build passed.
+
+
+## Unreleased — SQLite concurrency safety
+- Added event-sequence compare-and-swap checks inside SQLite write transactions, rejecting stale or out-of-order event commits before snapshot/event mutation.
+- Applied the same sequence guard to snapshot-only writes so stale engines cannot overwrite newer account state.
+- Engine persistence now supplies its last observed event sequence and remains fail-closed after a concurrency conflict.
+- Added regression tests using independent SQLite connections for stale event and snapshot writes.
+- Verified by CI run 421: 121 tests discovered, 113 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- Multi-worker deployment remains disabled pending shared account coordination and cross-process WebSocket fanout.
