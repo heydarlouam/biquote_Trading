@@ -12,7 +12,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 | 5 Orders/execution | Market and pending execution, modify/cancel and caps implemented |
 | 6 Positions/lifecycle | Full/partial close, modify, close-all, SL/TP and history implemented |
 | 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
-| 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
+| 8 Persistence | SQLite snapshots, atomic event writes, restart recovery and event-sequence compare-and-swap stale-writer protection implemented; shared multi-worker coordination remains |
 | 9 API compatibility | Registry-backed gateway, `/api/demo` aliases, explicit CORS, browser WebSocket tickets and ASGI service factory implemented |
 | 10 Hardening/release | Runnable single-worker service and persistent Docker deployment exist; cross-process realtime, live feed, security and observability gates remain |
 
@@ -33,6 +33,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Margin Call, largest-loss-first Stop Out and negative-balance reset.
 - [x] In-process idempotency keys.
 - [x] SQLite snapshot/event persistence, restart recovery and fail-closed persistence errors.
+- [x] Event-sequence compare-and-swap on event commits and snapshot-only writes; stale engines cannot overwrite a newer durable snapshot.
 - [x] Multi-account registry with one-time API keys stored as HMAC hashes.
 - [x] Admin-only account creation and per-account authenticated HTTP trading routes.
 - [x] Biquote-compatible `/api/demo` aliases and `X-Demo-Key` header support.
@@ -67,5 +68,12 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 
 ## 2026-12-14 hardening progress
 - [x] Added deterministic thread-race regression tests for duplicate idempotent opens and duplicate closes.
-- [ ] Await CI verification for the new tests.
+- [x] CI verified: 121 tests discovered, 113 passed, 8 opt-in live tests skipped; Compose validation and image build passed.
 - These tests do not remove the single-worker deployment restriction.
+
+
+## 2026-12-14 persistence concurrency progress
+- [x] Added durable event-sequence compare-and-swap inside SQLite write transactions.
+- [x] Added stale snapshot-write protection using the same sequence fence.
+- [x] Added two-connection regression tests for stale event commits and stale snapshot-only writes.
+- [ ] Shared account leases/ownership and cross-process WebSocket fanout remain required; keep single-worker deployment restriction.
