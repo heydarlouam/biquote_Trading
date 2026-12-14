@@ -16,6 +16,8 @@
 - Added explicit FX-symbol path validation for direct, inverse and triangulated USD conversion; missing paths fail startup instead of being guessed.
 - Added lifecycle-managed feed startup/shutdown, local database closure, feed-aware `/ready` status, `.env.example`, `.gitignore` and a service operations runbook.
 - Added a non-root Docker image, persistent single-worker Docker Compose service and CI validation of Compose configuration and image build.
+- Applied the configured Biquote base URL, HTTP timeout and quote freshness window to reconnect history backfill.
+- Classified account-creation balance-limit violations as invalid requests (HTTP 400) instead of generic validation failures.
 - Documented the single-worker deployment boundary while SQLite state and account locks remain process-local.
 - Latest CI run discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
 
