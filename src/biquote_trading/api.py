@@ -351,6 +351,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         await websocket.accept()
         last_sequence = max(0, after)
         last_account_sent = 0.0
+        last_account_touch = 0.0
         try:
             while True:
                 for event in event_engine.events:
@@ -365,6 +366,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 if event_engine._deleted:
                     break
                 now = asyncio.get_running_loop().time()
+                if registry is not None and now - last_account_touch >= 60.0:
+                    try:
+                        registry.get_engine(key or "")
+                    except KeyError:
+                        break
+                    last_account_touch = now
                 if now - last_account_sent >= 1.0:
                     try:
                         await websocket.send_json({"type": "ReceiveAccount", "account": account_out(event_engine)})
