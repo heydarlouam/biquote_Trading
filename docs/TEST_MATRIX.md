@@ -81,3 +81,20 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] Financial invariants have property-based tests.
 - [ ] All documented endpoints have contract coverage.
 - [ ] CI passes and test report/known limitations are published.
+
+## Additional exact-contract cases from source review
+- [ ] Create account returns HTTP 201 and accountKey is only available in creation response.
+- [ ] Delete account returns HTTP 204 with empty body.
+- [ ] Reset removes positions, pending orders and history, and restores or replaces balance.
+- [ ] Update leverage re-margins every open position.
+- [ ] Reject account update that would cause immediate stop-out.
+- [ ] Omitted price/volume in order modification preserve values; omitted SL/TP clear values.
+- [ ] Omitted stop fields in position modification clear those fields.
+- [ ] closeAll skips positions whose markets are not quoting.
+- [ ] Partial close validates both closed volume and remaining volume against instrument constraints.
+- [ ] Profit currency conversion to USD; no conversion path yields instrument_not_tradable.
+- [ ] Stop-out closes largest-loss position first and repeats until recovery; test stopOutLevel zero.
+- [ ] Negative balance reset occurs only after no positions remain; deal history retains actual loss.
+- [ ] SignalR suppresses unchanged bid/ask updates; timestamp precision and sampling behavior.
+- [ ] Reconnect resubscription plus history backfill; characterize missing/out-of-order updates.
+- [ ] SDK reset close reason discrepancy: runtime reason values vs TypeScript declarations.
