@@ -1,0 +1,42 @@
+name: Biquote demo read-only smoke tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      demo_key:
+        description: Existing demo account key (used only for this run)
+        required: true
+        type: string
+      instrument_symbol:
+        description: Optional symbol for an instrument lookup (for example XAUUSD)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  read-only-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Mask demo identifier
+        env:
+          DEMO_KEY: ${{ inputs.demo_key }}
+        run: echo "::add-mask::$DEMO_KEY"
+
+      - name: Run read-only API smoke tests
+        env:
+          BIQUOTE_DEMO_KEY: ${{ inputs.demo_key }}
+          BIQUOTE_TEST_SYMBOL: ${{ inputs.instrument_symbol }}
+        run: python -m unittest discover -s tests -p "test_*.py" -v
