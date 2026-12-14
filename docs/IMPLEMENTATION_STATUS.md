@@ -80,3 +80,11 @@ Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-sm
 - Persistent WebSocket streams now poll the durable event tail, so an event committed by another process is visible to sockets connected to this process.
 - CI run 428 verified 122 tests: 114 passed and 8 opt-in live tests skipped; Compose validation and production image build passed.
 - Limitation: `ReceiveAccount` still reads the local engine aggregate, and account ownership, quote fanout, process lifecycle and shared socket coordination are not yet cross-process. Keep the single-worker deployment restriction.
+
+
+## Cross-registry state refresh
+- Registry cache resolution compares its local event sequence with the durable SQLite high-water mark and reloads the committed snapshot/event stream when another process has advanced the account.
+- A cache marked persistence-failed is reloaded even if its local and durable sequence numbers happen to match, covering conflicting same-sequence writes.
+- Persistent WebSocket account summaries refresh the engine through the registry before each periodic `ReceiveAccount` message.
+- CI run 441 passed: 124 tests discovered, 116 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
+- This improves cross-process state visibility and stale-writer recovery but is not full multi-worker readiness: quote fanout, engine ownership/leases, and realtime lifecycle coordination still require implementation.
