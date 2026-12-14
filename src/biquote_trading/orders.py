@@ -131,7 +131,7 @@ def pending_triggered(request: OrderRequest, quote: Quote) -> bool:
 
 def opening_price(side: Side, quote: Quote) -> Decimal:
     if quote.stale or quote.market_state != "open":
-        raise ValueError("market is closed or quote is stale")
+        raise ValueError("market_closed: market is closed or quote is stale")
     return quote.ask if side is Side.BUY else quote.bid
 
 
@@ -141,12 +141,12 @@ def close_position(position: OpenPosition, quote: Quote, volume: Decimal | str |
     total = position.position.volume
     closed = total if volume is None else instrument.validate_volume(volume)
     if closed > total:
-        raise ValueError("close volume exceeds open position")
+        raise ValueError("invalid_volume: close volume exceeds open position")
     remaining = total - closed
     if remaining != ZERO:
         instrument.validate_volume(remaining)
     if quote.symbol != instrument.symbol or quote.stale or quote.market_state != "open":
-        raise ValueError("matching fresh open-market quote is required")
+        raise ValueError("market_closed: matching fresh open-market quote is required")
     return closed, quote.executable_price(position.position.side)
 
 
