@@ -128,10 +128,19 @@ class EndToEndTradingFlowTests(unittest.TestCase):
         with TestClient(app) as client:
             self.assertEqual(app.state.trading_runtime.client.symbols, SYMBOLS)
             self.assertEqual(connection.sent, [("Subscribe", [list(SYMBOLS)])])
+            instruments = client.get("/api/demo/instruments")
+            self.assertEqual(instruments.status_code, 200, instruments.text)
+            self.assertEqual({item["symbol"] for item in instruments.json()}, set(SYMBOLS))
+
             account_id, key = self.create_account(client)
             auth = self.auth(key)
 
-            connection.emit_tick("XAUUSD", "2000", "2001", 1)
+            for index, symbol in enumerate(SYMBOLS, start=1):
+                bid, ask = ("2000", "2001") if symbol == "XAUUSD" else ("100", "101")
+                connection.emit_tick(symbol, bid, ask, index)
+            ready = client.get("/ready")
+            self.assertEqual(ready.status_code, 200, ready.text)
+            self.assertEqual(ready.json()["missing_or_stale_symbols"], [])
             pending = client.post("/api/demo/orders", headers=auth, json={
                 "symbol": "XAUUSD",
                 "side": "buy",
