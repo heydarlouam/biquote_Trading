@@ -225,6 +225,16 @@ class SQLiteStateStore:
             finally:
                 cursor.close()
 
+    def owns_account_lease(self, account_id: str, owner_id: str) -> bool:
+        """Check that this owner still holds an unexpired account lease."""
+        with self._lock:
+            row = self._connection.execute("""
+                SELECT 1 FROM account_credentials
+                WHERE account_id=? AND lease_owner=? AND lease_until IS NOT NULL
+                  AND julianday(lease_until) > julianday('now') AND revoked=0
+            """, (account_id, owner_id)).fetchone()
+        return row is not None
+
     def release_account_leases(self, owner_id: str) -> int:
         """Release every account lease currently owned by this process."""
         with self._lock:
