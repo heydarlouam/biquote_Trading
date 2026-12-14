@@ -14,6 +14,7 @@ from .catalogue import InstrumentCatalogue
 from .domain import Side
 from .market_data import QuoteStore
 from .orders import OrderRequest, OrderType
+from .valuation import calculate_margin, calculate_position_pnl
 
 
 class _EngineProxy:
@@ -41,7 +42,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                api_key: str | None = None, registry=None, admin_key: str | None = None):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
-        from fastapi.responses import JSONResponse
+        from fastapi.responses import JSONResponse, Response
         from pydantic import BaseModel, ConfigDict, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
@@ -68,7 +69,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class PlaceOrderBody(StrictBody):
         symbol: str
         side: Literal["buy", "sell"]
-        type: Literal["market", "limit", "stop"]
+        type: Literal["market", "limit", "stop"] = "market"
         volume: StrictStr
         price: StrictStr | None = None
         stop_loss: StrictStr | None = None
@@ -150,8 +151,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     def position_out(item):
         p = item.position
+        quote = quote_snapshot().get(p.instrument.symbol)
+        current_price = profit = None
+        rate = engine._rate_for(p.instrument.profit_currency)
+        if quote is not None and not quote.stale and quote.market_state == "open":
+            current_price = quote.executable_price(p.side)
+            profit = calculate_position_pnl(p, quote, conversion_rate=rate)
+        margin = calculate_margin(p.instrument, p.volume, p.entry_price, p.leverage, conversion_rate=rate)
         return {"id": item.position_id, "symbol": p.instrument.symbol, "side": p.side.value,
                 "volume": str(p.volume), "entry_price": str(p.entry_price), "leverage": p.leverage,
+                "current_price": str(current_price) if current_price is not None else None,
+                "profit": str(profit) if profit is not None else None, "margin": str(margin),
                 "stop_loss": str(item.stop_loss) if item.stop_loss is not None else None,
                 "take_profit": str(item.take_profit) if item.take_profit is not None else None,
                 "opened_at": item.opened_at.isoformat()}
@@ -162,7 +172,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "exit_price": str(trade.exit_price), "realized_profit": str(trade.realized_profit),
                 "reason": trade.reason, "closed_at": trade.closed_at.isoformat()}
 
-    @app.post("/accounts", dependencies=[Depends(admin_authenticated)])
+    @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     def create_account(body: CreateAccountBody):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -188,7 +198,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "floating_profit": str(metrics.floating_profit), "leverage": a.settings.leverage,
                 "stop_out_level": str(a.settings.stop_out_level),
                 "margin_call_level": str(a.settings.margin_call_level),
-                "open_positions": len(engine.positions), "pending_orders": len(engine.pending_orders)}
+                "open_positions": len(engine.positions), "pending_orders": len(engine.pending_orders),
+                "created_at": a.created_at}
 
     @app.patch("/account", dependencies=[Depends(authenticated)])
     def update_account(body: UpdateAccountBody):
@@ -200,12 +211,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             body.name if "name" in body.model_fields_set else current.name,
         ))
         guarded(lambda: engine.update_settings(settings, quote_snapshot()))
-        return {"status": "updated"}
+        return account_summary()
 
     @app.post("/account/reset", dependencies=[Depends(authenticated)])
     def reset_account(body: ResetAccountBody):
         guarded(lambda: engine.reset(body.balance))
-        return {"status": "reset", "balance": str(engine.account.balance)}
+        return account_summary()
 
     @app.delete("/account", dependencies=[Depends(authenticated)])
     def delete_account(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
@@ -213,9 +224,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             guarded(lambda: registry.delete_account(x_api_key or ""))
         else:
             guarded(engine.delete)
-        return {"status": "deleted"}
+        return Response(status_code=204)
 
-    @app.get("/instruments", dependencies=[Depends(authenticated)])
+    @app.get("/instruments")
     def list_instruments():
         return [{"symbol": x.instrument.symbol, "contract_size": str(x.instrument.contract_size),
                  "profit_currency": x.instrument.profit_currency, "min_volume": str(x.instrument.min_volume),
@@ -224,7 +235,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                  "leverage": x.leverage, "margin_per_lot": str(x.margin_per_lot) if x.margin_per_lot is not None else None}
                 for x in catalogue.list()]
 
-    @app.get("/instruments/{symbol}", dependencies=[Depends(authenticated)])
+    @app.get("/instruments/{symbol}")
     def get_instrument(symbol: str):
         item = guarded(lambda: catalogue.get(symbol))
         i = item.instrument
@@ -233,7 +244,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "digits": i.digits, "source": item.source, "tradable": item.tradable,
                 "leverage": item.leverage, "margin_per_lot": str(item.margin_per_lot) if item.margin_per_lot is not None else None}
 
-    @app.post("/orders", dependencies=[Depends(authenticated)])
+    @app.post("/orders", status_code=201, dependencies=[Depends(authenticated)])
     def place_order(body: PlaceOrderBody, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         item = guarded(lambda: catalogue.get(body.symbol, tradable_only=True))
         request = guarded(lambda: OrderRequest(
@@ -244,8 +255,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         ))
         result = guarded(lambda: engine.place_order(request, quote_snapshot(), idempotency_key=idempotency_key))
         if hasattr(result, "request"):
-            return order_out(result)
-        return position_out(result)
+            return {"order": order_out(result), "position": None, "account": account_summary()}
+        return {"order": None, "position": position_out(result), "account": account_summary()}
 
     @app.get("/orders", dependencies=[Depends(authenticated)])
     def list_orders():
@@ -282,18 +293,24 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if quote is None:
             raise HTTPException(status_code=422, detail="missing_market_quote")
         result = guarded(lambda: engine.close(position_id, quote, body.volume, idempotency_key=idempotency_key))
-        return trade_out(result)
+        return {"deals": [trade_out(result)], "account": account_summary()}
 
     @app.post("/positions/close-all", dependencies=[Depends(authenticated)])
     def close_all_positions():
         results = guarded(lambda: engine.close_all(quote_snapshot()))
-        return [trade_out(x) for x in results]
+        return {"deals": [trade_out(x) for x in results], "account": account_summary()}
 
     @app.get("/history", dependencies=[Depends(authenticated)])
-    def list_history(limit: int = 100):
+    def list_history(limit: int = 100, before: str | None = None):
         if not 1 <= limit <= 500:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
-        return [trade_out(x) for x in reversed(engine.history[-limit:])]
+        history = list(engine.history)
+        if before is not None:
+            index = next((i for i, trade in enumerate(history) if trade.position_id == before), None)
+            if index is None:
+                raise HTTPException(status_code=404, detail="not_found")
+            history = history[:index]
+        return [trade_out(x) for x in reversed(history[-limit:])]
 
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
