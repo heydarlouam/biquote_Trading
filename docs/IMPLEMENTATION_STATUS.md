@@ -22,7 +22,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
 - Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes, with local `/api/demo` compatibility aliases and `X-Demo-Key`/`X-API-Key` trading authentication.
-- Account-scoped WebSocket event delivery with sequence-based replay, short-lived one-time browser tickets and strict WebSocket Origin checks.
+- Account-scoped WebSocket event delivery with sequence-based replay, short-lived one-time browser tickets and strict WebSocket Origin checks. Persistent deployments poll the durable SQLite event tail so events committed by another process can be delivered to connected sockets.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter with configurable REST history base URL and timeout.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
 - Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration, feed-aware `/ready` endpoint and explicit REST/WebSocket browser-origin allowlist.
@@ -53,7 +53,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 121 tests discovered, 113 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240662953. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 122 tests discovered, 114 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240962292. Credentialed live smoke tests remain separate.
 
 
 ## Latest hardening work
@@ -73,3 +73,10 @@ Latest GitHub Actions run: 121 tests discovered, 113 passed and 8 opt-in live-sm
 - Regression tests use two independent SQLite connections and verify that stale commits and stale snapshot writes cannot overwrite a newer close.
 - CI run 421: 121 tests discovered, 113 passed, 8 opt-in live tests skipped; Compose validation and production image build passed.
 - This does not yet authorize multi-worker deployment. Process-local engine caches/locks and WebSocket delivery still need shared coordination and cross-process fanout.
+
+
+## Durable realtime event delivery
+- Added bounded `load_events_after(account_id, sequence, limit)` reads backed by the `(account_id, sequence)` primary key.
+- Persistent WebSocket streams now poll the durable event tail, so an event committed by another process is visible to sockets connected to this process.
+- CI run 428 verified 122 tests: 114 passed and 8 opt-in live tests skipped; Compose validation and production image build passed.
+- Limitation: `ReceiveAccount` still reads the local engine aggregate, and account ownership, quote fanout, process lifecycle and shared socket coordination are not yet cross-process. Keep the single-worker deployment restriction.
