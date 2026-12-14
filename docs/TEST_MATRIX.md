@@ -112,7 +112,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete deterministic CI run: 68 tests passed (13 domain/valuation, 16 market-data, 24 account/catalogue/engine, 3 SQLite persistence, 9 HTTP API including multi-account isolation and WebSocket replay, 2 registry and 1 feed-runtime integration). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49228757783.
+Latest complete deterministic CI run: 86 tests passed (13 domain/valuation, 18 market-data, 29 account/catalogue/engine, 3 SQLite persistence, 16 HTTP API, 5 registry and 2 feed-runtime/FX integration). Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49231071880.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -133,6 +133,10 @@ Covered locally:
 - [x] Admin-only account creation, per-account API key isolation and account-key revocation.
 - [x] Account-scoped WebSocket event authentication and replay from a sequence cursor.
 - [x] Feed-to-engine integration: SignalR tick triggers pending fill and updates QuoteStore.
+- [x] Official Subscribe/Unsubscribe string-array argument shape and recent REST history backfill.
+- [x] Live FXRateBook refresh from currency-pair ticks and non-USD profit conversion.
+- [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
+- [x] Account initial-balance persistence/reset and unique deal IDs across restart.
 
 Not covered by these deterministic tests:
 - Live SignalR handshake, raw hub payloads and Subscribe signature.
