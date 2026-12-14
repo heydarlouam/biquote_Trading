@@ -85,7 +85,7 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 - Instrument values must come from a trusted catalogue response.
 - Foreign-currency P/L/margin requires a fresh conversion path to USD. Configure actual FX pairs in BIQUOTE_FX_SYMBOLS; runtime ticks refresh the shared FXRateBook and missing/stale paths fail closed.
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
-- The live SignalR handshake, subscription, ReceiveTick parsing and history response were verified for XAUUSD. Live streaming across all seven target symbols and reconnect soak remain unverified.
+- Live SignalR was verified for all seven configured symbols on one connection; a controlled client restart also resubscribed the full list and attempted history backfill for every symbol. Unexpected network-drop/automatic-reconnect soak remains unverified.
 - Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
 - Production deployment still needs cross-process realtime fanout, general per-request rate limits, monitoring and load/concurrency hardening.
 
@@ -116,5 +116,6 @@ Live instrument metadata verification passed for all seven configured symbols at
 - [x] All seven instruments were returned as tradable with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency.
 - [x] Metadata provenance was `broker` for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; it was `config` for XAGUSD and XAUUSD. Preserve this distinction.
 - [x] Live SignalR workflow run 3 succeeded for XAUUSD: REST history returned valid rows and the Python SignalR client connected, subscribed and received a live ReceiveTick event: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+- [x] Live SignalR workflow run 4 received a live Tick for each of BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD on one SignalR connection; controlled stop/start resubscribed all symbols and invoked history backfill for each without test errors: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
 - [x] Updated `.env.example` to configure all seven verified target instruments.
-- [ ] Live SignalR is verified for XAUUSD only. All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
+- [ ] Unexpected network interruption, signalrcore automatic reconnect and sustained reconnect/backfill soak remain unverified.
