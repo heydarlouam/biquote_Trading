@@ -31,6 +31,7 @@ class RuntimeStub:
     def __init__(self, registry, symbols, **kwargs):
         self.registry = registry
         self.symbols = tuple(symbols)
+        self.kwargs = kwargs
         self.started = False
         self.stopped = False
 
@@ -65,6 +66,8 @@ class ServiceFactoryTests(unittest.TestCase):
             )
             runtime = app.state.trading_runtime
             self.assertEqual(runtime.symbols, ("XAUUSD",))
+            self.assertEqual(runtime.kwargs["backfill"].timeout, 10.0)
+            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 300)
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertTrue(runtime.started)
