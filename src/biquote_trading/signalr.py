@@ -174,6 +174,7 @@ class BiquoteTickClient:
             if symbol not in self.symbols:
                 return
             normalized_state = state.lower()
+            self.quotes.update_market_state(symbol, normalized_state)
             if self._on_state_callback is not None:
                 self._on_state_callback(symbol, normalized_state)
         except Exception:
