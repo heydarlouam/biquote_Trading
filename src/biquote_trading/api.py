@@ -5,7 +5,7 @@ Numeric financial values are accepted as decimal strings to avoid JSON float los
 """
 import hmac
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from .accounts import AccountSettings
@@ -71,7 +71,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             return call()
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="not_found") from exc
-        except (ValueError, LookupError) as exc:
+        except (ValueError, LookupError, InvalidOperation, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -121,8 +121,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.patch("/account", dependencies=[Depends(authenticated)])
     def update_account(body: UpdateAccountBody):
-        settings = AccountSettings(body.leverage, Decimal(body.stop_out_level),
-                                   Decimal(body.margin_call_level), body.name)
+        settings = guarded(lambda: AccountSettings(body.leverage, Decimal(body.stop_out_level),
+                                                   Decimal(body.margin_call_level), body.name))
         guarded(lambda: engine.update_settings(settings, quote_snapshot()))
         return {"status": "updated"}
 
