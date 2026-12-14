@@ -95,4 +95,4 @@ All trading routes require X-API-Key. Admin account creation, key rotation and a
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest CI discovered 98 tests: 92 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
+Latest CI discovered 106 tests: 100 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
