@@ -100,6 +100,21 @@ class AccountRegistry:
                 if cached._deleted:
                     self.store.revoke_account_key(account_id)
                     raise KeyError("account is deleted")
+                durable_sequence = self.store.latest_event_sequence(account_id)
+                local_sequence = len(cached._events)
+                if durable_sequence > local_sequence:
+                    snapshot = self.store.load_snapshot(account_id)
+                    if snapshot is None or snapshot.get("deleted"):
+                        cached._deleted = True
+                        self.store.revoke_account_key(account_id)
+                        raise KeyError("account is deleted")
+                    with cached._lock:
+                        restore_engine(cached, snapshot, self.store.load_events(account_id))
+                        cached._persistence_failed = False
+                elif durable_sequence < local_sequence:
+                    # Never let a locally ahead cache continue mutating against an older DB.
+                    cached._persistence_failed = True
+                    raise RuntimeError("durable account state is behind local event sequence")
                 return cached
             snapshot = self.store.load_snapshot(account_id)
             if snapshot is None:
