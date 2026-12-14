@@ -1,0 +1,105 @@
+"""SQLite snapshot and append-only event persistence for local accounts."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from threading import RLock
+from typing import Mapping
+
+
+class SQLiteStateStore:
+    """Small SQLite store; each state snapshot and its event commit atomically."""
+
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        self._lock = RLock()
+        self._connection = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self._connection.execute("PRAGMA journal_mode=WAL")
+        self._connection.execute("PRAGMA foreign_keys=ON")
+        self._connection.execute("PRAGMA busy_timeout=5000")
+        self._connection.executescript("""
+            CREATE TABLE IF NOT EXISTS account_snapshots (
+                account_id TEXT PRIMARY KEY,
+                version INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE TABLE IF NOT EXISTS trade_events (
+                account_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                aggregate_id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                PRIMARY KEY (account_id, sequence),
+                FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS ix_trade_events_account_time
+                ON trade_events(account_id, occurred_at DESC);
+        """)
+
+    def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object]) -> None:
+        payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+        event_payload = json.dumps(event["payload"], separators=(",", ":"), sort_keys=True)
+        with self._lock:
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                cursor.execute("""
+                    INSERT INTO account_snapshots(account_id, version, payload)
+                    VALUES(?, ?, ?)
+                    ON CONFLICT(account_id) DO UPDATE SET
+                        version=excluded.version, payload=excluded.payload,
+                        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                """, (account_id, int(snapshot["account"]["version"]), payload))
+                cursor.execute("""
+                    INSERT INTO trade_events(account_id, sequence, event_type, occurred_at, aggregate_id, payload)
+                    VALUES(?, ?, ?, ?, ?, ?)
+                """, (account_id, int(event["sequence"]), str(event["event_type"]),
+                      str(event["occurred_at"]), str(event["aggregate_id"]), event_payload))
+                cursor.execute("COMMIT")
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
+
+    def save_snapshot(self, account_id: str, snapshot: Mapping[str, object]) -> None:
+        payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+        with self._lock:
+            self._connection.execute("""
+                INSERT INTO account_snapshots(account_id, version, payload)
+                VALUES(?, ?, ?)
+                ON CONFLICT(account_id) DO UPDATE SET
+                    version=excluded.version, payload=excluded.payload,
+                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            """, (account_id, int(snapshot["account"]["version"]), payload))
+
+    def load_snapshot(self, account_id: str) -> dict | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT payload FROM account_snapshots WHERE account_id=?", (account_id,)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def load_events(self, account_id: str) -> tuple[dict, ...]:
+        with self._lock:
+            rows = self._connection.execute("""
+                SELECT sequence, event_type, occurred_at, aggregate_id, payload
+                FROM trade_events WHERE account_id=? ORDER BY sequence
+            """, (account_id,)).fetchall()
+        return tuple({
+            "sequence": row[0], "event_type": row[1], "occurred_at": row[2],
+            "aggregate_id": row[3], "payload": json.loads(row[4]),
+        } for row in rows)
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
