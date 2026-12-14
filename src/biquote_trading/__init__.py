@@ -1,4 +1,5 @@
 from .accounts import AccountSettings, TradingAccount
+from .api import create_app
 from .catalogue import FXRate, FXRateBook, InstrumentCatalogue, InstrumentMetadata
 from .domain import Instrument, Position, Quote, Side
 from .engine import ClosedTrade, TradeEvent, TradingEngine
@@ -14,6 +15,6 @@ __all__ = [
     "InstrumentMetadata", "OpenPosition", "OrderRequest", "OrderStatus",
     "OrderType", "PendingOrder", "Position", "Quote", "QuoteStore",
     "QuoteUpdate", "SQLiteStateStore", "Side", "TradeEvent", "TradingAccount", "TradingEngine",
-    "calculate_account_metrics", "calculate_margin", "calculate_position_pnl",
+    "calculate_account_metrics", "calculate_margin", "calculate_position_pnl", "create_app",
     "normalize_tick", "parse_timestamp",
 ]
