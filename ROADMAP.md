@@ -14,7 +14,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 | 7 Risk/stop-out | Margin checks, Margin Call, Stop Out and negative-balance protection implemented; edge conformance pending |
 | 8 Persistence | SQLite snapshots, atomic event writes, hashed credentials and restart recovery implemented |
 | 9 API compatibility | Registry-backed multi-account FastAPI gateway implemented |
-| 10 Hardening/release | Realtime delivery, live feed, security, observability and deployment gates remain |
+| 10 Hardening/release | Cross-process realtime, live feed, security, observability and deployment gates remain |
 
 ## Implemented milestones
 
@@ -34,12 +34,13 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] SQLite snapshot/event persistence, restart recovery and fail-closed persistence errors.
 - [x] Multi-account registry with one-time API keys stored as HMAC hashes.
 - [x] Admin-only account creation and per-account authenticated HTTP trading routes.
+- [x] Account-scoped WebSocket event delivery with sequence-cursor replay (single process).
 - [x] Unit and API tests wired into GitHub Actions.
 
 ## Remaining release gates
 
 1. Verify live SignalR handshake, Subscribe argument signature, raw event payloads and official history backfill.
-2. Add account-scoped realtime/WebSocket delivery and replay semantics.
+2. Add cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 3. Verify exact rounding, FX source/freshness, stop-out boundaries/tie-breaks and all optional/null semantics against sanitized reference fixtures.
 4. Add cross-process concurrency/locking, crash-injection and property-based financial invariant tests.
 5. Add rate limits, key rotation/revocation administration, audit logging, metrics and deployment health/readiness.
