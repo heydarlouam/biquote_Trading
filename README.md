@@ -16,6 +16,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
 - Account-scoped WebSocket event stream with authentication and sequence-based replay.
 - Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
+- TradingRuntime wiring accepted feed ticks into order fills, SL/TP processing and account risk evaluation.
 
 ## Quick start
 
@@ -27,12 +28,14 @@ Create the persistent registry and authenticated multi-account API:
 
     import os
     from biquote_trading import AccountRegistry, SQLiteStateStore
-    from biquote_trading import QuoteStore, InstrumentCatalogue, create_app
+    from biquote_trading import QuoteStore, InstrumentCatalogue, TradingRuntime, create_app
 
     store = SQLiteStateStore("data/trading.sqlite3")
     registry = AccountRegistry(store, pepper=os.environ["ACCOUNT_KEY_PEPPER"])
     quotes = QuoteStore()
     catalogue = InstrumentCatalogue()  # populate from a trusted instrument source
+    runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quotes)
+    runtime.start()
     app = create_app(
         None, quotes, catalogue,
         registry=registry,
