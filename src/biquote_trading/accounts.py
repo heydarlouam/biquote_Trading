@@ -20,13 +20,13 @@ class AccountSettings:
         stop = decimal_value(self.stop_out_level, field="stop_out_level")
         call = decimal_value(self.margin_call_level, field="margin_call_level")
         if not 1 <= self.leverage <= 1000:
-            raise ValueError("leverage must be between 1 and 1000")
+            raise ValueError("invalid_request: leverage must be between 1 and 1000")
         if stop < ZERO or stop > Decimal("100"):
             raise ValueError("stop_out_level must be between 0 and 100")
         if call < stop or call > Decimal("1000"):
             raise ValueError("margin_call_level must be between stop-out and 1000")
         if self.name is not None and len(self.name) > 64:
-            raise ValueError("name must be at most 64 characters")
+            raise ValueError("invalid_request: name must be at most 64 characters")
         object.__setattr__(self, "stop_out_level", stop)
         object.__setattr__(self, "margin_call_level", call)
 
@@ -47,9 +47,9 @@ class TradingAccount:
         if self.created_at is None:
             self.created_at = datetime.now(timezone.utc).isoformat()
         if self.balance < ZERO or self.initial_balance < ZERO:
-            raise ValueError("initial balance cannot be negative")
+            raise ValueError("invalid_request: initial balance cannot be negative")
         if self.currency != "USD":
-            raise ValueError("Biquote Demo Trading accounts use USD currency only")
+            raise ValueError("invalid_request: Biquote Demo Trading accounts use USD currency only")
         if not self.account_id:
             raise ValueError("account_id is required")
 
@@ -62,7 +62,7 @@ class TradingAccount:
     def reset(self, balance: Decimal | str | None = None) -> None:
         value = self.initial_balance if balance is None else decimal_value(balance, field="balance")
         if value < ZERO:
-            raise ValueError("reset balance cannot be negative")
+            raise ValueError("invalid_request: reset balance cannot be negative")
         self.balance = value
         self.initial_balance = value
         self.version += 1
