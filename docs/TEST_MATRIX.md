@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 122 tests discovered; 114 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49240962292.
+Latest complete CI run: 124 tests discovered; 116 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49241533433.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -188,3 +188,12 @@ Not covered by these deterministic tests:
 - [x] Regression test verifies events written through one connection are visible through another connection and cursor/limit behavior is enforced.
 - Verified in CI run 428: 122 tests, 114 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - Account summary (`ReceiveAccount`) and engine ownership are still process-local; this does not authorize multi-worker deployment.
+
+
+## Cross-registry account refresh
+- [x] A registry with a cached engine detects a newer durable event sequence and reloads the committed snapshot/event stream.
+- [x] A stale writer that fails persistence can recover from the durable snapshot on the next registry resolution, including when its local event sequence collides with the database sequence.
+- [x] WebSocket `ReceiveAccount` refreshes its account engine before sending the periodic account summary.
+- [x] Regression tests verify cross-registry open/close visibility and WebSocket account summary refresh from another registry's committed order.
+- Verified in CI run 441: 124 tests, 116 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- Quote fanout and account ownership remain process-local; this does not enable multi-worker deployment.
