@@ -94,6 +94,7 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 
 - Roadmap: ROADMAP.md
 - Local engine architecture and API: docs/LOCAL_TRADING_ENGINE.md
+- HTTP API reference: docs/API.md
 - Behavioral specification: docs/BIQUOTE_DEMO_TRADING_SPEC.md
 - Market data adapter: docs/MARKET_DATA_ADAPTER.md
 - Research register: docs/RESEARCH_NOTES.md
