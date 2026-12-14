@@ -132,9 +132,9 @@ class EngineTests(unittest.TestCase):
 
     def test_account_metrics_and_risk_event(self):
         opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
-        metrics = self.engine.snapshot({"XAUUSD": q("1990", "1991")})
+        metrics = self.engine.snapshot({"XAUUSD": q("1000", "1001")})
         self.assertLess(metrics.margin_level, D("100"))
-        self.engine.evaluate_risk({"XAUUSD": q("1990", "1991")})
+        self.engine.evaluate_risk({"XAUUSD": q("1000", "1001")})
         self.assertIn("margin_call", [event.event_type for event in self.engine.events])
 
 
