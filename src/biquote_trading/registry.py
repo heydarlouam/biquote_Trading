@@ -42,7 +42,7 @@ class AccountRegistry:
         self.default_balance = decimal_value(default_balance, field="default_balance")
         self.max_balance = decimal_value(max_balance, field="max_balance")
         if self.default_balance < 0 or self.max_balance < self.default_balance:
-            raise ValueError("invalid account balance limits")
+            raise ValueError("invalid_request: invalid account balance limits")
         self._engines: dict[str, TradingEngine] = {}
         self._lock = RLock()
         self._last_sweep = 0.0
