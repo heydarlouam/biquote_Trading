@@ -204,6 +204,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         result = guarded(lambda: engine.close(position_id, quote, body.volume, idempotency_key=idempotency_key))
         return trade_out(result)
 
+    @app.post("/positions/close-all", dependencies=[Depends(authenticated)])
+    def close_all_positions():
+        results = guarded(lambda: engine.close_all(quote_snapshot()))
+        return [trade_out(x) for x in results]
+
     @app.get("/history", dependencies=[Depends(authenticated)])
     def list_history(limit: int = 100):
         if not 1 <= limit <= 500:
