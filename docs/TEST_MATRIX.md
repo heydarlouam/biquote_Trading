@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 
 ## Local implementation coverage
 
-Latest complete CI run: 124 tests discovered; 116 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49241533433.
+Latest complete CI run: 125 tests discovered; 117 passed and 8 opt-in live-smoke tests were skipped because live flags/secrets were not configured. Docker Compose validation and production image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49241883803.
 
 Covered locally:
 - [x] Instrument catalogue duplicate rejection and atomic replacement.
@@ -197,3 +197,12 @@ Not covered by these deterministic tests:
 - [x] Regression tests verify cross-registry open/close visibility and WebSocket account summary refresh from another registry's committed order.
 - Verified in CI run 441: 124 tests, 116 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - Quote fanout and account ownership remain process-local; this does not enable multi-worker deployment.
+
+
+## Exclusive account market-processing leases
+- [x] SQLite atomically grants one active lease owner per account and renews the lease for that owner.
+- [x] A second registry cannot process an account while another registry owns an unexpired lease.
+- [x] Expired leases can be claimed by another registry; graceful runtime shutdown releases leases owned by that runtime.
+- [x] Regression test covers exclusive ownership, graceful release and failover after lease expiry.
+- Verified in CI run 450: 125 tests, 117 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
+- This lease currently gates feed-driven market processing. It does not yet make API writes, quote distribution, or the whole deployment multi-worker safe.
