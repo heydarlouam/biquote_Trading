@@ -136,11 +136,12 @@ Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in l
 - [x] Live metadata workflow run 2 verified all seven target symbols as tradable at leverage 100.
 - [x] Live SignalR workflow run 3 connected and received a real XAUUSD tick; XAUUSD history parsing passed.
 - [x] `.env.example` now defaults to all seven target symbols.
-- [ ] All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
+- [x] Live run 4 received a tick for all seven target symbols on one SignalR connection; controlled client restart resubscribed the list and invoked per-symbol history backfill without test errors: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
+- [ ] Unexpected network interruption, automatic reconnect soak and sustained quote freshness remain unverified.
 
 
 ## 2026-12-14 live Biquote verification
 - Metadata run 2: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318. All seven target symbols were tradable with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency.
 - Provenance: broker for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; config for XAGUSD and XAUUSD.
 - SignalR run 3: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842. The Python client connected, subscribed to XAUUSD and received a live ReceiveTick; the history endpoint returned valid rows.
-- Multi-symbol live streaming and reconnect soak remain open.
+- Live run 4 verified all seven symbols on one connection and a controlled restart with per-symbol backfill attempts: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261. Automatic reconnect after network failure and sustained soak remain open.
