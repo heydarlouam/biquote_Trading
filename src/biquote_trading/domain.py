@@ -57,6 +57,21 @@ class Instrument:
             raise ValueError(f"invalid_volume: volume must align to step {self.volume_step}")
         return value
 
+    def validate_price(self, price, *, field="price"):
+        """Validate a positive price without silently rounding beyond instrument digits."""
+        value = decimal_value(price, field=field)
+        code = "invalid_stops" if field in {"stop_loss", "take_profit"} else "invalid_price"
+        if value <= ZERO:
+            raise ValueError(f"{code}: {field} must be positive")
+        quantum = Decimal("1").scaleb(-self.digits)
+        try:
+            aligned = value.quantize(quantum)
+        except ArithmeticError as exc:
+            raise ValueError(f"{code}: {field} exceeds supported precision") from exc
+        if value != aligned:
+            raise ValueError(f"{code}: {field} exceeds instrument precision of {self.digits} digits")
+        return value
+
 @dataclass(frozen=True, slots=True)
 class Quote:
     symbol: str
