@@ -177,6 +177,20 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+
+    def test_admin_can_rotate_key_and_revoke_account(self):
+        account = self.create_account("Rotate me")
+        old_headers = {"X-API-Key": account["accountKey"]}
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        rotated = self.client.post(f"/accounts/{account['accountId']}/rotate-key", headers=admin)
+        self.assertEqual(rotated.status_code, 200, rotated.text)
+        new_key = rotated.json()["accountKey"]
+        self.assertEqual(self.client.get("/account", headers=old_headers).status_code, 401)
+        self.assertEqual(self.client.get("/account", headers={"X-API-Key": new_key}).status_code, 200)
+        deleted = self.client.delete(f"/accounts/{account['accountId']}", headers=admin)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(self.client.get("/account", headers={"X-API-Key": new_key}).status_code, 401)
+
     def test_account_creation_is_admin_only(self):
         denied = self.client.post("/accounts", json={})
         self.assertEqual(denied.status_code, 401)
