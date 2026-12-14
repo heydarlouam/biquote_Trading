@@ -296,7 +296,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         result = guarded(lambda: engine.place_order(request, quote_snapshot(), idempotency_key=idempotency_key))
         if hasattr(result, "request"):
             return {"order": order_out(result), "position": None, "account": account_summary()}
-        return {"order": None, "position": position_out(result), "account": account_summary()}
+        return {"order": None, "position": guarded(lambda: position_out(result)), "account": account_summary()}
 
     @app.get("/orders", dependencies=[Depends(authenticated)])
     def list_orders():
@@ -315,7 +315,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.get("/positions", dependencies=[Depends(authenticated)])
     def list_positions():
-        return [position_out(x) for x in engine.positions]
+        return [guarded(lambda: position_out(x)) for x in engine.positions]
 
     @app.patch("/positions/{position_id}", dependencies=[Depends(authenticated)])
     def modify_position(position_id: str, body: ModifyPositionBody):
