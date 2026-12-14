@@ -1,0 +1,104 @@
+# Service Runbook
+
+## 1. Install
+
+Use Python 3.12 or newer:
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -U pip
+    python -m pip install -e ".[market-data,api]"
+
+Copy the template and generate independent secrets:
+
+    cp .env.example .env
+
+Set:
+- `TRADING_ADMIN_KEY`: random secret, at least 24 characters.
+- `ACCOUNT_KEY_PEPPER`: separate random secret, at least 32 characters.
+- `BIQUOTE_SYMBOLS`: exact tradeable symbols to load.
+- `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
+
+Do not commit `.env`, the SQLite database, account keys, admin keys or peppers.
+
+## 2. Start and stop
+
+Start:
+
+    python -m biquote_trading
+
+Or:
+
+    biquote-trading
+
+Or:
+
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1
+
+The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite.
+
+The service intentionally uses one worker. Do not increase Uvicorn workers or run multiple service instances: the in-memory account engines, quote store and event fanout are process-local.
+
+## 3. Startup validation
+
+Startup fails fast if:
+- either secret is missing or too short;
+- no tradeable symbols are configured;
+- leverage is outside 1–1000;
+- an instrument's effective metadata cannot be fetched or parsed;
+- a tradable instrument has a non-USD profit currency with no configured conversion path to USD;
+- the database cannot be opened.
+
+No contract size, digits, volume range, volume step or FX symbol is guessed.
+
+## 4. Account administration
+
+Create an account:
+
+    curl -X POST http://127.0.0.1:8000/accounts \
+      -H "X-Admin-Key: $TRADING_ADMIN_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"balance":"10000","leverage":100}'
+
+The response contains a one-time `accountKey`. Store it securely and send it as `X-API-Key` for that account. The server stores only an HMAC hash.
+
+Admin key rotation:
+
+    curl -X POST http://127.0.0.1:8000/accounts/ACCOUNT_ID/rotate-key \
+      -H "X-Admin-Key: $TRADING_ADMIN_KEY"
+
+Admin account deletion:
+
+    curl -X DELETE http://127.0.0.1:8000/accounts/ACCOUNT_ID \
+      -H "X-Admin-Key: $TRADING_ADMIN_KEY"
+
+The registry enforces 20 account creations per source IP per UTC day and expires accounts after 30 days without authenticated use. It periodically sweeps expired accounts.
+
+## 5. Runtime behavior
+
+- SignalR Subscribe/Unsubscribe uses one string-array argument.
+- On reconnect, the runtime fetches up to 1,000 ticks from the official per-symbol history endpoint, filters to the last five minutes and replays oldest-first.
+- Every accepted tick is fanned out to all active account engines.
+- Currency/asset pair ticks refresh the shared FXRateBook.
+- Pending fills, SL/TP, margin checks, margin call and stop-out are evaluated locally.
+- The WebSocket endpoint `/ws/events?after=SEQUENCE` replays account events and sends account valuation updates once per second.
+
+## 6. Health and verification
+
+    curl http://127.0.0.1:8000/health
+
+Run deterministic tests:
+
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
+
+Credentialed Biquote REST smoke tests are skipped unless `BIQUOTE_DEMO_KEY` is configured. Live SignalR handshake, raw payload fixtures and production reconnect soak tests remain separate verification gates.
+
+## 7. Production gates
+
+Before public deployment, add:
+- cross-process account locking and event fanout;
+- general per-request rate limiting and abuse controls;
+- metrics, structured audit logging and alerting;
+- backup/restore drills and database retention policy;
+- concurrency/load tests and live SignalR soak tests;
+- reverse-proxy/TLS configuration and trusted-proxy policy for client-IP quotas.
