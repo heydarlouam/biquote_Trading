@@ -31,7 +31,8 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - [ ] Capture sanitized success/error fixtures for every endpoint from live Playground runs.
 - [x] Record one user-supplied observed account-creation response (HTTP 201) as a sanitized fixture; account key and identifiers redacted.
 - [x] Distinguish human API reference/Playground Demo Trading routes from the public Swagger OAS surface.
-- [x] Prepare a disposable-account black-box runbook with endpoint order, safety rules, probes and fixture schema; live account/baseline capture remains pending.
+- [x] Prepare a disposable-account black-box runbook with endpoint order, safety rules, probes and fixture schema.
+- [x] Add an automated read-only API smoke suite and manual GitHub Actions workflow for the existing demo account; first live workflow run and evidence review pending.
 - [ ] Verify precision, rounding and currency conversion.
 - [ ] Verify validation boundaries and concurrency/event ordering.
 - [ ] Verify inactivity expiry and account/IP limits.
@@ -107,6 +108,7 @@ Checkboxes are completed only when acceptance criteria and evidence are recorded
 - 2026-12-14 — Initial discovery summary and documentation structure.
 - 2026-12-14 — Reviewed official Demo Trading reference, Playground inventory, SDK v0.4.0 release notes, Python/JavaScript client implementations and types, and demo-trade example. Runtime implementation and live black-box verification remain pending.
 - 2026-12-14 — Opened the complete live Swagger JSON (2,681 lines); confirmed Demo Trading paths and request schemas are present. Corrected the earlier search-snippet interpretation. Remaining Phase 0 work is raw snapshot archival and live fixture/behavior capture.
-- 2026-12-14 — Added docs/BLACK_BOX_RUNBOOK.md with a safe disposable-account procedure, all Demo Trading operations, boundary/risk/realtime probes and a sanitized fixture format. No demo account was created and no live mutation was performed.
+- 2026-12-14 — Added docs/BLACK_BOX_RUNBOOK.md with a disposable-account procedure, all Demo Trading operations, boundary/risk/realtime probes and a sanitized fixture format. A user-created demo account was subsequently captured; no live trading mutation was performed.
+- 2026-12-14 — Added a standard-library read-only API smoke suite and a manual GitHub Actions workflow targeting the existing demo account. Tests are implemented but awaiting the first live run; no account mutations are part of this workflow.
 
 **Workflow:** after each reviewed section, update checkboxes/evidence/CHANGELOG, then commit and push. Code written without passing tests is not completion.
