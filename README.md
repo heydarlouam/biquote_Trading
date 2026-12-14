@@ -2,17 +2,31 @@
 
 Python implementation intended to reproduce Biquote Demo Trading's publicly documented and experimentally verified behavior. The project owns its own accounts, balances, orders, positions, history and execution state; Biquote is the market-data source and behavioral reference.
 
-> Status: Decimal-safe domain and valuation core plus a SignalR market-data adapter are implemented. Account persistence, order execution and API service remain pending.
+> Status: Decimal-safe domain, quote ingestion, instrument/FX catalogue, account aggregate and in-process order/position/risk engine are implemented. Durable persistence, HTTP API and live SignalR conformance remain release gates.
 
-## Implemented foundation
-- Immutable instrument, quote and position models with Decimal-only financial inputs.
-- Instrument volume bounds and step validation.
-- Executable close-side pricing: Buy positions at Bid, Sell positions at Ask.
-- Margin, floating P/L, equity, free margin and margin-level calculations with explicit FX inputs.
-- Thread-safe latest-quote store, source timestamp validation and dynamic stale detection.
-- Biquote SignalR tick client with reconnect resubscription, subscription-state handling and injectable history backfill.
+## Implemented
+
+- Immutable Decimal-safe instrument, quote and position models.
+- Instrument metadata catalogue with provenance and no invented contract defaults.
+- Explicit, freshness-aware FX conversion graph (direct, inverse and triangulated rates).
+- Account aggregate with leverage, stop-out and margin-call settings.
+- Market Buy/Sell execution at Ask/Bid; pending Limit/Stop triggers use the documented executable side.
+- Partial/full close validation, realized P/L, history and ordered trade events.
+- SL/TP evaluation with stop-loss priority.
+- Margin checks, margin-call notification, largest-loss-first stop-out and negative-balance reset.
+- Idempotency-key handling for order placement and close operations within a running process.
+- Thread-safe Biquote SignalR adapter with reconnect resubscription and injectable history backfill.
+
+## Important boundaries
+
+- Instrument values must come from a trusted catalogue response; the engine does not seed guessed contract sizes or volume limits.
+- FX rates must be supplied and fresh. Missing conversion paths fail rather than silently assuming a rate.
+- Stop-out tie-breaks, rounding and some edge conditions still need black-box verification.
+- Current engine state is in-memory. It is not crash-durable until the SQLite/PostgreSQL persistence adapter is completed.
+- The SignalR adapter uses a fake transport in automated tests; live Subscribe signature and raw payload conformance are still unverified.
 
 ## Documentation
+
 - [Roadmap](ROADMAP.md)
 - [Behavioral specification](docs/BIQUOTE_DEMO_TRADING_SPEC.md)
 - [Market data adapter design and evidence](docs/MARKET_DATA_ADAPTER.md)
@@ -25,22 +39,14 @@ Python implementation intended to reproduce Biquote Demo Trading's publicly docu
 - [Changelog](CHANGELOG.md)
 
 ## Install and test
-Core only:
-
-    python -m pip install -e .
-
-With SignalR transport:
 
     python -m pip install -e ".[market-data]"
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Run local domain and market-data tests:
-
-    PYTHONPATH=src python -m unittest discover -s tests -p "test_domain_*.py" -v
-    PYTHONPATH=src python -m unittest discover -s tests -p "test_market_data.py" -v
-
-The manual API smoke workflow separately performs read-only GET checks against an existing Demo account. The SignalR adapter's current automated tests use a fake transport; live hub payload/Subscribe conformance is still an explicit integration gate.
+The read-only live API smoke workflow is separate and requires an existing Demo account input. Never commit account keys or credentials.
 
 ## Principles
+
 1. Label evidence as DOCUMENTED, SDK, OBSERVED, INFERRED or UNKNOWN.
 2. Never check a task complete without passing tests.
 3. Use decimal-safe financial arithmetic and explicit rounding rules.
