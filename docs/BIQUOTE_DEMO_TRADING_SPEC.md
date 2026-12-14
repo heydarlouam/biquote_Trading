@@ -105,3 +105,30 @@ Reconfirm every limit/default and HTTP status mapping against current server res
 10. Current SDK version and data redistribution terms.
 
 Implement trading locally. Biquote is the market-data source and reference, not the production ledger. Do not claim compatibility until endpoint and black-box tests pass.
+
+## 11. Additional findings from SDK v0.4.0 and current official reference
+
+- Official SDK release inspected: 0.4.0, dated 2026-11-27. Upstream tree commit: c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
+- Account creation and order placement return HTTP 201. Account deletion returns HTTP 204 with no body.
+- Reset clears positions, pending orders and history, then restores starting balance or applies supplied balance.
+- Updating account settings is refused if the change would place the account immediately into stop-out. Changing leverage re-margins existing positions.
+- Pending order modify: omitted price/volume preserve current values; omitted stopLoss/takeProfit clear those values.
+- Position modify: stopLoss/takeProfit are replacement fields; omission clears the omitted stop.
+- closeAll only closes positions whose markets are currently quoting.
+- Partial close must close a valid volume and leave a valid remaining volume for that instrument.
+- Instrument response includes contractSize, profitCurrency, minVolume, volumeStep, maxVolume, digits, source, tradable, leverage and marginPerLot. Profit is converted from instrument quote currency to USD using a live rate; missing conversion means instrument_not_tradable.
+- Source values for contract metadata: config, broker, catalogue, default. Documented defaults: XAU 100 oz/lot; XAG 5,000 units/lot; FX pairs 100,000 units/lot; other default instruments 1 unit/lot. Broker-specific values override defaults where available.
+- Stop-out closes the position with the largest loss and repeats until recovery. At stopOutLevel 0, positions remain open until equity is gone.
+- Negative balance protection applies after all positions are closed; balance resets to zero and a negative_balance_reset event is sent, while history preserves the real loss.
+- SDK TypeScript type declares deal reason reset, while human reference lists user/stop_loss/take_profit/stop_out. This is a type/documentation discrepancy; runtime behavior must be probed.
+
+## 12. SignalR delivery caveats
+- Tick updates fire only when bid or ask changes; no-change updates are suppressed.
+- Updates are sampled, can arrive multiple times per second, and timestamp precision is whole seconds.
+- There are no sequence numbers; older updates may be dropped under load.
+- After reconnect, clients must resubscribe and backfill short gaps from the symbol tick-history endpoint.
+- Tick subscription seeding includes a subscription-state event with open/closed/unknown state according to the SDK changelog.
+- Account subscription uses SubscribeAccount(accountKey), ReceiveTrade and ReceiveAccount. Account snapshots are approximately once per second; clients must subscribe again after reconnect.
+
+## 13. SDK implementation notes
+The Python client is a thin requests.Session wrapper with configurable base URL, optional X-API-Key and 10-second default timeout. BiquoteError exposes status, path, code and detail. Account-scoped calls send X-Demo-Key. The JavaScript package uses global fetch, has zero declared runtime dependencies and requires Node >=18. The SDK does not implement a local matching engine or account SignalR consumer.
