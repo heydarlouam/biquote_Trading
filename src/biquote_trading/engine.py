@@ -158,7 +158,12 @@ class TradingEngine:
                 self._emit("order_placed", pending.order_id, symbol=request.instrument.symbol, status="pending")
                 result = pending
             else:
-                result = self._open(request, quote, reason="market", idempotency_key=idempotency_key)
+                try:
+                    result = self._open(request, quote, reason="market", idempotency_key=idempotency_key)
+                except (ValueError, LookupError) as exc:
+                    self._emit("order_rejected", request.instrument.symbol,
+                               reason=self._rejection_reason(exc))
+                    raise
             if idempotency_key:
                 self._persist_snapshot()
             return result
@@ -182,7 +187,6 @@ class TradingEngine:
             conversion_rates={p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency) for p in self._positions.values()},
         )
         if metrics.free_margin < required:
-            self._emit("order_rejected", request.instrument.symbol, reason="insufficient_margin")
             raise ValueError("insufficient_margin: available free margin is too low")
         position = Position(request.instrument, request.side, request.volume, price, self.account.settings.leverage)
         opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit)
@@ -203,9 +207,27 @@ class TradingEngine:
             self._emit("order_cancelled", order_id)
             return cancelled
 
+    @staticmethod
+    def _rejection_reason(exc: Exception) -> str:
+        message = str(exc)
+        if "limit_reached" in message:
+            return "limit_reached"
+        if "insufficient_margin" in message:
+            return "insufficient_margin"
+        if "instrument_not_tradable" in message or isinstance(exc, LookupError):
+            return "instrument_not_tradable"
+        if "invalid_stops" in message:
+            return "invalid_stops"
+        if "market_closed" in message:
+            return "market_closed"
+        if "invalid_price" in message:
+            return "invalid_price"
+        return "invalid_request"
+
     def process_quote(self, quote: Quote) -> None:
         """Evaluate pending entries, SL/TP, margin-call and stop-out for one symbol."""
         with self._lock:
+            self._ensure_active()
             self._latest_quotes[quote.symbol] = quote
             for order_id, order in tuple(self._pending.items()):
                 if pending_triggered(order.request, quote):
@@ -213,8 +235,7 @@ class TradingEngine:
                     try:
                         opened = self._open(order.request, quote, reason="pending")
                     except (ValueError, LookupError) as exc:
-                        reason = "limit_reached" if "limit" in str(exc) else "insufficient_margin"
-                        self._emit("order_rejected", order_id, reason=reason)
+                        self._emit("order_rejected", order_id, reason=self._rejection_reason(exc))
                     else:
                         self._emit("order_filled", order_id, position_id=opened.position_id)
             for position_id, opened in tuple(self._positions.items()):
