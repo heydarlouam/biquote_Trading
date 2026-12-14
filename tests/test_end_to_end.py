@@ -198,7 +198,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(refreshed[0]["profit"], "40.00")
             self.assertEqual(client.get("/api/demo/account", headers=auth).json()["openPositions"], 1)
 
-    def test_margin_call_and_stop_out_close_losing_position(self):
+    def test_margin_call_stop_out_and_negative_balance_protection_path(self):
         app, connection = self.build_app()
         with TestClient(app) as client:
             _account_id, key = self.create_account(client)
@@ -211,16 +211,17 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             self.assertEqual(opened.status_code, 201, opened.text)
             self.assertEqual(len(client.get("/api/demo/positions", headers=auth).json()), 1)
 
-            connection.emit_tick("XAUUSD", "2018", "2019", 2)
+            connection.emit_tick("XAUUSD", "1900", "1901", 2)
             self.assertEqual(client.get("/api/demo/positions", headers=auth).json(), [])
             history = client.get("/api/demo/history", headers=auth).json()
             self.assertEqual(history[0]["reason"], "stop_out")
             account = client.get("/api/demo/account", headers=auth).json()
             self.assertEqual(account["openPositions"], 0)
-            self.assertLess(D(account["balance"]), D("1000"))
+            self.assertEqual(account["balance"], "0.00")
             events = [event.event_type for event in app.state.trading_registry.get_engine(key).events]
             self.assertIn("margin_call", events)
             self.assertIn("stop_out", events)
+            self.assertIn("negative_balance_reset", events)
 
 
 if __name__ == "__main__":
