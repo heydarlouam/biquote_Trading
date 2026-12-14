@@ -19,12 +19,13 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 ## Implemented milestones
 
 - [x] Instrument catalogue with metadata provenance and atomic refresh.
+- [x] Enforce instrument-specific price precision for pending prices and SL/TP without rounding.
 - [x] Explicit FX graph with inverse/triangulated conversion and freshness checks.
-- [x] Local account aggregate and settings validation.
+- [x] Local account aggregate and settings validation, including the documented USD 10,000,000 starting-balance cap on create and reset.
 - [x] Account settings update with open-position re-margining and stop-out guard.
 - [x] Market Buy/Sell execution at Ask/Bid.
 - [x] Limit/Stop pending-order triggers using executable quote sides.
-- [x] Margin availability checks and insufficient-margin rejection.
+- [x] Margin availability checks and single, reason-accurate order-rejection events.
 - [x] Pending-order modification/cancellation and configured order/position caps.
 - [x] Full/partial close with valid remainder checks and realized P/L.
 - [x] SL/TP evaluation with stop-loss priority and close-all for quoting markets.
