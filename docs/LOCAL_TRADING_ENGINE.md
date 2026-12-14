@@ -75,10 +75,11 @@ For a multi-account service:
     app = create_app(None, quote_store, instrument_catalogue,
                      registry=registry, admin_key=os.environ["TRADING_ADMIN_KEY"])
 
-All endpoints except /health require X-API-Key. The app supports both single-account mode (one service API key) and registry-backed multi-account mode. In multi-account mode, POST /accounts is protected by X-Admin-Key and creates a one-time account key; all account routes resolve X-API-Key through AccountRegistry. The registry stores only HMAC hashes of account keys. Admins can rotate a key or revoke/delete an account.
+Trading routes accept X-API-Key or the Biquote-compatible X-Demo-Key. The app supports single-account mode and registry-backed multi-account mode. In multi-account mode, POST /accounts is protected by X-Admin-Key and creates a one-time account key; all account routes resolve the key through AccountRegistry. The registry stores only HMAC hashes of account keys. Admins can rotate a key or revoke/delete an account. The service factory applies an exact TRADING_CORS_ORIGINS allowlist to browser REST requests and WebSocket Origin validation; wildcard origins are rejected.
 
 Implemented routes:
-- GET /health
+- GET /health (liveness)
+- GET /ready (requires fresh quotes for all configured feed symbols)
 - POST /accounts (admin key, registry mode)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)
@@ -92,9 +93,10 @@ Implemented routes:
 - POST /positions/{position_id}/close
 - POST /positions/close-all
 - GET /history
-- WebSocket /ws/events?after=SEQUENCE (account-key authenticated; replays events with larger sequence values)
+- POST /ws/ticket (authenticated; returns a single-use ticket valid for 30 seconds)
+- WebSocket /ws/events?after=SEQUENCE (native clients may use account-key headers; browser clients use the ticket query parameter and an allowed Origin)
 
-Financial numbers are accepted as decimal strings. Order placement and position close support Idempotency-Key. The API intentionally does not invent an instrument catalogue or FX feed; those must be injected by the host application.
+The `/api/demo` route prefix aliases the local routes. Financial numbers accept decimal strings and JSON numbers; decimal strings are recommended for exact client-side handling. Order placement and position close support Idempotency-Key. Browser clients first POST `/ws/ticket` with X-Demo-Key, then connect to `/ws/events?ticket=...`; the ticket is one-use and expires after 30 seconds. Redact ticket query strings in reverse-proxy access logs. The API intentionally does not invent an instrument catalogue or FX feed; those must be injected by the host application.
 
 ## Operational wiring
 
@@ -106,7 +108,7 @@ The host application is responsible for:
 5. creating the FastAPI app and protecting the admin key/account-key pepper in secret storage;
 6. closing SQLiteStateStore cleanly at shutdown.
 
-An environment-driven single-worker ASGI service and CLI now assemble the catalogue, SQLite registry, shared market-data runtime and authenticated FastAPI app. Cross-process WebSocket fanout, bounded event retention, general request throttling, deployment readiness/metrics and production soak tests remain integration tasks.
+An environment-driven single-worker ASGI service and CLI assemble the catalogue, SQLite registry, shared market-data runtime and authenticated FastAPI app. Cross-process WebSocket fanout, bounded event retention, general request throttling, metrics and production soak tests remain integration tasks.
 
 ## Verification
 
