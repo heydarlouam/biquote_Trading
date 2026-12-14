@@ -1,5 +1,13 @@
 # Conformance Test Matrix
 
+## Core user and balance management
+- [x] Admin creates an account with an initial virtual balance.
+- [x] Admin credits or debits an existing account without resetting its positions or history.
+- [x] Debit cannot reduce the balance below zero.
+- [x] Balance adjustments are persisted as sequenced account events.
+- Implementation: `tests/test_admin_balance.py`.
+
+
 Check a scenario only after an automated test exists, passes, and its result is recorded. Initial expectations are provisional until verified against the reference.
 
 ## Read-only live API smoke tests
