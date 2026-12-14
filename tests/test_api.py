@@ -53,7 +53,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "UNKNOWN", "side": "buy", "type": "market", "volume": "0.1"
         })
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 400)
 
 
 
@@ -66,6 +66,9 @@ class ApiTests(unittest.TestCase):
             event = websocket.receive_json()
             self.assertEqual(event["event_type"], "position_opened")
             self.assertEqual(event["sequence"], 1)
+            account_event = websocket.receive_json()
+            self.assertEqual(account_event["type"], "ReceiveAccount")
+            self.assertEqual(account_event["account"]["balance"], "1000")
 
     def test_close_all_endpoint(self):
         placed = self.client.post("/orders", headers=self.headers, json={
@@ -98,6 +101,23 @@ class ApiTests(unittest.TestCase):
         reset = self.client.post("/account/reset", headers=self.headers, json={})
         self.assertEqual(reset.status_code, 200, reset.text)
         self.assertEqual(reset.json()["balance"], "1000")
+
+
+    def test_invalid_stops_return_400(self):
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1",
+            "stop_loss": "2005"
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("invalid_stops", response.json()["detail"])
+
+    def test_market_closed_returns_409(self):
+        self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"),
+                                 datetime.now(timezone.utc), market_state="closed"))
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 409)
 
     def test_invalid_decimal_string_returns_422(self):
         response = self.client.post("/orders", headers=self.headers, json={
