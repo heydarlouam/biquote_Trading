@@ -15,7 +15,7 @@ Milestone: Domain and market-data foundation
 - Thread-safe latest-quote store with dynamic stale checks and source timestamp ordering protection.
 - Subscription-state market status updates.
 - SignalR client registration, automatic reconnect, resubscription and injectable backfill hook.
-- Domain tests and mocked market-data/SignalR tests are included in main-branch CI.
+- Domain tests (13) and mocked market-data/SignalR tests (16) pass in GitHub Actions: 29/29 total.
 
 ## Not yet verified against live Biquote
 - Exact SignalR Subscribe argument signature (current implementation invokes Subscribe(symbol)).
