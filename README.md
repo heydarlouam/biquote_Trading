@@ -51,6 +51,16 @@ The registry enforces 20 account creations per IP per UTC day and expires accoun
 
 **Deployment boundary:** run one application worker. SQLite snapshots and account engine locks are currently process-local; multiple Uvicorn workers or multiple service instances are not safe until cross-process transaction locking and event fanout are implemented. Cross-process replay, general per-request throttling, audit logging and production monitoring remain release gates.
 
+## Docker quick start
+
+After creating and editing `.env` from `.env.example`:
+
+    docker compose up -d --build
+    docker compose ps
+    docker compose logs -f trading
+
+The image runs as a non-root user and persists SQLite data in the `trading-data` volume. The host port is bound to loopback; place a TLS reverse proxy in front of it for remote access. Keep one service replica until cross-process state and event coordination are implemented. See [the service runbook](docs/SERVICE_RUNBOOK.md) for deployment and recovery steps.
+
 ## HTTP routes
 
 - GET /health (liveness)
@@ -96,4 +106,4 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest CI discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
+Latest CI discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped because BIQUOTE_DEMO_KEY was not configured. CI also validates Docker Compose and builds the production image. See docs/TEST_MATRIX.md for the run link. Live smoke tests are skipped when the key is absent.
