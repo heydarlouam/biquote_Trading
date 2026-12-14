@@ -17,3 +17,8 @@
 - Corrected the earlier incomplete search-snippet interpretation.
 - Documented generic response-schema gaps and HTTP status conflicts between Swagger and human reference.
 - Added docs/OPENAPI_REVIEW.md and linked it from README.
+
+## 2026-12-14 — Black-box preparation
+- Corrected the research register and roadmap to reflect full Swagger JSON inspection: Demo Trading paths are present.
+- Added a disposable-account black-box runbook covering all Demo Trading operations, authentication, volume boundaries, execution, valuation, risk, realtime and sanitized fixtures.
+- Linked the runbook from README. No account was created and no live trading mutation was executed.
