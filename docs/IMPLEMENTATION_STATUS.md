@@ -22,7 +22,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Multi-account registry with generated one-time API keys stored only as HMAC hashes.
 - Per-IP account creation quota, 30-day inactivity expiry, admin key rotation and account revocation.
 - Admin-only account creation and registry-backed per-account authenticated FastAPI routes, with local `/api/demo` compatibility aliases and `X-Demo-Key`/`X-API-Key` trading authentication.
-- Account-scoped WebSocket event delivery with sequence-based replay.
+- Account-scoped WebSocket event delivery with sequence-based replay, short-lived one-time browser tickets and strict WebSocket Origin checks.
 - Biquote tick normalization, quote store and SignalR reconnect/resubscription adapter with configurable REST history base URL and timeout.
 - TradingRuntime fanning feed ticks out to every active registered account, including accounts created after feed startup, for pending-order fills, SL/TP processing, risk evaluation and live FX updates.
 - Environment-driven service factory, ASGI import target, single-worker CLI, lifecycle-managed feed/store, `.env.example` configuration, feed-aware `/ready` endpoint and explicit REST/WebSocket browser-origin allowlist.
@@ -53,4 +53,4 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
     python -m pip install -e ".[market-data,api]"
     PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py" -v
 
-Latest GitHub Actions run: 109 tests discovered, 102 passed and 7 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49234337671. Credentialed live smoke tests remain separate.
+Latest GitHub Actions run: 115 tests discovered, 107 passed and 8 opt-in live-smoke tests skipped because their live flags/secrets were not configured; Docker Compose validation and image build also passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49235198469. Credentialed live smoke tests remain separate.
