@@ -19,6 +19,7 @@
 - Added a non-root Docker image, persistent single-worker Docker Compose service and CI validation of Compose configuration and image build.
 - Applied the configured Biquote base URL, HTTP timeout and quote freshness window to reconnect history backfill.
 - Added explicit CORS origin allowlisting for REST and WebSocket clients; unlisted browser origins are rejected and wildcard origins are not accepted.
+- Added authenticated, single-use 30-second WebSocket tickets so browser clients can connect without setting custom WebSocket headers; ticket values are hashed in memory and responses are no-store.
 - Classified account-creation balance-limit violations as invalid requests (HTTP 400) instead of generic validation failures.
 - Documented the single-worker deployment boundary while SQLite state and account locks remain process-local.
 - Latest CI run discovered 108 tests: 102 passed and 6 credentialed live-smoke tests skipped without `BIQUOTE_DEMO_KEY`.
