@@ -53,9 +53,10 @@ class SQLiteStateStore:
                 ON account_creation_events(ip_hash, created_at);
         """)
         try:
-            self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
+            self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT")
         except sqlite3.OperationalError:
             pass
+        self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
 
     def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object]) -> None:
         payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
@@ -142,7 +143,7 @@ class SQLiteStateStore:
     def expired_account_ids(self, inactive_days: int = 30) -> tuple[str, ...]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT account_id FROM account_credentials WHERE revoked=0 AND last_used_at < datetime('now', ?)",
+                "SELECT account_id FROM account_credentials WHERE revoked=0 AND julianday(last_used_at) < julianday('now', ?)",
                 (f"-{inactive_days} days",),
             ).fetchall()
         return tuple(row[0] for row in rows)
