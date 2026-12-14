@@ -86,6 +86,8 @@ The registry enforces 20 account creations per source IP per UTC day and expires
 - Currency/asset pair ticks refresh the shared FXRateBook.
 - Pending fills, SL/TP, margin checks, margin call and stop-out are evaluated locally.
 - The WebSocket endpoint `/ws/events?after=SEQUENCE` replays account events and sends account valuation updates once per second.
+- Native clients may authenticate the socket with `X-API-Key` or `X-Demo-Key`. Browser clients first POST `/ws/ticket` with the account key, then connect to `/ws/events?ticket=...`; the ticket is single-use and expires after 30 seconds.
+- Redact WebSocket query strings from reverse-proxy access logs because they may contain the short-lived ticket.
 
 ## 6. Health and verification
 
