@@ -44,7 +44,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.responses import JSONResponse, Response
-        from pydantic import BaseModel, ConfigDict, StrictStr
+        from pydantic import BaseModel, ConfigDict, Field, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
 
@@ -63,8 +63,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class CreateAccountBody(StrictBody):
         balance: StrictStr | None = None
         leverage: int = 100
-        stop_out_level: StrictStr = "50"
-        margin_call_level: StrictStr = "100"
+        stop_out_level: StrictStr = Field(default="50", alias="stopOutLevel")
+        margin_call_level: StrictStr = Field(default="100", alias="marginCallLevel")
         name: str | None = None
         currency: str = "USD"
 
@@ -74,19 +74,19 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         type: Literal["market", "limit", "stop"] = "market"
         volume: StrictStr
         price: StrictStr | None = None
-        stop_loss: StrictStr | None = None
-        take_profit: StrictStr | None = None
+        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
         comment: str = ""
 
     class ModifyOrderBody(StrictBody):
         price: StrictStr | None = None
         volume: StrictStr | None = None
-        stop_loss: StrictStr | None = None
-        take_profit: StrictStr | None = None
+        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
 
     class ModifyPositionBody(StrictBody):
-        stop_loss: StrictStr | None = None
-        take_profit: StrictStr | None = None
+        stop_loss: StrictStr | None = Field(default=None, alias="stopLoss")
+        take_profit: StrictStr | None = Field(default=None, alias="takeProfit")
 
     class ClosePositionBody(StrictBody):
         volume: StrictStr | None = None
@@ -96,8 +96,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     class UpdateAccountBody(StrictBody):
         leverage: int | None = None
-        stop_out_level: StrictStr | None = None
-        margin_call_level: StrictStr | None = None
+        stop_out_level: StrictStr | None = Field(default=None, alias="stopOutLevel")
+        margin_call_level: StrictStr | None = Field(default=None, alias="marginCallLevel")
         name: str | None = None
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
@@ -247,21 +247,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.get("/instruments")
     def list_instruments():
-        return [{"symbol": x.instrument.symbol, "contract_size": str(x.instrument.contract_size),
-                 "profit_currency": x.instrument.profit_currency, "min_volume": str(x.instrument.min_volume),
-                 "volume_step": str(x.instrument.volume_step), "max_volume": str(x.instrument.max_volume),
+        return [{"symbol": x.instrument.symbol, "contractSize": str(x.instrument.contract_size),
+                 "profitCurrency": x.instrument.profit_currency, "minVolume": str(x.instrument.min_volume),
+                 "volumeStep": str(x.instrument.volume_step), "maxVolume": str(x.instrument.max_volume),
                  "digits": x.instrument.digits, "source": x.source, "tradable": x.tradable,
-                 "leverage": x.leverage, "margin_per_lot": str(x.margin_per_lot) if x.margin_per_lot is not None else None}
+                 "leverage": x.leverage, "marginPerLot": str(x.margin_per_lot) if x.margin_per_lot is not None else None}
                 for x in catalogue.list()]
 
     @app.get("/instruments/{symbol}")
     def get_instrument(symbol: str):
         item = guarded(lambda: catalogue.get(symbol))
         i = item.instrument
-        return {"symbol": i.symbol, "contract_size": str(i.contract_size), "profit_currency": i.profit_currency,
-                "min_volume": str(i.min_volume), "volume_step": str(i.volume_step), "max_volume": str(i.max_volume),
+        return {"symbol": i.symbol, "contractSize": str(i.contract_size), "profitCurrency": i.profit_currency,
+                "minVolume": str(i.min_volume), "volumeStep": str(i.volume_step), "maxVolume": str(i.max_volume),
                 "digits": i.digits, "source": item.source, "tradable": item.tradable,
-                "leverage": item.leverage, "margin_per_lot": str(item.margin_per_lot) if item.margin_per_lot is not None else None}
+                "leverage": item.leverage, "marginPerLot": str(item.margin_per_lot) if item.margin_per_lot is not None else None}
 
     @app.post("/orders", status_code=201, dependencies=[Depends(authenticated)])
     def place_order(body: PlaceOrderBody, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
