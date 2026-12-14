@@ -44,6 +44,9 @@ class SQLitePersistenceTests(unittest.TestCase):
             self.assertEqual(recovered.close(opened.position_id, quote("2010", "2011"),
                                              idempotency_key="close-1"), closed)
             self.assertEqual(recovered_account.balance, expected_balance)
+            self.assertEqual(recovered_account.initial_balance, D("1000"))
+            recovered.reset()
+            self.assertEqual(recovered_account.balance, D("1000"))
             reopened_store.close()
 
     def test_snapshot_is_written_atomically_with_event(self):
