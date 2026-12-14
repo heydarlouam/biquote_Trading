@@ -7,11 +7,19 @@ from enum import StrEnum
 ZERO = Decimal("0")
 
 def decimal_value(value, *, field):
+    code = "invalid_volume" if "volume" in field else (
+        "invalid_price" if field in {"price", "entry_price", "exit_price"} else (
+            "invalid_stops" if field in {"stop_loss", "take_profit"} else "invalid_request"
+        )
+    )
     if isinstance(value, float):
-        raise TypeError(f"{field} must not be supplied as float; use Decimal or str")
-    result = value if isinstance(value, Decimal) else Decimal(value)
+        raise TypeError(f"{code}: {field} must not be supplied as float; use Decimal or str")
+    try:
+        result = value if isinstance(value, Decimal) else Decimal(value)
+    except (ValueError, TypeError, ArithmeticError) as exc:
+        raise ValueError(f"{code}: {field} must be a valid decimal") from exc
     if not result.is_finite():
-        raise ValueError(f"{field} must be finite")
+        raise ValueError(f"{code}: {field} must be finite")
     return result
 
 class Side(StrEnum):
