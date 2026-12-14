@@ -4,7 +4,11 @@ The transport is deliberately thin: all mutations delegate to TradingEngine.
 Numeric financial values are normalized to Decimal; decimal strings are recommended when clients need exact representation.
 """
 import asyncio
+import hashlib
 import hmac
+import secrets
+import time
+from threading import RLock
 from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from typing import Literal
@@ -198,6 +202,53 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=status, detail=message) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    ws_ticket_lock = RLock()
+    ws_tickets: dict[str, tuple[str, float]] = {}
+    ws_ticket_ttl = 30.0
+
+    def issue_ws_ticket(current_engine):
+        raw_ticket = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
+        account_id = current_engine.account.account_id
+        now = time.monotonic()
+        with ws_ticket_lock:
+            expired = [key for key, (_, deadline) in ws_tickets.items() if deadline <= now]
+            for key in expired:
+                ws_tickets.pop(key, None)
+            if len(ws_tickets) >= 4096:
+                raise HTTPException(status_code=503, detail="websocket_ticket_capacity")
+            ws_tickets[digest] = (account_id, now + ws_ticket_ttl)
+        return raw_ticket
+
+    def consume_ws_ticket(raw_ticket: str):
+        digest = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
+        now = time.monotonic()
+        with ws_ticket_lock:
+            entry = ws_tickets.pop(digest, None)
+        if entry is None:
+            return None
+        account_id, deadline = entry
+        if deadline <= now:
+            return None
+        if registry is not None:
+            try:
+                return registry.get_engine_by_id(account_id)
+            except KeyError:
+                return None
+        if engine.account.account_id != account_id or engine._deleted:
+            return None
+        return engine
+
+    @app.post("/ws/ticket")
+    @app.post("/api/demo/ws/ticket")
+    def create_ws_ticket(_=Depends(authenticated)):
+        current_engine = engine.current if registry is not None else engine
+        raw_ticket = issue_ws_ticket(current_engine)
+        return JSONResponse(
+            content={"ticket": raw_ticket, "expiresInSeconds": int(ws_ticket_ttl)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     def quote_snapshot():
         return quote_store.snapshot()
@@ -425,11 +476,18 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
         origin = websocket.headers.get("origin")
-        if origin and origin not in (cors_origins or ()):
+        if cors_origins is not None and origin and origin not in cors_origins:
             await websocket.close(code=1008)
             return
         key = websocket.headers.get("X-API-Key") or websocket.headers.get("X-Demo-Key")
-        if registry is not None:
+        raw_ticket = websocket.query_params.get("ticket")
+        if raw_ticket:
+            event_engine = consume_ws_ticket(raw_ticket)
+            if event_engine is None:
+                await websocket.close(code=4401)
+                return
+            key = None
+        elif registry is not None:
             try:
                 event_engine = registry.get_engine(key or "")
             except (KeyError, RuntimeError):
@@ -460,7 +518,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 now = asyncio.get_running_loop().time()
                 if registry is not None and now - last_account_touch >= 60.0:
                     try:
-                        registry.get_engine(key or "")
+                        if key:
+                            registry.get_engine(key)
+                        else:
+                            registry.touch_account(event_engine.account.account_id)
                     except KeyError:
                         break
                     last_account_touch = now
