@@ -1,47 +1,50 @@
 # Market Data Adapter — Design and Evidence
 
-**Status:** Implemented with mocked transport tests; live SignalR handshake and payload conformance remain unverified.  
-**Branch:** main  
-**Biquote SDK reference:** 0.4.0, upstream commit `c781a2cf9ce636c3f3fc0bfd43bef14fc314411f`.
+Status: Implemented against the current official REST/SignalR contract; live hub handshake and raw payload conformance remain unverified.
+Branch: main
+Official reference: https://biquote.io/docs/
 
 ## Source-backed contract
 
-The project specification records the Biquote tick hub as `https://biquote.io/hubs/tick`. The documented client method is `Subscribe`; documented server events are:
-- `ReceiveTick`
-- `ReceiveSubscriptionState`
+- Tick hub: https://biquote.io/hubs/tick
+- Client method: Subscribe(symbols: string[]), with the configured symbol list passed as one array argument.
+- Unsubscribe method: Unsubscribe(symbols: string[]).
+- Tick server event: ReceiveTick.
+- REST history: GET https://biquote.io/api/{symbol}/history?count=1000. The documented count range is 1–1000; records are oldest first and the last record is the newest.
 
-The SDK changelog states that a new subscription is seeded with the last known quote and a subscription-state event indicating `open`, `closed` or `unknown`. Tick updates are emitted when Bid or Ask changes, are sampled, can arrive multiple times per second, and have whole-second timestamp precision. The feed has no sequence numbers; updates can be dropped under load. Reconnect requires resubscription and a short history backfill.
+The current tick model includes symbol, bid, ask, mid, timestamp, marketState, stale, quoteAgeSeconds and lastQuoteAt. Source timestamps have whole-second precision and there are no sequence numbers. Reconnect therefore resubscribes and backfills recent history.
 
-The SDK's REST `BiquoteTick` shape includes `symbol`, `bid`, `ask`, `mid`, `timestamp`, `marketState`, `stale`, `quoteAgeSeconds` and `lastQuoteAt`. The SignalR event payload is expected to share the tick fields, but a captured SignalR payload fixture is not yet available.
+The legacy SDK documentation also described ReceiveSubscriptionState. The adapter keeps an optional handler for this event, but does not depend on it because it is not part of the current public hub contract.
 
 ## Implemented
 
-- `normalize_tick`: validates symbol, Bid/Ask, timezone-aware timestamp and stale metadata.
-- `QuoteStore`: thread-safe latest quote store with dynamic stale checks.
+- normalize_tick: validates symbol, Bid/Ask, timezone-aware timestamp and stale metadata.
+- QuoteStore: thread-safe latest quote store with a five-minute stale/closed threshold.
 - Strictly older source timestamps are rejected; equal timestamps are accepted because source timestamp precision is only one second.
-- Subscription-state events update the stored quote's market state.
-- `BiquoteTickClient`: registers handlers, subscribes configured symbols, resubscribes on reconnect and supports an injected backfill callback.
-- SignalR dependency is optional: `pip install -e ".[market-data]"`.
-- Default transport uses `signalrcore` with automatic reconnect. Reconnect is configured with unlimited attempts; each open event resends subscriptions.
+- BiquoteTickClient: subscribes all symbols in one string-array invocation, unsubscribes on stop and resubscribes on reconnect.
+- BiquoteHistoryBackfill: fetches up to 1,000 historical ticks, filters to the reconnect cursor and the last five minutes, and returns them oldest first.
+- TradingRuntime: routes accepted quotes into pending-order fills, SL/TP checks and account risk evaluation.
+- SignalR dependency is optional: pip install -e ".[market-data]".
+- Default transport uses signalrcore with automatic reconnect and unlimited attempts.
 
-## Explicitly unresolved / not guessed
+## Still unverified
 
-1. The exact SignalR `Subscribe` argument contract has not been captured from a live hub. The implementation currently invokes `Subscribe(symbol)` once per configured symbol; treat this as an integration assumption until verified.
-2. The exact `ReceiveTick` and `ReceiveSubscriptionState` payloads have not been archived from a live connection.
-3. The REST tick-history/backfill route is not identified in the captured specification. No endpoint is hardcoded; inject a `backfill(symbol, since)` callback returning normalized tick-shaped mappings.
-4. No live SignalR integration test has been run from CI yet.
+1. Live SignalR handshake and actual Python signalrcore interoperability.
+2. Raw ReceiveTick payload fixture from a live connection.
+3. Whether the public history endpoint's response envelope changes across symbols/market states; parser accepts list, ticks, items or data arrays.
+4. Reconnect soak, backfill gaps beyond the 1,000-tick window and exact event ordering.
+5. The legacy ReceiveSubscriptionState event is not relied on.
 
-## Backfill callback contract
+## Backfill behavior
 
-The callback receives a symbol and the last stored source timestamp (or `None` if no quote exists). It yields mappings accepted by `normalize_tick`. Returned older ticks are naturally discarded by the same ordering guard; equal-second ticks are accepted.
+The callback receives a symbol and the last stored source timestamp (or None if no quote exists). BiquoteHistoryBackfill requests the documented REST history endpoint, filters out records older than the reconnect cursor and older than five minutes, normalizes missing symbol/marketState/stale fields, and yields oldest-first mappings accepted by normalize_tick.
 
 ## Local validation
 
-```bash
-PYTHONPATH=src python -m unittest discover -s tests -p "test_market_data.py" -v
-```
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_market_data.py" -v
+    PYTHONPATH=src python -m unittest discover -s tests -p "test_runtime.py" -v
 
-These tests use a fake SignalR transport and prove local normalization, stale handling, out-of-order protection, subscription setup, reconnect resubscription and callback backfill wiring. They do not prove that the remote hub accepts the inferred one-symbol Subscribe argument.
+These tests use fake SignalR transport and injected HTTP responses. They verify the documented argument shape and local reconnect/backfill behavior; they do not prove live hub connectivity.
 
 ## Operational notes
 
