@@ -157,11 +157,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.post("/orders", dependencies=[Depends(authenticated)])
     def place_order(body: PlaceOrderBody, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         item = guarded(lambda: catalogue.get(body.symbol, tradable_only=True))
-        request = OrderRequest(item.instrument, Side(body.side), OrderType(body.type), Decimal(body.volume),
-                               Decimal(body.price) if body.price is not None else None,
-                               Decimal(body.stop_loss) if body.stop_loss is not None else None,
-                               Decimal(body.take_profit) if body.take_profit is not None else None,
-                               body.comment)
+        request = guarded(lambda: OrderRequest(
+            item.instrument, Side(body.side), OrderType(body.type), Decimal(body.volume),
+            Decimal(body.price) if body.price is not None else None,
+            Decimal(body.stop_loss) if body.stop_loss is not None else None,
+            Decimal(body.take_profit) if body.take_profit is not None else None, body.comment,
+        ))
         result = guarded(lambda: engine.place_order(request, quote_snapshot(), idempotency_key=idempotency_key))
         if hasattr(result, "request"):
             return order_out(result)
