@@ -71,6 +71,7 @@ The image runs as a non-root user and persists SQLite data in the `trading-data`
 - DELETE /accounts/{accountId} (admin key)
 - GET/PATCH/DELETE /account, POST /account/reset
 - GET /instruments, GET /instruments/{symbol}
+- GET /quotes (authenticated latest market Bid/Ask snapshot)
 - GET/POST /orders, PATCH/DELETE /orders/{order_id}
 - GET /positions, PATCH /positions/{position_id}
 - POST /positions/{position_id}/close, POST /positions/close-all
