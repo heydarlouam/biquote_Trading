@@ -98,7 +98,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 
 ## 2026-12-14 account processing ownership
 - [x] Added atomic SQLite account leases with per-process owner IDs and TTL renewal.
-- [x] Runtime market fanout now processes only accounts leased by this process.
+- [x] Runtime market fanout now processes only accounts leased by this process and rechecks lease ownership immediately before each account tick.
 - [x] Graceful shutdown releases the process's leases; expired leases are claimable by another registry.
 - [x] CI run 450: 125 tests discovered, 117 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - [ ] Full multi-worker readiness is still blocked on cross-process quote distribution, API mutation routing/coordination and lease fencing.
@@ -110,3 +110,9 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Service factory wires QuoteStore to the shared state database.
 - [x] CI run 460: 126 tests discovered, 118 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
 - [ ] Distributed feed ownership/health and lease fencing still require work before multi-worker deployment.
+
+
+## 2026-12-14 lease fencing progress
+- [x] Runtime checks that the account lease is still current immediately before processing a quote.
+- [x] CI run 469: 127 tests discovered, 119 passed, 8 live-smoke tests skipped; Compose validation and production image build passed.
+- [ ] A full fencing-token protocol and cross-process failure/load testing remain necessary before multi-worker deployment.
