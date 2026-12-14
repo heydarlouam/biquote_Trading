@@ -136,6 +136,7 @@ Covered locally:
 - [x] Registry-wide feed fanout processes existing accounts and accounts created after feed startup.
 - [x] Service factory validates configured direct/inverse/triangulated FX paths and includes configured pairs in feed subscriptions.
 - [x] ASGI service lifecycle starts/stops the feed and closes SQLite storage.
+- [x] Feed-aware readiness stays HTTP 503 without fresh configured quotes and returns HTTP 200 when ready.
 - [x] Official Subscribe/Unsubscribe string-array argument shape and recent REST history backfill.
 - [x] Live FXRateBook refresh from currency-pair ticks and non-USD profit conversion.
 - [x] Per-IP daily account quota, 30-day inactivity expiry, key rotation and account deletion.
