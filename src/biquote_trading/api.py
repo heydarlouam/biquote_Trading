@@ -40,9 +40,11 @@ class _EngineProxy:
 
 
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
-               api_key: str | None = None, registry=None, admin_key: str | None = None):
+               api_key: str | None = None, registry=None, admin_key: str | None = None,
+               cors_origins: tuple[str, ...] | None = None):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+        from fastapi.middleware.cors import CORSMiddleware
         from fastapi.responses import JSONResponse, Response
         from pydantic import BaseModel, ConfigDict, Field, StrictStr
     except ImportError as exc:
@@ -101,6 +103,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         name: str | None = None
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(cors_origins),
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=[
+                "Accept", "Authorization", "Content-Type",
+                "X-API-Key", "X-Demo-Key", "X-Admin-Key", "Idempotency-Key",
+            ],
+        )
 
     if registry is not None:
         @app.middleware("http")
@@ -383,6 +396,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.websocket("/api/demo/ws/events")
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
+        origin = websocket.headers.get("origin")
+        if cors_origins is not None and origin and origin not in cors_origins:
+            await websocket.close(code=1008)
+            return
         key = websocket.headers.get("X-API-Key") or websocket.headers.get("X-Demo-Key")
         if registry is not None:
             try:
