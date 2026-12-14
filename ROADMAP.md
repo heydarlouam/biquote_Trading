@@ -11,7 +11,7 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 |---|---|
 | 0 Discovery/specification | Baseline captured; sanitized black-box fixtures remain incomplete |
 | 1 Domain/data model | Decimal domain and account aggregate implemented |
-| 2 Market data | Adapter and registry-wide multi-account feed runtime implemented; live SignalR conformance pending |
+| 2 Market data | Adapter and registry-wide multi-account feed runtime implemented; live XAUUSD SignalR verified; seven-symbol streaming soak pending |
 | 3 Instruments/FX | Catalogue and explicit FX graph implemented |
 | 4 Accounts | Account aggregate, settings, reset/delete and multi-account key registry implemented |
 | 5 Orders/execution | Market and pending execution, modify/cancel and caps implemented |
@@ -136,5 +136,16 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 ## 2026-12-14 live seven-instrument metadata gate
 - [x] Added opt-in `tests/test_biquote_instruments_live.py` and manual workflow `.github/workflows/biquote-instruments-live-smoke.yml`.
 - The workflow requests the seven target instruments from the public Biquote instrument endpoint and validates tradability, contract size, profit currency, volume limits/step, digits, source and requested leverage. It prints a compact metadata report without credentials.
-- [ ] The manual live workflow has not yet been dispatched; do not treat the seven live contracts as verified or change the default symbol list based only on deterministic fixtures.
-- CI run 489: 134 tests discovered, 125 passed and 9 opt-in live tests skipped. Docker Compose validation and production image build passed: https://github.com/heydarlouam/biquote_Trading/actions/runs/49267069872.
+- [x] Live metadata workflow run 2 verified all seven target symbols as tradable at leverage 100; broker/config provenance is recorded in docs/BIQUOTE_DEMO_TRADING_SPEC.md.
+- [x] Live SignalR workflow run 3 received a real XAUUSD tick and parsed XAUUSD history.
+- [x] `.env.example` now defaults to all seven target symbols.
+- [ ] All-seven simultaneous streaming, reconnect/backfill soak and quote freshness under sustained load remain open.
+
+
+## 2026-12-14 live Biquote verification
+- [x] Live instrument metadata workflow run 2 succeeded for BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD at leverage 100: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268420318.
+- [x] All seven instruments were returned as tradable with positive contract size, valid min/max volume, positive volume step, digits and USD profit currency.
+- [x] Metadata provenance was `broker` for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; it was `config` for XAGUSD and XAUUSD. Preserve this distinction.
+- [x] Live SignalR workflow run 3 succeeded for XAUUSD: REST history returned valid rows and the Python SignalR client connected, subscribed and received a live ReceiveTick event: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
+- [x] Updated `.env.example` to configure all seven verified target instruments.
+- [ ] Live SignalR is verified for XAUUSD only. All-seven simultaneous streaming and reconnect/backfill soak remain unverified.
