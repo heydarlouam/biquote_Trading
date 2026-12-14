@@ -16,7 +16,7 @@
 - Enforced the documented USD 10,000,000 starting-balance cap during account creation and reset.
 - Corrected malformed decimal API inputs to return HTTP 400.
 - Corrected pending-fill rejection events to emit once with an accurate reason and prevented deleted engines from processing later market ticks.
-- Expanded CI to discover every local test module; latest run discovered 97 tests, with 91 passing and 6 credentialed live tests skipped when no demo key is configured.
+- Expanded CI to discover every local test module; at this earlier hardening milestone, 97 tests were discovered, 91 passed and 6 credentialed live tests were skipped.
 
 
 ## Unreleased — Persistence, accounts and HTTP API
@@ -51,7 +51,7 @@
 - Added source timestamp ordering protection while preserving same-second updates.
 - Added dynamic stale detection and subscription market-state updates.
 - Added SignalR tick client with automatic reconnect, resubscription and injectable history backfill.
-- Added fake-transport unit tests and documented unresolved live SignalR payload, Subscribe signature and history endpoint verification.
+- Added fake-transport unit tests; the Subscribe/Unsubscribe argument shape and history endpoint are now documented, while live handshake, raw payload and response-envelope conformance remain open.
 
 ## Unreleased — Domain foundation
 
