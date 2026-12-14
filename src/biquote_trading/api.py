@@ -14,6 +14,7 @@ from .catalogue import InstrumentCatalogue
 from .domain import Side
 from .market_data import QuoteStore
 from .orders import OrderRequest, OrderType
+from .registry import AccountLimitError
 from .valuation import calculate_margin, calculate_position_pnl
 
 
@@ -41,7 +42,7 @@ class _EngineProxy:
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
                api_key: str | None = None, registry=None, admin_key: str | None = None):
     try:
-        from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+        from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.responses import JSONResponse, Response
         from pydantic import BaseModel, ConfigDict, StrictStr
     except ImportError as exc:
@@ -53,6 +54,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     elif not admin_key or len(admin_key) < 24:
         raise ValueError("admin_key must be a non-empty secret of at least 24 characters")
     else:
+        registry.sweep_expired_accounts()
         engine = _EngineProxy()
 
     class StrictBody(BaseModel):
@@ -130,6 +132,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     def guarded(call):
         try:
             return call()
+        except AccountLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="not_found") from exc
         except (ValueError, LookupError, InvalidOperation, TypeError) as exc:
@@ -173,12 +177,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "reason": trade.reason, "closed_at": trade.closed_at.isoformat()}
 
     @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
-    def create_account(body: CreateAccountBody):
+    def create_account(body: CreateAccountBody, request: Request):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         created = guarded(lambda: registry.create_account(
             balance=body.balance, leverage=body.leverage, stop_out_level=body.stop_out_level,
             margin_call_level=body.margin_call_level, name=body.name, currency=body.currency,
+            client_ip=request.client.host if request.client is not None else None,
         ))
         return {"account_id": created.account_id, "account_key": created.account_key,
                 "name": created.name, "currency": created.currency, "balance": str(created.balance)}
