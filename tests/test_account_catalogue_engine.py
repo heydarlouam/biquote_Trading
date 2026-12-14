@@ -62,6 +62,9 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(account.balance, D("974.50"))
         account.reset("500")
         self.assertEqual(account.balance, D("500"))
+        account.apply_realized_profit("50")
+        account.reset()
+        self.assertEqual(account.balance, D("500"))
 
 
 class OrderTests(unittest.TestCase):
