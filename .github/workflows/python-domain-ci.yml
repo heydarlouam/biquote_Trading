@@ -32,3 +32,4 @@ jobs:
           python -m unittest discover -s tests -p "test_account_catalogue_engine.py" -v
           python -m unittest discover -s tests -p "test_persistence.py" -v
           python -m unittest discover -s tests -p "test_api.py" -v
+          python -m unittest discover -s tests -p "test_registry.py" -v
