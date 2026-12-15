@@ -20,3 +20,8 @@ data/
 *.db
 *.db-wal
 *.db-shm
+
+# Web frontend generated files
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
