@@ -66,20 +66,19 @@ class TradingRuntime:
                         and not self.registry.owns_processing_lease(account_engine.account.account_id)
                     ):
                         continue
-                    # A single-symbol feed update must always reach that account's
-                    # pending orders and SL/TP. Risk valuation is separate: evaluate
-                    # it only when every position has a fresh, open-market quote.
+                    # Per-symbol pending fills and SL/TP are evaluated by the
+                    # engine on every accepted tick. Account-wide margin/stop-out
+                    # requires a complete, fresh valuation snapshot: never run it
+                    # with a partial quote map or stale prices from another symbol.
                     account_engine.process_quote(quote)
                     positions = account_engine.positions
-                    risk_quotes = {
-                        item.position.instrument.symbol: snapshot[item.position.instrument.symbol]
+                    if positions and all(
+                        (current := snapshot.get(item.position.instrument.symbol)) is not None
+                        and not current.stale
+                        and current.market_state == "open"
                         for item in positions
-                        if item.position.instrument.symbol in snapshot
-                        and not snapshot[item.position.instrument.symbol].stale
-                        and snapshot[item.position.instrument.symbol].market_state == "open"
-                    }
-                    if positions and risk_quotes:
-                        account_engine.evaluate_risk(risk_quotes)
+                    ):
+                        account_engine.evaluate_risk(snapshot)
                 except Exception:
                     logger.exception(
                         "Local engine failed while processing quote %s for account %s",
