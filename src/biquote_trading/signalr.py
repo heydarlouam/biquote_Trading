@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from threading import RLock, Thread
+from threading import Event, RLock, Thread
 from time import monotonic
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import quote, urlparse
@@ -125,6 +125,9 @@ class BiquoteTickClient:
         subscribe_method: str = "Subscribe",
         unsubscribe_method: str = "Unsubscribe",
         subscription_retry_seconds: float = 5.0,
+        backfill_retry_attempts: int = 3,
+        backfill_retry_seconds: float = 5.0,
+        backfill_retry_max_seconds: float = 60.0,
     ):
         parsed = urlparse(hub_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -134,6 +137,10 @@ class BiquoteTickClient:
             raise ValueError("at least one symbol is required")
         if subscription_retry_seconds <= 0:
             raise ValueError("subscription_retry_seconds must be positive")
+        if backfill_retry_attempts < 1:
+            raise ValueError("backfill_retry_attempts must be at least one")
+        if backfill_retry_seconds <= 0 or backfill_retry_max_seconds < backfill_retry_seconds:
+            raise ValueError("backfill retry delays must be positive and max >= initial")
         self.symbols = normalized
         self.hub_url = hub_url
         self.quotes = quote_store if quote_store is not None else QuoteStore()
@@ -144,6 +151,12 @@ class BiquoteTickClient:
         self._subscribe_method = subscribe_method
         self._unsubscribe_method = unsubscribe_method
         self._subscription_retry_seconds = subscription_retry_seconds
+        self._backfill_retry_attempts = backfill_retry_attempts
+        self._backfill_retry_seconds = backfill_retry_seconds
+        self._backfill_retry_max_seconds = backfill_retry_max_seconds
+        self._backfill_stop = Event()
+        self._backfill_pending: set[str] = set()
+        self._backfill_status: dict[str, dict[str, Any]] = {}
         self._connection: Any | None = None
         self._lock = RLock()
         self._market_states: dict[str, str] = {}
@@ -164,6 +177,7 @@ class BiquoteTickClient:
             if self._started:
                 return
             self._closed_by_user = False
+            self._backfill_stop.clear()
             logger.info(
                 "Starting Biquote SignalR client: hub=%s symbols=%s",
                 self.hub_url, ",".join(self.symbols),
@@ -201,6 +215,7 @@ class BiquoteTickClient:
             connection = self._connection
             was_connected = self._connected
             self._closed_by_user = True
+            self._backfill_stop.set()
             self._started = False
             self._connected = False
             self._subscription_pending = False
@@ -293,6 +308,11 @@ class BiquoteTickClient:
             if current is not None and current.is_alive():
                 logger.debug("Skipping overlapping Biquote history backfill")
                 return
+            self._backfill_pending.update(self.symbols)
+            for symbol in self.symbols:
+                self._backfill_status[symbol] = {
+                    "state": "pending", "attempts": 0, "last_error": None,
+                }
             thread = Thread(
                 target=self._run_backfill,
                 name="biquote-history-backfill",
@@ -302,6 +322,7 @@ class BiquoteTickClient:
         thread.start()
 
     def _run_backfill(self) -> None:
+        """Backfill every symbol, retry transient failures, and retain pending state."""
         if self._backfill is None:
             return
         started_at = monotonic()
@@ -313,25 +334,90 @@ class BiquoteTickClient:
             backfill_run, len(self.symbols),
         )
         total = 0
-        for symbol in self.symbols:
-            since = self.quotes.source_timestamp(symbol)
-            try:
-                rows = self._backfill(symbol, since)
-                accepted = 0
-                for payload in rows:
-                    if self._accept_tick(payload, source="backfill"):
-                        accepted += 1
-                total += accepted
-                logger.info(
-                    "Biquote history backfill completed for %s: accepted=%d",
-                    symbol, accepted,
+        retry_delay = self._backfill_retry_seconds
+        while not self._backfill_stop.is_set():
+            with self._lock:
+                pending_symbols = [s for s in self.symbols if s in self._backfill_pending]
+            if not pending_symbols:
+                break
+            for symbol in pending_symbols:
+                if self._backfill_stop.is_set():
+                    break
+                succeeded = False
+                for attempt in range(1, self._backfill_retry_attempts + 1):
+                    if self._backfill_stop.is_set():
+                        break
+                    since = self.quotes.source_timestamp(symbol)
+                    try:
+                        rows = self._backfill(symbol, since)
+                        accepted = sum(
+                            1 for payload in rows
+                            if self._accept_tick(payload, source="backfill")
+                        )
+                        total += accepted
+                        with self._lock:
+                            self._backfill_pending.discard(symbol)
+                            self._backfill_status[symbol] = {
+                                "state": "complete", "attempts": attempt,
+                                "last_error": None,
+                            }
+                        logger.info(
+                            "Biquote history backfill completed for %s: accepted=%d attempts=%d",
+                            symbol, accepted, attempt,
+                        )
+                        succeeded = True
+                        break
+                    except Exception as exc:
+                        with self._lock:
+                            self._backfill_status[symbol] = {
+                                "state": "pending", "attempts": attempt,
+                                "last_error": f"{type(exc).__name__}: {exc}",
+                            }
+                        logger.warning(
+                            "Biquote history backfill attempt failed: symbol=%s attempt=%d/%d "
+                            "error=%s: %s",
+                            symbol, attempt, self._backfill_retry_attempts,
+                            type(exc).__name__, exc, exc_info=True,
+                        )
+                        if attempt < self._backfill_retry_attempts:
+                            if self._backfill_stop.wait(retry_delay):
+                                break
+                            retry_delay = min(
+                                retry_delay * 2, self._backfill_retry_max_seconds
+                            )
+                if not succeeded and not self._backfill_stop.is_set():
+                    logger.error(
+                        "Biquote history backfill remains pending for %s; "
+                        "will retry after %.1fs",
+                        symbol, retry_delay,
+                    )
+            with self._lock:
+                remaining = sorted(self._backfill_pending)
+            if remaining and not self._backfill_stop.is_set():
+                logger.warning(
+                    "Biquote history backfill retry scheduled: pending=%s delay=%.1fs",
+                    ",".join(remaining), retry_delay,
                 )
-            except Exception:
-                logger.exception("Market-data backfill failed for %s", symbol)
+                if self._backfill_stop.wait(retry_delay):
+                    break
+                retry_delay = min(retry_delay * 2, self._backfill_retry_max_seconds)
+        with self._lock:
+            remaining = sorted(self._backfill_pending)
         logger.info(
-            "Biquote history backfill finished: accepted=%d duration=%.2fs",
-            total, monotonic() - started_at,
+            "Biquote history backfill finished: accepted=%d duration=%.2fs pending=%s",
+            total, monotonic() - started_at, ",".join(remaining) or "none",
         )
+
+    def backfill_status(self) -> dict[str, Any]:
+        """Return a thread-safe snapshot of history recovery progress."""
+        with self._lock:
+            return {
+                "pending_symbols": sorted(self._backfill_pending),
+                "symbols": {
+                    symbol: dict(status)
+                    for symbol, status in self._backfill_status.items()
+                },
+            }
 
     @staticmethod
     def _unwrap_messages(args: Any) -> tuple[Mapping[str, Any], ...]:
