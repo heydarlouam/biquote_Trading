@@ -162,3 +162,8 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [ ] Run controlled post-change load benchmarks at 1/2/5/10/50/100 accounts and compare tick dispatch latency, SQLite writes, errors and dropped/late tick behavior.
 - [ ] Run unexpected SignalR disconnect/reconnect soak and verify all seven symbols recover freshness.
 - [ ] Preserve single-worker deployment restriction until cross-process account mutation, fencing and realtime fanout are fully tested.
+
+
+- [x] Added an offline synthetic registry tick-dispatch benchmark with p50/p95/max latency and throughput output.
+- [x] Added a 20-account benchmark smoke to Python engine CI.
+- [ ] Run and retain deployment-host benchmarks with open positions and concurrent API traffic before publishing capacity guidance.
