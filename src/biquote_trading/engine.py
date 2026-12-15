@@ -301,11 +301,22 @@ class TradingEngine:
                                                         opened.opened_at, opened.commission_remaining - commission)
         if idempotency_key:
             self._idempotency[idempotency_key] = self._history[-1]
+        closed_trade = self._history[-1]
         self._emit("position_closed", position_id,
-                   symbol=opened.position.instrument.symbol, volume=str(closed_volume),
-                   price=str(exit_price), profit=str(pnl), commission=str(commission),
-                   net_profit=str(self._history[-1].net_profit), reason=reason, full=full,
-                   deal_id=self._history[-1].deal_id)
+                   symbol=closed_trade.symbol, side=closed_trade.side.value,
+                   volume=str(closed_trade.volume), entry_price=str(closed_trade.entry_price),
+                   price=str(closed_trade.exit_price), profit=str(closed_trade.realized_profit),
+                   commission=str(closed_trade.commission),
+                   net_profit=str(closed_trade.net_profit), reason=closed_trade.reason, full=full,
+                   deal_id=closed_trade.deal_id,
+                   deal={
+                       "position_id": closed_trade.position_id, "symbol": closed_trade.symbol,
+                       "side": closed_trade.side.value, "volume": str(closed_trade.volume),
+                       "entry_price": str(closed_trade.entry_price), "exit_price": str(closed_trade.exit_price),
+                       "realized_profit": str(closed_trade.realized_profit), "reason": closed_trade.reason,
+                       "closed_at": closed_trade.closed_at.isoformat(), "deal_id": closed_trade.deal_id,
+                       "commission": str(closed_trade.commission),
+                   })
         if reason == "stop_out":
             self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
                        volume=str(closed_volume), price=str(exit_price), profit=str(pnl))
