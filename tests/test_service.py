@@ -62,6 +62,18 @@ class SubscriptionClientStub:
             "last_error": None,
         }
 
+    def backfill_status(self):
+        return {
+            "pending_symbols": ["XAUUSD"],
+            "symbols": {
+                "XAUUSD": {
+                    "state": "pending",
+                    "attempts": 3,
+                    "last_error": "TimeoutError: history timed out",
+                }
+            },
+        }
+
 
 class SubscriptionRuntimeStub(RuntimeStub):
     def __init__(self, registry, symbols, **kwargs):
@@ -159,6 +171,9 @@ class ServiceFactoryTests(unittest.TestCase):
                 ready = client.get("/ready")
                 self.assertEqual(ready.status_code, 200)
                 self.assertTrue(ready.json()["subscription_confirmed"])
+                self.assertEqual(
+                    ready.json()["history_backfill"]["pending_symbols"], ["XAUUSD"]
+                )
 
     def test_live_quote_ttl_and_history_backfill_age_are_configured_separately(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -167,6 +182,9 @@ class ServiceFactoryTests(unittest.TestCase):
                     directory,
                     QUOTE_STALE_AFTER_SECONDS="7",
                     BIQUOTE_HISTORY_MAX_AGE_SECONDS="240",
+                    BIQUOTE_HISTORY_RETRY_ATTEMPTS="4",
+                    BIQUOTE_HISTORY_RETRY_SECONDS="2",
+                    BIQUOTE_HISTORY_RETRY_MAX_SECONDS="12",
                 ),
                 provider=FakeProvider(),
                 runtime_factory=RuntimeStub,
@@ -176,6 +194,15 @@ class ServiceFactoryTests(unittest.TestCase):
             )
             self.assertEqual(
                 app.state.trading_runtime.kwargs["backfill"].max_age_seconds, 240
+            )
+            self.assertEqual(
+                app.state.trading_runtime.kwargs["backfill_retry_attempts"], 4
+            )
+            self.assertEqual(
+                app.state.trading_runtime.kwargs["backfill_retry_seconds"], 2
+            )
+            self.assertEqual(
+                app.state.trading_runtime.kwargs["backfill_retry_max_seconds"], 12
             )
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
