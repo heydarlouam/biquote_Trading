@@ -41,3 +41,31 @@ jobs:
           docker compose config --quiet
       - name: Build production container image
         run: docker build --tag biquote-trading:ci .
+      - name: Smoke test bundled web terminal and API in the container
+        run: |
+          docker volume create biquote-trading-ci-data
+          docker run -d --name biquote-trading-ci \
+            -p 127.0.0.1:8000:8000 \
+            -v biquote-trading-ci-data:/app/data \
+            -e TRADING_ADMIN_KEY=ci-admin-key-with-at-least-24-characters \
+            -e ACCOUNT_KEY_PEPPER=ci-account-pepper-with-at-least-32-characters \
+            -e BIQUOTE_SYMBOLS=BTCUSD \
+            -e TRADING_DATABASE_PATH=/app/data/trading.sqlite3 \
+            biquote-trading:ci
+          cleanup() {
+            docker logs biquote-trading-ci || true
+            docker rm -f biquote-trading-ci >/dev/null 2>&1 || true
+            docker volume rm biquote-trading-ci-data >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8000/health
+          curl --fail --silent http://127.0.0.1:8000/ > /tmp/biquote-terminal.html
+          asset=$(grep -oE 'src="[^"]+\.js"' /tmp/biquote-terminal.html | head -n 1 | cut -d '"' -f 2)
+          test -n "$asset"
+          curl --fail --silent "http://127.0.0.1:8000$asset" >/dev/null
