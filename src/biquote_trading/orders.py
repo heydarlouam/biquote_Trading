@@ -10,6 +10,9 @@ from uuid import uuid4
 from .domain import Instrument, Position, Quote, Side, ZERO, decimal_value
 
 
+MAX_ORDER_VOLUME = Decimal("1")
+
+
 class OrderType(str, Enum):
     MARKET = "market"
     LIMIT = "limit"
@@ -36,6 +39,8 @@ class OrderRequest:
 
     def __post_init__(self):
         object.__setattr__(self, "volume", self.instrument.validate_volume(self.volume))
+        if self.volume > MAX_ORDER_VOLUME:
+            raise ValueError(f"invalid_volume: order volume cannot exceed {MAX_ORDER_VOLUME} lots")
         for field_name in ("price", "stop_loss", "take_profit"):
             value = getattr(self, field_name)
             if value is not None:
@@ -70,8 +75,13 @@ class OpenPosition:
     stop_loss: Decimal | None = None
     take_profit: Decimal | None = None
     opened_at: datetime = datetime.min.replace(tzinfo=timezone.utc)
+    commission_remaining: Decimal = ZERO
 
     def __post_init__(self):
+        commission = decimal_value(self.commission_remaining, field="commission")
+        if commission < ZERO:
+            raise ValueError("commission cannot be negative")
+        object.__setattr__(self, "commission_remaining", commission)
         for field_name in ("stop_loss", "take_profit"):
             value = getattr(self, field_name)
             if value is not None:
