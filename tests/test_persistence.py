@@ -168,6 +168,7 @@ class SQLitePersistenceTests(unittest.TestCase):
             ).fetchone()[0]
             compact = json.loads(raw)
             self.assertNotIn("history", compact)
+            self.assertNotIn("idempotency", compact)
             deal_count = store._connection.execute(
                 "SELECT COUNT(*) FROM account_deals WHERE account_id=?", (account_id,)
             ).fetchone()[0]
@@ -177,6 +178,61 @@ class SQLitePersistenceTests(unittest.TestCase):
             self.assertEqual(len(loaded["history"]), 1)
             self.assertEqual(loaded["history"][0]["deal_id"], closed.deal_id)
             store.close()
+
+    def test_idempotency_results_are_stored_outside_compact_snapshot(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "normalized-idempotency.sqlite3"
+            account_id = "normalized-idempotency-account"
+            store = SQLiteStateStore(path)
+            engine = TradingEngine(TradingAccount(D("1000"), account_id=account_id), store=store)
+            opened = engine.place_order(request(), {"XAUUSD": quote()}, idempotency_key="stable-open-key")
+            raw = store._connection.execute(
+                "SELECT payload FROM account_snapshots WHERE account_id=?", (account_id,)
+            ).fetchone()[0]
+            self.assertNotIn("idempotency", json.loads(raw))
+            row = store._connection.execute(
+                "SELECT payload FROM idempotency_results WHERE account_id=? AND idempotency_key=?",
+                (account_id, "stable-open-key"),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            store.close()
+            reopened_store = SQLiteStateStore(path)
+            recovered = TradingEngine(TradingAccount(D("0"), account_id=account_id), store=reopened_store)
+            repeated = recovered.place_order(request(), {"XAUUSD": quote()}, idempotency_key="stable-open-key")
+            self.assertEqual(repeated.position_id, opened.position_id)
+            self.assertEqual(len(recovered.positions), 1)
+            reopened_store.close()
+
+    def test_legacy_snapshot_idempotency_is_backfilled_idempotently(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy-idempotency.sqlite3"
+            account_id = "legacy-idempotency-account"
+            store = SQLiteStateStore(path)
+            engine = TradingEngine(TradingAccount(D("1000"), account_id=account_id), store=store)
+            opened = engine.place_order(request(), {"XAUUSD": quote()}, idempotency_key="legacy-open-key")
+            from biquote_trading.serialization import dump_engine, _idempotency_out
+            legacy_payload = dump_engine(engine)
+            legacy_payload["idempotency"] = {
+                key: _idempotency_out(value) for key, value in engine._idempotency.items()
+            }
+            store._connection.execute("DELETE FROM idempotency_results WHERE account_id=?", (account_id,))
+            store._connection.execute(
+                "UPDATE account_snapshots SET payload=? WHERE account_id=?",
+                (json.dumps(legacy_payload, separators=(",", ":"), sort_keys=True), account_id),
+            )
+            store.close()
+            reopened = SQLiteStateStore(path)
+            count = reopened._connection.execute(
+                "SELECT COUNT(*) FROM idempotency_results WHERE account_id=?", (account_id,)
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+            recovered = TradingEngine(TradingAccount(D("0"), account_id=account_id), store=reopened)
+            repeated = recovered.place_order(request(), {"XAUUSD": quote()}, idempotency_key="legacy-open-key")
+            self.assertEqual(repeated.position_id, opened.position_id)
+            self.assertEqual(len(recovered.positions), 1)
+            reopened.close()
 
     def test_legacy_snapshot_history_is_backfilled_idempotently(self):
         import json
