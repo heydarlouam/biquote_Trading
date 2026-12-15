@@ -10,6 +10,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from threading import RLock, Thread
+from time import monotonic
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
@@ -150,13 +151,23 @@ class BiquoteTickClient:
         self._market_states: dict[str, str] = {}
         self._started = False
         self._closed_by_user = False
+        self._connected = False
+        self._connection_count = 0
 
     def start(self) -> None:
         with self._lock:
             if self._started:
                 return
             self._closed_by_user = False
-            connection = self._factory(self.hub_url)
+            logger.info(
+                "Starting Biquote SignalR client: hub=%s symbols=%s",
+                self.hub_url, ",".join(self.symbols),
+            )
+            try:
+                connection = self._factory(self.hub_url)
+            except Exception:
+                logger.exception("Could not create Biquote SignalR connection")
+                raise
             self._connection = connection
             connection.on("ReceiveTick", self._handle_tick)
             connection.on("ReceiveSubscriptionState", self._handle_subscription_state)
@@ -164,40 +175,78 @@ class BiquoteTickClient:
             connection.on_close(self._handle_close)
             if hasattr(connection, "on_error"):
                 connection.on_error(self._handle_error)
+            # signalrcore versions expose different reconnect callback names.
+            # on_open remains the authoritative connected/reconnected signal.
+            for callback_name in ("on_reconnecting", "on_reconnect"):
+                register = getattr(connection, callback_name, None)
+                if callable(register):
+                    register(self._handle_reconnecting)
             self._started = True
         try:
             connection.start()
         except Exception:
+            logger.exception("Biquote SignalR connection.start() failed")
             with self._lock:
                 self._started = False
+                self._connected = False
                 self._connection = None
             raise
 
     def stop(self) -> None:
         with self._lock:
             connection = self._connection
+            was_connected = self._connected
             self._closed_by_user = True
             self._started = False
+            self._connected = False
             self._connection = None
         if connection is not None:
+            logger.info(
+                "Stopping Biquote SignalR client: connected=%s symbols=%s",
+                was_connected, ",".join(self.symbols),
+            )
             try:
-                connection.send(self._unsubscribe_method, [list(self.symbols)])
+                if was_connected:
+                    connection.send(self._unsubscribe_method, [list(self.symbols)])
             except Exception:
-                logger.debug("Could not unsubscribe cleanly; stopping SignalR transport", exc_info=True)
-            connection.stop()
+                logger.warning("Could not unsubscribe cleanly from Biquote", exc_info=True)
+            try:
+                connection.stop()
+            except Exception:
+                logger.exception("Error while stopping Biquote SignalR transport")
 
     def _handle_open(self) -> None:
         with self._lock:
             connection = self._connection
             closed_by_user = self._closed_by_user
         if connection is None or closed_by_user:
+            logger.debug("Ignoring late SignalR open callback after client shutdown")
             return
+        with self._lock:
+            self._connected = True
+            self._connection_count += 1
+            connection_number = self._connection_count
+        logger.info(
+            "Biquote SignalR connected (session=%d); subscribing to %d symbols",
+            connection_number, len(self.symbols),
+        )
         # Hub contract takes one string[] argument, not one symbol per invocation.
-        connection.send(self._subscribe_method, [list(self.symbols)])
+        try:
+            connection.send(self._subscribe_method, [list(self.symbols)])
+        except Exception:
+            logger.exception(
+                "Biquote SignalR connected but subscription send failed "
+                "(method=%s symbols=%s)",
+                self._subscribe_method, ",".join(self.symbols),
+            )
+            raise
         # History is a recovery/fallback path, not a reason to block the hub's
         # receive thread. Run it after every successful connection, including
         # the first one, while live SignalR events continue to be processed.
         self._start_backfill()
+
+    def _handle_reconnecting(self, *args: Any) -> None:
+        logger.warning("Biquote SignalR transport is reconnecting: %s", args or "no details")
 
     def _start_backfill(self) -> None:
         if self._backfill is None:
@@ -218,13 +267,31 @@ class BiquoteTickClient:
     def _run_backfill(self) -> None:
         if self._backfill is None:
             return
+        started_at = monotonic()
+        logger.info("Starting Biquote history backfill for %d symbols", len(self.symbols))
+        total = 0
         for symbol in self.symbols:
             since = self.quotes.source_timestamp(symbol)
             try:
-                for payload in self._backfill(symbol, since):
+                rows = self._backfill(symbol, since)
+                accepted = 0
+                for payload in rows:
+                    before = self.quotes.get(symbol)
                     self._accept_tick(payload, source="backfill")
+                    after = self.quotes.get(symbol)
+                    if after is not None and after is not before:
+                        accepted += 1
+                total += accepted
+                logger.info(
+                    "Biquote history backfill completed for %s: accepted=%d",
+                    symbol, accepted,
+                )
             except Exception:
                 logger.exception("Market-data backfill failed for %s", symbol)
+        logger.info(
+            "Biquote history backfill finished: accepted=%d duration=%.2fs",
+            total, monotonic() - started_at,
+        )
 
     @staticmethod
     def _unwrap_messages(args: Any) -> tuple[Mapping[str, Any], ...]:
@@ -328,13 +395,21 @@ class BiquoteTickClient:
             except Exception:
                 logger.exception("Ignoring malformed ReceiveSubscriptionState item")
 
-    @staticmethod
-    def _handle_close(*args: Any) -> None:
-        logger.warning("Biquote SignalR tick hub disconnected: %s", args or "closed")
+    def _handle_close(self, *args: Any) -> None:
+        with self._lock:
+            was_connected = self._connected
+            self._connected = False
+            user_requested = self._closed_by_user
+        if user_requested:
+            logger.info("Biquote SignalR transport closed by application")
+        else:
+            logger.warning(
+                "Biquote SignalR tick hub disconnected: was_connected=%s details=%r",
+                was_connected, args or "closed without details",
+            )
 
-    @staticmethod
-    def _handle_error(*args: Any) -> None:
-        logger.error("Biquote SignalR tick hub error: %s", args or "unknown error")
+    def _handle_error(self, *args: Any) -> None:
+        logger.error("Biquote SignalR tick hub transport error: %r", args or "unknown error")
 
     @property
     def is_started(self) -> bool:
