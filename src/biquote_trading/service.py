@@ -1,6 +1,8 @@
 """Environment-driven ASGI service assembly for the local trading platform."""
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +16,9 @@ from .persistence import SQLiteStateStore
 from .registry import AccountRegistry
 from .runtime import TradingRuntime
 from .signalr import BiquoteHistoryBackfill
+
+
+logger = logging.getLogger(__name__)
 
 
 def _required(env: Mapping[str, str], key: str, minimum: int = 1) -> str:
@@ -102,9 +107,9 @@ def create_service(
         base_url=env.get("BIQUOTE_BASE_URL", "https://biquote.io"),
         timeout=float(env.get("BIQUOTE_HTTP_TIMEOUT_SECONDS", "10")),
     )
-    catalogue = InstrumentCatalogue(
-        instrument_provider.fetch_many(symbols, leverage=instrument_leverage)
-    )
+    # Do not make API availability depend on a successful external TLS handshake.
+    # The catalogue starts empty and is populated atomically by the lifespan task.
+    catalogue = InstrumentCatalogue()
 
     non_usd = sorted({
         item.instrument.profit_currency
@@ -167,12 +172,15 @@ def create_service(
                 symbol for symbol in feed_symbols
                 if symbol not in current or current[symbol].stale
             ]
-            ready = runtime.is_started and not missing_or_stale
+            catalogue_loaded = bool(catalogue.list())
+            ready = runtime.is_started and catalogue_loaded and not missing_or_stale
             return JSONResponse(
                 status_code=200 if ready else 503,
                 content={
                     "status": "ready" if ready else "not_ready",
                     "feed_started": runtime.is_started,
+                    "catalogue_loaded": catalogue_loaded,
+                    "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
                 },
             )
@@ -185,16 +193,52 @@ def create_service(
         app.state.trading_store = store
         original_lifespan = app.router.lifespan_context
 
+        async def refresh_catalogue_until_available():
+            delay = max(1.0, float(env.get("BIQUOTE_CATALOGUE_RETRY_SECONDS", "5")))
+            maximum_delay = max(delay, float(env.get("BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS", "60")))
+            while True:
+                try:
+                    items = await asyncio.to_thread(
+                        instrument_provider.fetch_many,
+                        symbols,
+                        leverage=instrument_leverage,
+                    )
+                    catalogue.replace(items)
+                    app.state.catalogue_error = None
+                    logger.info("Loaded %d instrument definitions from Biquote", len(items))
+                    return
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    app.state.catalogue_error = f"{type(exc).__name__}: {exc}"
+                    logger.warning(
+                        "Biquote instrument catalogue unavailable; retrying in %.1fs: %s",
+                        delay, exc,
+                    )
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, maximum_delay)
+
         @asynccontextmanager
         async def service_lifespan(application):
+            catalogue_task = None
             try:
                 async with original_lifespan(application):
                     started = False
                     try:
                         runtime.start()
                         started = True
+                        catalogue_task = asyncio.create_task(
+                            refresh_catalogue_until_available(),
+                            name="biquote-instrument-catalogue",
+                        )
                         yield
                     finally:
+                        if catalogue_task is not None:
+                            catalogue_task.cancel()
+                            try:
+                                await catalogue_task
+                            except asyncio.CancelledError:
+                                pass
                         if started:
                             runtime.stop()
             finally:
