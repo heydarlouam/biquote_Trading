@@ -34,9 +34,9 @@ The terminal uses the backend's short local route aliases; the equivalent `/api/
 | `GET /quotes` | Market watch and order ticket reference prices |
 | `GET/PATCH /account` | Overview, account details and settings |
 | `POST /account/reset`, `DELETE /account` | Account settings / lifecycle actions |
-| `POST /orders`, `GET /orders` | Trade ticket and the Pending Orders section inside Positions |
+| `POST /orders`, `GET /orders` | Trade ticket and PENDING rows in the unified Positions table |
 | `PATCH/DELETE /orders/{order_id}` | Edit and cancel pending orders from Positions |
-| `GET /positions` | Open positions |
+| `GET /positions` | OPEN rows in the unified Positions table |
 | `PATCH /positions/{position_id}` | Position stop-loss / take-profit edit |
 | `POST /positions/{position_id}/close`, `POST /positions/close-all` | Position close actions |
 | `GET /history` | Closed trade history |
