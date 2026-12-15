@@ -164,3 +164,12 @@ Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in l
 - Entry commission is included in the available-margin check and deducted once from Balance. Partial-close commission is allocated to each deal record, with gross profit, commission and net P/L exposed separately.
 - Funding credits have no commission; credited amounts are applied in full.
 - Added deterministic commission, pending-fill, cancellation, maximum-volume, partial-close and restart-recovery tests.
+
+
+## Market tick and reverse-proxy hardening — 2026-12-15
+- Quote-only engine ticks and no-op risk checks no longer serialize/write account snapshots. State-changing events still persist snapshots and event rows atomically.
+- SQLite account-processing lease claims/renewals are cached for five seconds (one-third of the 15-second TTL); runtime skips accounts whenever local lease certainty expires.
+- `TRADING_TRUSTED_PROXY_CIDRS` configures exact trusted proxy IPs/CIDRs. Only trusted immediate peers may contribute `X-Forwarded-For` to the per-IP account creation quota.
+- Regression tests cover no-op snapshot writes, lease renewal cadence, trusted proxy IP extraction and spoofing from untrusted peers.
+- CI run 643: 159 tests discovered; 150 passed, 9 opt-in live tests skipped. Backend regression, Web terminal build, Compose validation and production Docker image build passed.
+- No account-capacity claim is made from this test suite. A controlled post-change load benchmark and live seven-symbol reconnect soak remain open.
