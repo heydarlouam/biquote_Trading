@@ -219,6 +219,13 @@ def create_service(
                 subscription_details.get("missing_symbols", [])
                 if isinstance(subscription_details, dict) else []
             )
+            backfill_status = {}
+            backfill_status_reader = getattr(client, "backfill_status", None)
+            if callable(backfill_status_reader):
+                try:
+                    backfill_status = backfill_status_reader()
+                except Exception:
+                    logger.exception("Could not read Biquote history backfill status")
             ready = (
                 runtime.is_started and feed_connected and subscription_confirmed
                 and catalogue_loaded and not missing_or_stale
@@ -232,6 +239,7 @@ def create_service(
                     "subscription_confirmed": bool(subscription_confirmed),
                     "subscription_status": subscription_details,
                     "missing_subscription_symbols": missing_subscription,
+                    "history_backfill": backfill_status,
                     "catalogue_loaded": catalogue_loaded,
                     "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
