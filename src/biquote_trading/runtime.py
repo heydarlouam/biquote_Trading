@@ -86,14 +86,32 @@ class TradingRuntime:
             raise
 
     def start(self) -> None:
-        self.client.start()
+        logger.info(
+            "Starting trading runtime: mode=%s symbols=%s",
+            "registry" if self.registry is not None else "single-account",
+            ",".join(self.client.symbols),
+        )
+        try:
+            self.client.start()
+        except Exception:
+            logger.exception("Trading runtime failed to start market-data client")
+            raise
 
     def stop(self) -> None:
+        logger.info("Stopping trading runtime")
         try:
             self.client.stop()
+        except Exception:
+            logger.exception("Trading runtime encountered an error stopping market-data client")
+            raise
         finally:
             if self.registry is not None:
-                self.registry.release_owned_leases()
+                try:
+                    self.registry.release_owned_leases()
+                    logger.info("Released all processing leases owned by this runtime")
+                except Exception:
+                    logger.exception("Failed to release runtime processing leases")
+                    raise
 
     @property
     def is_started(self) -> bool:
