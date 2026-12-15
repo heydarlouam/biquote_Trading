@@ -3,6 +3,7 @@ name: Python engine CI
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,10 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check out main
+      - name: Check out pull request revision
         uses: actions/checkout@v4
-        with:
-          ref: main
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
