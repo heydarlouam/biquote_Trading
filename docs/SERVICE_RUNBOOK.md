@@ -21,7 +21,7 @@ Set:
 - `BIQUOTE_HTTP_TIMEOUT_SECONDS`: request timeout for instrument metadata and reconnect history.
 - `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
-- `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to deny cross-origin browser API and WebSocket access.
+- `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
 
 Do not commit `.env`, the SQLite database, account keys, admin keys or peppers. Do not use wildcard CORS origins; browser WebSocket Origin headers are checked against the same allowlist.
 
