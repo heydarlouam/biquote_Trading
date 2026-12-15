@@ -24,6 +24,7 @@ class FakeConnection:
         self.handlers = {}
         self.open_handlers = []
         self.reconnecting_handlers = []
+        self.reconnect_handlers = []
         self.close_handlers = []
         self.error_handlers = []
         self.sent = []
@@ -37,6 +38,9 @@ class FakeConnection:
 
     def on_reconnecting(self, callback):
         self.reconnecting_handlers.append(callback)
+
+    def on_reconnect(self, callback):
+        self.reconnect_handlers.append(callback)
 
     def on_close(self, callback):
         self.close_handlers.append(callback)
@@ -99,11 +103,11 @@ class RuntimeTests(unittest.TestCase):
                 connection.sent[0],
                 ("Subscribe", [["BTCUSD", "ETHUSD", "XAUUSD"]]),
             )
-            # Mimic the actual signalrcore reconnect lifecycle: reconnecting
-            # callback, then a second on_open on the SAME connection object.
-            for callback in connection.reconnecting_handlers:
+            # Mimic signalrcore 1.x: the transport reconnects, sends its
+            # SequenceMessage, then invokes on_reconnect (not on_open).
+            for callback in connection.close_handlers:
                 callback("network restored")
-            for callback in connection.open_handlers:
+            for callback in connection.reconnect_handlers:
                 callback()
 
         self.assertEqual(
@@ -120,6 +124,46 @@ class RuntimeTests(unittest.TestCase):
         messages = "\\n".join(captured.output)
         self.assertIn("reconnected", messages)
         self.assertIn("subscription invocation sent", messages)
+        runtime.stop()
+
+
+    def test_subscription_is_not_confirmed_until_states_or_live_ticks_arrive(self):
+        connection = FakeConnection()
+        runtime = TradingRuntime(
+            TradingEngine(TradingAccount(D("1000"))),
+            ["XAUUSD"],
+            connection_factory=lambda _url: connection,
+            backfill=lambda _symbol, _since: (),
+        )
+        runtime.start()
+        self.assertTrue(runtime.client.connected)
+        self.assertFalse(runtime.client.subscription_confirmed)
+        self.assertEqual(
+            runtime.client.subscription_status()["missing_symbols"],
+            ["XAUUSD"],
+        )
+
+        connection.emit("ReceiveSubscriptionState", [{
+            "symbol": "XAUUSD", "state": "open", "quoteAgeSeconds": 0, "seeded": True,
+        }])
+        self.assertTrue(runtime.client.subscription_confirmed)
+        self.assertEqual(runtime.client.subscription_status()["missing_symbols"], [])
+
+        # A new successful reconnect invalidates the previous subscription
+        # confirmation and must send Subscribe again.
+        for callback in connection.close_handlers:
+            callback("network dropped")
+        for callback in connection.reconnect_handlers:
+            callback()
+        self.assertFalse(runtime.client.subscription_confirmed)
+        self.assertEqual(connection.sent.count(("Subscribe", [["XAUUSD"]])), 2)
+
+        connection.emit("ReceiveTick", [{
+            "symbol": "XAUUSD", "bid": "2000", "ask": "2001", "mid": "2000.5",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "marketState": "open", "stale": False,
+        }])
+        self.assertTrue(runtime.client.subscription_confirmed)
         runtime.stop()
 
 
