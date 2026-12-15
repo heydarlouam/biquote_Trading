@@ -96,7 +96,7 @@ class ServiceFactoryTests(unittest.TestCase):
             self.assertEqual(runtime.symbols, ("XAUUSD",))
             self.assertEqual(runtime.kwargs["backfill"].base_url, "https://feed.example.test")
             self.assertEqual(runtime.kwargs["backfill"].timeout, 3.5)
-            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 120)
+            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 300)
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertTrue(runtime.started)
@@ -133,6 +133,22 @@ class ServiceFactoryTests(unittest.TestCase):
                 ready = client.get("/ready")
                 self.assertEqual(ready.status_code, 200)
                 self.assertTrue(ready.json()["subscription_confirmed"])
+
+    def test_live_quote_ttl_and_history_backfill_age_are_configured_separately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(
+                    directory,
+                    QUOTE_STALE_AFTER_SECONDS="7",
+                    BIQUOTE_HISTORY_MAX_AGE_SECONDS="240",
+                ),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            runtime = app.state.trading_runtime
+            self.assertEqual(runtime.quotes._stale_after, D("7"))
+            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 240)
+            app.state.trading_store.close()
 
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
         class OfflineProvider:
