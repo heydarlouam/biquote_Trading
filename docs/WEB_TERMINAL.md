@@ -92,3 +92,8 @@ The Admin Console loads the complete active demo-account directory from the admi
 ## Trendo-inspired responsive terminal UI
 
 The terminal uses a compact charcoal trading layout with a red active accent in place of the reference application's green accent. On narrow screens, workspace navigation moves to a fixed bottom bar and account/market panels stack for mobile use. The chart keeps live Biquote candles and timeframe selection. Position and pending-order edits open an in-app ticket dialog rather than browser prompts: pending orders can update trigger price, volume, stop loss and take profit; open positions can update stop loss and take profit. Empty protection fields clear the corresponding level. All changes continue through the existing FastAPI PATCH routes and backend validation; no execution or valuation logic is moved into the browser.
+
+
+### Semantic status colors
+
+Profit and loss use green for positive values and orange for negative values. Backend/connection availability and live-event connectivity use green when connected/healthy and orange when offline, reconnecting, or not ready. These semantic colors are independent of the terminal's red brand accent, which remains used for primary actions and active navigation.
