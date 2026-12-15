@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import ipaddress
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Mapping
@@ -99,6 +100,13 @@ def create_service(
     symbols = _csv(env, "BIQUOTE_SYMBOLS", required=True)
     fx_symbols = _csv(env, "BIQUOTE_FX_SYMBOLS")
     cors_origins = _cors_origins(env)
+    trusted_proxy_cidrs = tuple(
+        item.strip() for item in env.get("TRADING_TRUSTED_PROXY_CIDRS", "").split(",") if item.strip()
+    )
+    # Validate configuration at startup; forwarded headers are ignored unless
+    # the immediate TCP peer belongs to one of these explicitly trusted ranges.
+    for cidr in trusted_proxy_cidrs:
+        ipaddress.ip_network(cidr, strict=False)
     instrument_leverage = int(env.get("BIQUOTE_INSTRUMENT_LEVERAGE", "100"))
     if not 1 <= instrument_leverage <= 1000:
         raise ValueError("BIQUOTE_INSTRUMENT_LEVERAGE must be between 1 and 1000")
@@ -150,6 +158,7 @@ def create_service(
             registry=registry,
             admin_key=admin_key,
             cors_origins=cors_origins,
+            trusted_proxy_cidrs=trusted_proxy_cidrs,
         )
         from fastapi.responses import JSONResponse
 
