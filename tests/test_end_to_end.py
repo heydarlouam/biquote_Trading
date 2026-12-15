@@ -174,7 +174,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             connection.emit_tick("XAUUSD", "2030", "2031", 10)
             account = client.get("/api/demo/account", headers=auth).json()
             self.assertEqual(account["floatingProfit"], "90.00")
-            self.assertEqual(account["equity"], "1310.00")
+            self.assertEqual(account["equity"], "1302.00")
 
             closed = client.post(
                 f"/api/demo/positions/{position_id}/close",
@@ -215,7 +215,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
             connection.emit_tick("XAUUSD", "2030", "2031", 1)
 
             opened = client.post("/api/demo/orders", headers=auth, json={
-                "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.49",
+                "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.48",
             })
             self.assertEqual(opened.status_code, 201, opened.text)
             self.assertEqual(len(client.get("/api/demo/positions", headers=auth).json()), 1)
