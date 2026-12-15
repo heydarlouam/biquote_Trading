@@ -134,16 +134,45 @@ class AccountRegistryTests(unittest.TestCase):
                 "UPDATE account_credentials SET lease_until=datetime('now','-1 seconds') WHERE account_id=?",
                 (created.account_id,),
             )
+            # Simulate the local lease TTL expiring too; the next tick must
+            # re-claim from SQLite rather than trust stale in-memory ownership.
+            registry_a._lease_last_renewed.pop(created.account_id, None)
             owned_a_after_expiry = registry_a.iter_engines()
             self.assertEqual(len(owned_a_after_expiry), 1)
             self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
             self.assertTrue(registry_a.owns_processing_lease(created.account_id))
             self.assertFalse(registry_b.owns_processing_lease(created.account_id))
+            registry_b._lease_last_renewed[created.account_id] = 0.0
             self.assertEqual(registry_b.iter_engines(), ())
 
             registry_a.release_owned_leases()
             store_b.close()
             store_a.close()
+
+    def test_market_processing_lease_is_renewed_only_after_interval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "lease-cache.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account()
+            calls = []
+            original = store.claim_account_lease
+
+            def counted(*args, **kwargs):
+                calls.append(args[0])
+                return original(*args, **kwargs)
+
+            store.claim_account_lease = counted
+            registry.iter_engines()
+            registry.iter_engines()
+            self.assertEqual(calls, [created.account_id])
+            registry._lease_last_renewed[created.account_id] = (
+                registry._lease_last_renewed[created.account_id]
+                - registry.lease_renew_interval_seconds - 0.1
+            )
+            registry.iter_engines()
+            self.assertEqual(calls, [created.account_id, created.account_id])
+            registry.release_owned_leases()
+            store.close()
 
     def test_daily_account_creation_limit_is_per_ip(self):
         with tempfile.TemporaryDirectory() as directory:
