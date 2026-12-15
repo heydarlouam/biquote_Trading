@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 from decimal import Decimal
 from threading import RLock
@@ -21,6 +22,8 @@ from .orders import (
     close_position, opening_price, pending_triggered, triggered_exit, validate_pending_price, validate_stops,
 )
 from .valuation import calculate_account_metrics, calculate_position_pnl, calculate_margin
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +133,10 @@ class TradingEngine:
                 self._idempotency_dirty.clear()
             except Exception:
                 self._persistence_failed = True
+                logger.exception(
+                    "Trading snapshot persistence failed for account %s",
+                    self.account.account_id,
+                )
                 raise
 
     def _emit(self, event_type: str, aggregate_id: str, **payload) -> TradeEvent:
@@ -146,6 +153,11 @@ class TradingEngine:
                 self._idempotency_dirty.clear()
             except Exception:
                 self._persistence_failed = True
+                logger.exception(
+                    "Trading event persistence failed for account %s "
+                    "(sequence=%d event_type=%s)",
+                    self.account.account_id, event.sequence, event.event_type,
+                )
                 raise
         return event
 
