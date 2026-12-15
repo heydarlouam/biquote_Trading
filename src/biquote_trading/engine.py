@@ -259,8 +259,9 @@ class TradingEngine:
                 reason = triggered_exit(opened, quote)
                 if reason:
                     self._close(position_id, quote, None, reason)
-            # Risk checks require a complete quote map; caller invokes evaluate_risk explicitly.
-            self._persist_snapshot()
+            # Durable state is committed by _emit when a fill/close/rejection
+            # occurs. A quote-only update is transient market state and must not
+            # serialize/write a full account snapshot on every tick.
 
     def close(self, position_id: str, quote: Quote, volume: Decimal | str | None = None, *, idempotency_key: str | None = None):
         with self._lock:
@@ -315,15 +316,18 @@ class TradingEngine:
             self._latest_quotes.update(quotes)
             metrics = self.snapshot(self._latest_quotes)
             if metrics.margin_level is None:
-                self._margin_call_active = False
-                self._persist_snapshot()
+                if self._margin_call_active:
+                    self._margin_call_active = False
+                    self._persist_snapshot()
                 return
             level = metrics.margin_level
             if level <= self.account.settings.margin_call_level and not self._margin_call_active:
-                self._emit("margin_call", self.account.account_id, margin_level=str(level))
+                # Set before emitting so the event's atomic snapshot includes it.
                 self._margin_call_active = True
-            elif level > self.account.settings.margin_call_level:
+                self._emit("margin_call", self.account.account_id, margin_level=str(level))
+            elif level > self.account.settings.margin_call_level and self._margin_call_active:
                 self._margin_call_active = False
+                self._persist_snapshot()
             threshold = self.account.settings.stop_out_level
             while self._positions and level <= threshold:
                 # Largest losing position first; tie-break is deterministic by position id.
@@ -348,7 +352,8 @@ class TradingEngine:
                 self.account.balance = ZERO
                 self.account.version += 1
                 self._emit("negative_balance_reset", self.account.account_id, loss=str(loss))
-            self._persist_snapshot()
+            # State-changing risk actions above are durably recorded by _emit.
+            # No-op risk evaluations must not write snapshots on every market tick.
 
     def close_all(self, quotes: Mapping[str, Quote]):
         """Close all currently quoting positions; skip unavailable/closed markets."""
