@@ -173,3 +173,9 @@ Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in l
 - Regression tests cover no-op snapshot writes, lease renewal cadence, trusted proxy IP extraction and spoofing from untrusted peers.
 - CI run 643: 159 tests discovered; 150 passed, 9 opt-in live tests skipped. Backend regression, Web terminal build, Compose validation and production Docker image build passed.
 - No account-capacity claim is made from this test suite. A controlled post-change load benchmark and live seven-symbol reconnect soak remain open.
+
+
+## Offline performance benchmark harness — 2026-12-15
+- Added `scripts/benchmark_runtime.py` to measure registry-wide synthetic quote dispatch across a configurable number of accounts and all seven target symbols.
+- The harness reports account provisioning time, dispatch throughput and p50/p95/max latency using a temporary SQLite database. It is explicitly not a live-feed, open-position, concurrency or capacity certification.
+- Python engine CI now runs a 20-account / 175-dispatch benchmark smoke after the deterministic unit suite.
