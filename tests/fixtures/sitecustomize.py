@@ -1,7 +1,8 @@
 """Deterministic external-provider stubs for the real module entrypoint test.
 
-Loaded by Python's site initialization in the child process, before
-biquote_trading.asgi imports and assembles the service.
+Loaded by Python's site initialization before biquote_trading.asgi imports the
+service factory. The real entrypoint, Uvicorn, ASGI app and IP middleware stay
+untouched; only the external catalogue and feed runtime are substituted.
 """
 from biquote_trading.catalogue import InstrumentMetadata
 from biquote_trading.domain import Instrument
@@ -32,5 +33,13 @@ class _Runtime:
         self.is_started = False
 
 
-service.BiquoteDemoInstrumentProvider = lambda **kwargs: _Provider()
-service.TradingRuntime = _Runtime
+_original_create_service = service.create_service
+
+
+def _create_service(*args, **kwargs):
+    kwargs.setdefault("provider", _Provider())
+    kwargs.setdefault("runtime_factory", _Runtime)
+    return _original_create_service(*args, **kwargs)
+
+
+service.create_service = _create_service
