@@ -23,6 +23,7 @@ class FakeConnection:
     def __init__(self):
         self.handlers = {}
         self.open_handlers = []
+        self.reconnecting_handlers = []
         self.close_handlers = []
         self.error_handlers = []
         self.sent = []
@@ -33,6 +34,9 @@ class FakeConnection:
 
     def on_open(self, callback):
         self.open_handlers.append(callback)
+
+    def on_reconnecting(self, callback):
+        self.reconnecting_handlers.append(callback)
 
     def on_close(self, callback):
         self.close_handlers.append(callback)
@@ -78,6 +82,45 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("WebSocketDisconnected", messages)
         self.assertIn("transport error", messages)
         self.assertIn("TLS handshake timeout", messages)
+
+
+    def test_signalr_reconnect_resubscribes_all_symbols_and_replays_history(self):
+        connection = FakeConnection()
+        backfilled = []
+        runtime = TradingRuntime(
+            TradingEngine(TradingAccount(D("1000"))),
+            ["BTCUSD", "ETHUSD", "XAUUSD"],
+            connection_factory=lambda _url: connection,
+            backfill=lambda symbol, _since: backfilled.append(symbol) or (),
+        )
+        with self.assertLogs("biquote_trading.signalr", level="INFO") as captured:
+            runtime.start()
+            self.assertEqual(
+                connection.sent[0],
+                ("Subscribe", [["BTCUSD", "ETHUSD", "XAUUSD"]]),
+            )
+            # Mimic the actual signalrcore reconnect lifecycle: reconnecting
+            # callback, then a second on_open on the SAME connection object.
+            for callback in connection.reconnecting_handlers:
+                callback("network restored")
+            for callback in connection.open_handlers:
+                callback()
+
+        self.assertEqual(
+            connection.sent,
+            [
+                ("Subscribe", [["BTCUSD", "ETHUSD", "XAUUSD"]]),
+                ("Subscribe", [["BTCUSD", "ETHUSD", "XAUUSD"]]),
+            ],
+        )
+        self.assertCountEqual(
+            backfilled,
+            ["BTCUSD", "ETHUSD", "XAUUSD"],
+        )
+        messages = "\\n".join(captured.output)
+        self.assertIn("reconnected", messages)
+        self.assertIn("subscription invocation sent", messages)
+        runtime.stop()
 
     def test_tick_feed_fills_pending_order_and_updates_quote_store(self):
         instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
