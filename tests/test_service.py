@@ -240,6 +240,55 @@ class ServiceFactoryTests(unittest.TestCase):
             self.assertEqual(app.state.trading_runtime.symbols, ("EURJPY", "EURUSD"))
             app.state.trading_store.close()
 
+    def test_forwarded_client_ip_is_used_only_from_trusted_proxy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(
+                directory, TRADING_TRUSTED_PROXY_CIDRS="10.0.0.0/8"
+            )
+            app = create_service(env, provider=FakeProvider(), runtime_factory=RuntimeStub)
+            with TestClient(app, client=("10.0.0.2", 12345)) as trusted:
+                admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+                for _ in range(20):
+                    response = trusted.post(
+                        "/accounts", headers={**admin, "X-Forwarded-For": "198.51.100.10"},
+                        json={"balance": "1000"},
+                    )
+                    self.assertEqual(response.status_code, 201, response.text)
+                limited = trusted.post(
+                    "/accounts", headers={**admin, "X-Forwarded-For": "198.51.100.10"},
+                    json={"balance": "1000"},
+                )
+                self.assertEqual(limited.status_code, 429, limited.text)
+                separate = trusted.post(
+                    "/accounts", headers={**admin, "X-Forwarded-For": "198.51.100.11"},
+                    json={"balance": "1000"},
+                )
+                self.assertEqual(separate.status_code, 201, separate.text)
+            app.state.trading_store.close()
+
+    def test_untrusted_peer_cannot_spoof_forwarded_client_ip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(
+                directory, TRADING_TRUSTED_PROXY_CIDRS="10.0.0.0/8"
+            )
+            app = create_service(env, provider=FakeProvider(), runtime_factory=RuntimeStub)
+            with TestClient(app, client=("203.0.113.50", 12345)) as untrusted:
+                admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+                for index in range(20):
+                    response = untrusted.post(
+                        "/accounts",
+                        headers={**admin, "X-Forwarded-For": f"198.51.100.{index + 1}"},
+                        json={"balance": "1000"},
+                    )
+                    self.assertEqual(response.status_code, 201, response.text)
+                blocked = untrusted.post(
+                    "/accounts",
+                    headers={**admin, "X-Forwarded-For": "198.51.100.200"},
+                    json={"balance": "1000"},
+                )
+                self.assertEqual(blocked.status_code, 429, blocked.text)
+            app.state.trading_store.close()
+
     def test_required_secrets_fail_fast(self):
         with tempfile.TemporaryDirectory() as directory:
             env = self.environment(directory)
