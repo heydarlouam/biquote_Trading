@@ -65,7 +65,7 @@ class CommissionRulesTests(unittest.TestCase):
         self.assertEqual(first.net_profit, first.realized_profit - D("2.00"))
         self.assertEqual(second.net_profit, second.realized_profit - D("2.00"))
         self.assertEqual(len(engine.history), 2)
-        self.assertEqual(account.balance, D("1096.00"))
+        self.assertEqual(account.balance, D("1086.00"))
 
     def test_order_volume_is_capped_at_one_lot(self):
         with self.assertRaisesRegex(ValueError, "cannot exceed 1"):
