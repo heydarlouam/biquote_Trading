@@ -118,6 +118,30 @@ Before public deployment, add:
 - reverse-proxy/TLS configuration and trusted-proxy policy for client-IP quotas.
 
 
+## 7.1 Controlled Runflare staging deployment
+
+For the controlled test environment, build the Dockerfile from `main`. The
+multi-stage image builds the React terminal and serves it from the same origin
+as the FastAPI service. Expose container port `8000` and attach the platform's
+persistent volume to `/app/data`; configure
+`TRADING_DATABASE_PATH=/app/data/trading.sqlite3`.
+
+Configure `TRADING_ADMIN_KEY`, `ACCOUNT_KEY_PEPPER`, the seven-symbol
+`BIQUOTE_SYMBOLS` list, Biquote REST/SignalR URLs and the quote freshness
+settings as runtime environment variables/secrets. Do not pass secrets as
+Docker build arguments or commit them. Leave `TRADING_CORS_ORIGINS` empty when
+the terminal is served by this same-origin image. Enable WebSocket support for
+the service domain and verify that the browser connection upgrades to WSS.
+
+Run one replica only. Verify that `GET /` serves the terminal,
+`GET /health` returns 200, and `GET /ready` becomes 200 only after the
+catalogue, SignalR subscriptions and all configured quotes are fresh. Then
+perform the acceptance scenarios in [the staging test plan](STAGING_TEST_PLAN.md).
+
+A persistent volume protects the live SQLite file from container replacement,
+but it is not a backup. Before relying on the environment, perform an explicit
+backup and restore test and verify the volume survives a platform redeploy.
+
 ## 8. Docker deployment
 
 After copying and editing `.env`:
