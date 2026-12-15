@@ -191,6 +191,7 @@ class SQLitePersistenceTests(unittest.TestCase):
                 "SELECT payload FROM account_snapshots WHERE account_id=?", (account_id,)
             ).fetchone()[0]
             self.assertNotIn("idempotency", json.loads(raw))
+            self.assertNotIn("_idempotency_delta", json.loads(raw))
             row = store._connection.execute(
                 "SELECT payload FROM idempotency_results WHERE account_id=? AND idempotency_key=?",
                 (account_id, "stable-open-key"),
