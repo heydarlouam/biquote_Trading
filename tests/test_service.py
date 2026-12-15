@@ -151,7 +151,8 @@ class ServiceFactoryTests(unittest.TestCase):
             self.assertEqual(
                 app.state.trading_runtime.kwargs["backfill"].max_age_seconds, 240
             )
-            app.state.trading_store.close()
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health").status_code, 200)
 
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
         class OfflineProvider:
