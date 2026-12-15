@@ -102,23 +102,22 @@ class AccountRegistry:
                 if cached._deleted:
                     self.store.revoke_account_key(account_id)
                     raise KeyError("account is deleted")
-                durable_sequence = self.store.latest_event_sequence(account_id)
-                local_sequence = cached._events[-1].sequence if cached._events else 0
-                if durable_sequence != local_sequence or cached._persistence_failed:
-                    # SQLite is authoritative. A failed/partial in-memory mutation must
-                    # never be replayed as committed state; rebuild the cached aggregate
-                    # from the last atomically committed snapshot and event stream.
-                    snapshot = self.store.load_snapshot(account_id)
-                    if snapshot is None or snapshot.get("deleted"):
-                        cached._deleted = True
-                        self.store.revoke_account_key(account_id)
-                        raise KeyError("account is deleted")
-                    event_rows = self.store.load_events(account_id)
-                    sequences = [int(row["sequence"]) for row in event_rows]
-                    if sequences != list(range(1, durable_sequence + 1)):
-                        cached._persistence_failed = True
-                        raise RuntimeError("durable account event stream is incomplete; account recovery is blocked")
-                    with cached._lock:
+                # Serialize sequence inspection and restoration with engine mutations.
+                with cached._lock:
+                    durable_sequence = self.store.latest_event_sequence(account_id)
+                    local_sequence = cached._events[-1].sequence if cached._events else 0
+                    if durable_sequence != local_sequence or cached._persistence_failed:
+                        # SQLite is authoritative. Rebuild only from committed state.
+                        snapshot = self.store.load_snapshot(account_id)
+                        if snapshot is None or snapshot.get("deleted"):
+                            cached._deleted = True
+                            self.store.revoke_account_key(account_id)
+                            raise KeyError("account is deleted")
+                        event_rows = self.store.load_events(account_id)
+                        sequences = [int(row["sequence"]) for row in event_rows]
+                        if sequences != list(range(1, durable_sequence + 1)):
+                            cached._persistence_failed = True
+                            raise RuntimeError("durable account event stream is incomplete; account recovery is blocked")
                         restore_engine(cached, snapshot, event_rows)
                         restored_sequence = cached._events[-1].sequence if cached._events else 0
                         if restored_sequence != durable_sequence:
@@ -193,7 +192,12 @@ class AccountRegistry:
     def adjust_balance(self, account_id: str, amount, operation: str):
         """Credit or debit an existing account without clearing positions/history."""
         engine = self.get_engine_by_id(account_id)
-        engine.adjust_balance(amount, operation)
+        # Enforce the account cap atomically with the balance mutation.
+        with engine._lock:
+            value = decimal_value(amount, field="amount")
+            if operation == "credit" and engine.account.balance + value > self.max_balance:
+                raise ValueError(f"invalid_request: balance cannot exceed {self.max_balance}")
+            engine.adjust_balance(value, operation)
         return engine
 
     def revoke_account(self, account_id: str) -> None:
