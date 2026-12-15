@@ -48,7 +48,7 @@ This is a compact first persistence implementation. Cross-process account lockin
 
 ### Crash recovery and WebSocket disconnect behavior
 
-SQLite is authoritative when an account engine is resolved. If its cached event cursor differs from the committed SQLite event sequence, or a previous persistence operation failed, the registry rebuilds the in-memory account from the last committed snapshot and complete event stream. Recovery is refused if the durable event sequence is incomplete or inconsistent with the snapshot; the service must not invent or replay uncommitted financial mutations. A disconnected WebSocket peer is treated as a normal client lifecycle event and is not sent a second close frame.
+SQLite is authoritative when an account engine is resolved. If its cached event cursor differs from the committed SQLite event sequence, or a previous persistence operation failed, the registry rebuilds the in-memory account from the last committed snapshot and complete event stream. Recovery is refused if the durable event sequence is incomplete or inconsistent with the snapshot; the service must not invent or replay uncommitted financial mutations. A disconnected WebSocket peer is treated as a normal client lifecycle event and is not sent a second close frame. Unexpected failures while reading durable account state or replaying events are contained to that WebSocket session: the server logs the failure, closes that connection with code 1011 when possible, and keeps the HTTP/ASGI process available for other clients. This transport isolation does not silently repair a corrupt account journal; the affected account remains blocked until its durable state is repaired.
 
 ## Execution rules represented in the engine
 
