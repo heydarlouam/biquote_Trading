@@ -25,6 +25,9 @@ class TradingRuntime:
                  hub_url: str = "https://biquote.io/hubs/tick",
                  connection_factory: Callable[[str], Any] | None = None,
                  backfill: Backfill | None = None,
+                 backfill_retry_attempts: int = 3,
+                 backfill_retry_seconds: float = 5.0,
+                 backfill_retry_max_seconds: float = 60.0,
                  on_quote: Callable[[object], None] | None = None):
         self.registry = engine_or_registry if hasattr(engine_or_registry, "iter_engines") else None
         self.engine = None if self.registry is not None else engine_or_registry
@@ -43,6 +46,9 @@ class TradingRuntime:
             symbols, hub_url=hub_url, quote_store=self.quotes,
             connection_factory=connection_factory,
             backfill=backfill if backfill is not None else BiquoteHistoryBackfill(),
+            backfill_retry_attempts=backfill_retry_attempts,
+            backfill_retry_seconds=backfill_retry_seconds,
+            backfill_retry_max_seconds=backfill_retry_max_seconds,
             on_quote=self._handle_quote,
         )
 
