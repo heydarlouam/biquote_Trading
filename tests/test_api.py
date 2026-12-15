@@ -69,6 +69,34 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(quote["marketState"], "closed")
         self.assertTrue(quote["stale"])
 
+    def test_account_summary_marks_stale_position_valuation_unavailable(self):
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+
+        stale_quote = Quote(
+            "XAUUSD", D("2010"), D("2011"),
+            datetime.now(timezone.utc) - timedelta(seconds=10),
+            market_state="open",
+        )
+        self.quotes.update(stale_quote)
+
+        response = self.client.get("/account", headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["balance"], "996.00")
+        self.assertIsNone(payload["equity"])
+        self.assertIsNone(payload["freeMargin"])
+        self.assertIsNone(payload["floatingProfit"])
+        self.assertEqual(payload["valuationStatus"], "stale_quotes")
+        self.assertEqual(payload["unpricedSymbols"], ["XAUUSD"])
+
+        positions = self.client.get("/positions", headers=self.headers)
+        self.assertEqual(positions.status_code, 200, positions.text)
+        self.assertIsNone(positions.json()[0]["currentPrice"])
+        self.assertIsNone(positions.json()[0]["profit"])
+
     def test_market_order_and_close(self):
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
