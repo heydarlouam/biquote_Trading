@@ -59,6 +59,13 @@ class SQLiteStateStore:
             );
             CREATE INDEX IF NOT EXISTS ix_account_deals_account_created
                 ON account_deals(account_id, created_at, deal_id);
+            CREATE TABLE IF NOT EXISTS idempotency_results (
+                account_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, payload TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                PRIMARY KEY(account_id, idempotency_key),
+                FOREIGN KEY(account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS ix_idempotency_results_account_created ON idempotency_results(account_id, created_at);
             CREATE INDEX IF NOT EXISTS ix_trade_events_account_time
                 ON trade_events(account_id, occurred_at DESC);
             CREATE TABLE IF NOT EXISTS account_credentials (
@@ -82,6 +89,7 @@ class SQLiteStateStore:
             pass
         self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
         self._backfill_legacy_deals()
+        self._backfill_legacy_idempotency()
         for column, definition in (
             ("lease_owner", "TEXT"),
             ("lease_until", "TEXT"),
@@ -97,6 +105,7 @@ class SQLiteStateStore:
     def _compact_snapshot(snapshot: Mapping[str, object]) -> dict:
         compact = dict(snapshot)
         compact.pop("history", None)
+        compact.pop("idempotency", None)
         return compact
 
     def _backfill_legacy_deals(self) -> None:
@@ -129,6 +138,31 @@ class SQLiteStateStore:
                         cursor.execute(
                             "INSERT OR IGNORE INTO account_deals(account_id, deal_id, payload) VALUES(?, ?, ?)",
                             (account_id, str(deal_id), encoded),
+                        )
+                cursor.execute("COMMIT")
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
+
+    def _backfill_legacy_idempotency(self) -> None:
+        """Backfill legacy idempotency descriptors into normalized storage."""
+        with self._lock:
+            rows = self._connection.execute("SELECT account_id, payload FROM account_snapshots").fetchall()
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                for account_id, raw_payload in rows:
+                    try:
+                        legacy = json.loads(raw_payload).get("idempotency", {})
+                    except (TypeError, ValueError):
+                        continue
+                    for key, result in legacy.items():
+                        encoded = json.dumps(result, separators=(",", ":"), sort_keys=True)
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO idempotency_results(account_id, idempotency_key, payload) VALUES(?, ?, ?)",
+                            (account_id, str(key), encoded),
                         )
                 cursor.execute("COMMIT")
             except Exception:
@@ -178,8 +212,10 @@ class SQLiteStateStore:
                             "ON CONFLICT(account_id, deal_id) DO NOTHING",
                             (account_id, str(deal_id), deal_encoded),
                         )
+                self._store_idempotency_rows(cursor, account_id, snapshot.get("idempotency", {}))
                 if str(event["event_type"]) == "account_reset":
                     cursor.execute("DELETE FROM account_deals WHERE account_id=?", (account_id,))
+                    cursor.execute("DELETE FROM idempotency_results WHERE account_id=?", (account_id,))
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
@@ -209,12 +245,24 @@ class SQLiteStateStore:
                         version=excluded.version, payload=excluded.payload,
                         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                 """, (account_id, int(snapshot["account"]["version"]), payload))
+                self._store_idempotency_rows(cursor, account_id, snapshot.get("idempotency", {}))
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
                 raise
             finally:
                 cursor.close()
+
+    @staticmethod
+    def _store_idempotency_rows(cursor, account_id: str, records: Mapping[str, object]) -> None:
+        for key, result in records.items():
+            encoded = json.dumps(result, separators=(",", ":"), sort_keys=True)
+            cursor.execute(
+                """INSERT INTO idempotency_results(account_id, idempotency_key, payload)
+                   VALUES(?, ?, ?)
+                   ON CONFLICT(account_id, idempotency_key) DO UPDATE SET payload=excluded.payload""",
+                (account_id, str(key), encoded),
+            )
 
     def register_account(self, account_id: str, key_hash: str, snapshot: Mapping[str, object], *,
                          ip_hash: str | None = None, daily_limit: int = 20) -> None:
@@ -381,6 +429,10 @@ class SQLiteStateStore:
                 "SELECT payload FROM account_deals WHERE account_id=? ORDER BY created_at, deal_id",
                 (account_id,),
             ).fetchall()
+            idempotency_rows = self._connection.execute(
+                "SELECT idempotency_key, payload FROM idempotency_results WHERE account_id=? ORDER BY created_at, idempotency_key",
+                (account_id,),
+            ).fetchall()
         # Legacy snapshots may still carry history; merge by deal ID during rollout.
         history_by_id = {
             str(item.get("deal_id")): item
@@ -391,6 +443,9 @@ class SQLiteStateStore:
             deal = json.loads(payload)
             history_by_id[str(deal["deal_id"])] = deal
         snapshot["history"] = list(history_by_id.values())
+        idempotency = dict(snapshot.get("idempotency", {}))
+        idempotency.update({str(key): json.loads(payload) for key, payload in idempotency_rows})
+        snapshot["idempotency"] = idempotency
         return snapshot
 
     def load_events(self, account_id: str) -> tuple[dict, ...]:
