@@ -275,6 +275,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "stopLoss": str(req.stop_loss) if req.stop_loss is not None else None,
                 "takeProfit": str(req.take_profit) if req.take_profit is not None else None,
                 "status": order.status.value, "createdAt": order.created_at.isoformat(),
+                "estimatedCommission": str((req.volume * engine.current.COMMISSION_PER_LOT).quantize(engine.current.COMMISSION_QUANTUM)) if registry is not None else str((req.volume * engine.COMMISSION_PER_LOT).quantize(engine.COMMISSION_QUANTUM)),
                 "comment": req.comment}
 
     def position_out(item, target_engine=None):
@@ -293,13 +294,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "profit": str(profit) if profit is not None else None, "margin": str(margin),
                 "stopLoss": str(item.stop_loss) if item.stop_loss is not None else None,
                 "takeProfit": str(item.take_profit) if item.take_profit is not None else None,
-                "openTime": item.opened_at.isoformat(), "comment": None}
+                "openTime": item.opened_at.isoformat(), "commissionRemaining": str(item.commission_remaining), "comment": None}
 
     def trade_out(trade):
         return {"id": trade.deal_id, "positionId": trade.position_id,
                 "symbol": trade.symbol, "side": trade.side.value,
                 "volume": str(trade.volume), "openPrice": str(trade.entry_price),
                 "closePrice": str(trade.exit_price), "profit": str(trade.realized_profit),
+                "commission": str(trade.commission), "netProfit": str(trade.net_profit),
                 "reason": trade.reason, "closeTime": trade.closed_at.isoformat()}
 
     def account_out(target_engine):
