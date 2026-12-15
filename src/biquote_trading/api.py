@@ -625,9 +625,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     last_account_sent = now
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
+            # The peer has already closed the connection. Do not send a second
+            # close frame from finally; Starlette may otherwise raise while
+            # attempting to close an already-closed socket.
             return
-        finally:
-            if websocket.client_state.name == "CONNECTED":
-                await websocket.close()
 
     return app
