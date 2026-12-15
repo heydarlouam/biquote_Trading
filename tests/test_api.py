@@ -79,13 +79,14 @@ class ApiTests(unittest.TestCase):
             "XAUUSD", D("2010"), D("2011"),
             datetime.now(timezone.utc) - timedelta(seconds=10),
             market_state="open",
+            stale=True,
         )
         self.quotes.update(stale_quote)
 
         response = self.client.get("/account", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         payload = response.json()
-        self.assertEqual(payload["balance"], "996.00")
+        self.assertEqual(payload["balance"], "986.00")
         self.assertIsNone(payload["equity"])
         self.assertIsNone(payload["freeMargin"])
         self.assertIsNone(payload["floatingProfit"])
