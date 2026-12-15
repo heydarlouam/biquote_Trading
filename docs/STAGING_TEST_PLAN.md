@@ -36,7 +36,7 @@ Required / recommended settings:
 - `TRADING_PORT=8000`
 - `TRADING_LOG_LEVEL=INFO`
 - `QUOTE_STALE_AFTER_SECONDS=5`
-- `TRADING_CORS_ORIGINS`: leave empty when the bundled terminal is served from the same origin. If a separate browser origin is used, configure exact origins only.
+- `TRADING_CORS_ORIGINS`: configure the exact browser origin, including when the terminal is served from the same origin (for example `https://trading.example.com`). The API's WebSocket Origin check requires this allowlist; do not use wildcards, paths or trailing slashes.
 - `TRADING_TRUSTED_PROXY_CIDRS`: leave empty unless the platform's immediate proxy source CIDRs are known and verified. Never trust arbitrary forwarded headers or broad public ranges.
 
 Do not put secrets in GitHub files, Docker build arguments, frontend variables, or browser code. Configure them as Runflare runtime secrets/environment variables.
