@@ -522,6 +522,16 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.post("/positions/{position_id}/close", dependencies=[Depends(authenticated)])
     def close_position_route(position_id: str, body: ClosePositionBody,
                              idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        # Resolve a previous successful close before checking the live position or quote.
+        # A retry must remain successful even though the original position is now closed.
+        if idempotency_key:
+            with engine._lock:
+                previous = engine._idempotency.get(idempotency_key)
+            if previous is not None:
+                from .engine import ClosedTrade
+                if isinstance(previous, ClosedTrade) and previous.position_id == position_id:
+                    return {"deals": [trade_out(previous)], "account": account_summary()}
+                raise HTTPException(status_code=409, detail="idempotency_key_conflict")
         opened = next((x for x in engine.positions if x.position_id == position_id), None)
         if opened is None:
             raise HTTPException(status_code=404, detail="not_found")
