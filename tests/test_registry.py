@@ -179,6 +179,43 @@ class AccountRegistryTests(unittest.TestCase):
             registry.release_owned_leases()
             store.close()
 
+    def test_transient_lease_renewal_failure_uses_only_remaining_safe_ttl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "lease-renewal-failure.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account()
+            originally_owned = registry.iter_engines()
+            self.assertEqual(len(originally_owned), 1)
+
+            original_claim = store.claim_account_lease
+
+            def unavailable(*_args, **_kwargs):
+                raise RuntimeError("temporary SQLite lock")
+
+            store.claim_account_lease = unavailable
+            registry._lease_last_renewed[created.account_id] = (
+                time.monotonic() - registry.lease_renew_interval_seconds - 0.1
+            )
+            with self.assertLogs("biquote_trading.registry", level="WARNING"):
+                still_owned = registry.iter_engines()
+            self.assertEqual(still_owned, originally_owned)
+            self.assertTrue(registry.owns_processing_lease(created.account_id))
+
+            # Once the original TTL safety window has elapsed, processing must
+            # stop until a successful lease claim can re-establish ownership.
+            registry._lease_last_renewed[created.account_id] = (
+                time.monotonic() - registry.lease_ttl_seconds - 1
+            )
+            with self.assertLogs("biquote_trading.registry", level="ERROR"):
+                self.assertEqual(registry.iter_engines(), ())
+
+            store.claim_account_lease = original_claim
+            recovered = registry.iter_engines()
+            self.assertEqual(len(recovered), 1)
+            self.assertTrue(registry.owns_processing_lease(created.account_id))
+            registry.release_owned_leases()
+            store.close()
+
     def test_daily_account_creation_limit_is_per_ip(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "quota.sqlite3")
