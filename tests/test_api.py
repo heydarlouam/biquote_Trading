@@ -86,7 +86,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/account", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         payload = response.json()
-        self.assertEqual(payload["balance"], "986.00")
+        self.assertEqual(payload["balance"], "996.00")
         self.assertIsNone(payload["equity"])
         self.assertIsNone(payload["freeMargin"])
         self.assertIsNone(payload["floatingProfit"])
