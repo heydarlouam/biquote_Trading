@@ -23,6 +23,18 @@ The app reads `VITE_API_BASE_URL` at build time; its default is `http://127.0.0.
 
 Backend catalogue retry timing can be tuned with `BIQUOTE_CATALOGUE_RETRY_SECONDS` (default 5 seconds) and `BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS` (default 60 seconds). The existing `BIQUOTE_HTTP_TIMEOUT_SECONDS` still bounds each external metadata request. No fallback contract sizes, volume limits, digits, or other broker terms are fabricated when Biquote is unavailable.
 
+## Run in the staging container
+
+The Docker image builds this React application and serves it from the FastAPI
+service at the same origin. In that layout the built app uses relative API paths
+and derives its WebSocket URL from the current page origin; no separate frontend
+service or CORS allowlist is needed. The browser WebSocket must still be enabled
+by the hosting platform and must successfully upgrade to WSS over HTTPS.
+
+For local development, keep using the Vite workflow above and set
+`VITE_API_BASE_URL` (or the API base URL field in the terminal) to the local
+backend origin.
+
 ## API coverage
 
 The terminal uses the backend's short local route aliases; the equivalent `/api/demo` aliases remain supported by the service.
