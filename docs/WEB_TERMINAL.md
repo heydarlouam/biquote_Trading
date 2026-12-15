@@ -97,3 +97,11 @@ The terminal uses a compact charcoal trading layout with a red active accent in 
 ### Semantic status colors
 
 Profit and loss use green for positive values and orange for negative values. Backend/connection availability and live-event connectivity use green when connected/healthy and orange when offline, reconnecting, or not ready. These semantic colors are independent of the terminal's red brand accent, which remains used for primary actions and active navigation.
+
+## Trade commission and history
+
+- Opening commission is USD 40 per 1.00 lot (USD 0.40 per 0.01 lot), proportional to volume. Each individual order/position is capped at 1.00 lot.
+- Market orders are charged when the position opens. Pending orders are not charged when placed or edited; their commission is charged only if the order fills. Cancelled or rejected pending orders incur no commission.
+- The full opening commission is deducted from Balance at entry. For partial closes, the original entry commission is allocated proportionally across each closed deal; it is not charged a second time. The final close receives any remaining rounding amount.
+- Trade History shows each close as a separate deal row, including gross realized Profit, allocated Commission and Net P/L (gross Profit minus allocated Commission). Partial closes therefore create separate rows.
+- Account credits/deposits have no commission: a credit of USD 100.00 adds exactly USD 100.00 to Balance. Funding adjustments remain recorded as account events, separate from closed-trade history.
