@@ -122,6 +122,42 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("subscription invocation sent", messages)
         runtime.stop()
 
+
+    def test_readiness_exposes_disconnected_transport(self):
+        from biquote_trading.service import create_service
+
+        class DummyStore:
+            def __init__(self, _path):
+                pass
+            def close(self):
+                pass
+
+        class DummyRuntime:
+            def __init__(self, *_args, **_kwargs):
+                self.is_started = True
+                self.client = type("Client", (), {"connected": False})()
+            def start(self):
+                pass
+            def stop(self):
+                pass
+
+        app = create_service(
+            {
+                "TRADING_ADMIN_KEY": "admin-key-that-is-at-least-24-chars",
+                "ACCOUNT_KEY_PEPPER": "pepper-value-that-is-at-least-32-characters",
+                "BIQUOTE_SYMBOLS": "XAUUSD",
+                "TRADING_DATABASE_PATH": ":memory:",
+            },
+            provider=type("Provider", (), {})(),
+            runtime_factory=DummyRuntime,
+            store_factory=DummyStore,
+        )
+        endpoint = next(route.endpoint for route in app.routes if getattr(route, "path", None) == "/ready")
+        response = endpoint()
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.body is None)
+        self.assertIn(b'"feed_connected":false', response.body)
+
     def test_tick_feed_fills_pending_order_and_updates_quote_store(self):
         instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
         quote_store = QuoteStore()
