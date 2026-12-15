@@ -49,7 +49,9 @@ export default function App(){
  async function editOrder(o:any){const price=prompt("Pending price",o.price||"");if(price===null)return;const volume=prompt("Volume",o.volume);if(volume===null)return;await action(async()=>{await api.patch("/orders/"+o.id,{price:price||null,volume:volume||null});await refresh();},"Pending order updated.");}
 }
 
-function createRequestId():string{const c=globalThis.crypto;if(c?.randomUUID)return c.randomUUID();if(c?.getRandomValues){const bytes=new Uint8Array(16);c.getRandomValues(bytes);bytes[6]=(bytes[6]&0x0f)|0x40;bytes[8]=(bytes[8]&0x3f)|0x80;const h=Array.from(bytes,b=>b.toString(16).padStart(2,"0"));return `${h.slice(0,4).join("")}-${h.slice(4,6).join("")}-${h.slice(6,8).join("")}-${h.slice(8,10).join("")}-${h.slice(10).join("")}`;}return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;}\n\nasync function copyText(value:string,setNotice:(s:string)=>void,setError:(s:string)=>void){
+function createRequestId():string{const c=globalThis.crypto;if(c?.randomUUID)return c.randomUUID();if(c?.getRandomValues){const bytes=new Uint8Array(16);c.getRandomValues(bytes);bytes[6]=(bytes[6]&0x0f)|0x40;bytes[8]=(bytes[8]&0x3f)|0x80;const h=Array.from(bytes,b=>b.toString(16).padStart(2,"0"));return `${h.slice(0,4).join("")}-${h.slice(4,6).join("")}-${h.slice(6,8).join("")}-${h.slice(8,10).join("")}-${h.slice(10).join("")}`;}return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;}
+
+async function copyText(value:string,setNotice:(s:string)=>void,setError:(s:string)=>void){
  try{
   if(navigator.clipboard?.writeText){
    await navigator.clipboard.writeText(value);
