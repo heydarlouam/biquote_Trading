@@ -28,8 +28,11 @@ Backend catalogue retry timing can be tuned with `BIQUOTE_CATALOGUE_RETRY_SECOND
 The Docker image builds this React application and serves it from the FastAPI
 service at the same origin. In that layout the built app uses relative API paths
 and derives its WebSocket URL from the current page origin; no separate frontend
-service or CORS allowlist is needed. The browser WebSocket must still be enabled
-by the hosting platform and must successfully upgrade to WSS over HTTPS.
+service is needed. Set `TRADING_CORS_ORIGINS` to the exact HTTPS origin of the
+service domain even though the API and terminal share an origin, because the
+backend validates the browser WebSocket Origin against this allowlist. The
+browser WebSocket must also be enabled by the hosting platform and successfully
+upgrade to WSS over HTTPS.
 
 For local development, keep using the Vite workflow above and set
 `VITE_API_BASE_URL` (or the API base URL field in the terminal) to the local
