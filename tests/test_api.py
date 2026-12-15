@@ -113,6 +113,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(response.json()["deals"]), 1)
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
+    def test_close_idempotency_retry_returns_original_deal(self):
+        placed = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+        position_id = placed.json()["position"]["id"]
+        headers = {**self.headers, "Idempotency-Key": "close-retry-key"}
+        first = self.client.post(f"/positions/{position_id}/close", headers=headers, json={})
+        self.assertEqual(first.status_code, 200, first.text)
+        second = self.client.post(f"/positions/{position_id}/close", headers=headers, json={})
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(second.json()["deals"][0]["id"], first.json()["deals"][0]["id"])
+
 
 
     def test_account_settings_patch_is_partial_and_name_can_be_cleared(self):
@@ -226,6 +239,28 @@ class MultiAccountApiTests(unittest.TestCase):
         }, json={"balance": "1200", "name": name})
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
+
+    def test_registry_account_reset_route_reaches_engine_reset(self):
+        account = self.create_account("Reset me")
+        headers = {"X-API-Key": account["accountKey"]}
+        placed = self.client.post("/orders", headers=headers, json={
+            "symbol": "XAUUSD", "side": "buy", "volume": "0.1"
+        })
+        self.assertEqual(placed.status_code, 201, placed.text)
+        reset = self.client.post("/account/reset", headers=headers, json={})
+        self.assertEqual(reset.status_code, 200, reset.text)
+        self.assertEqual(reset.json()["balance"], "1200")
+        self.assertEqual(self.client.get("/positions", headers=headers).json(), [])
+
+    def test_admin_credit_cannot_exceed_registry_max_balance(self):
+        created = self.client.post("/accounts", headers={
+            "X-Admin-Key": "admin-secret-key-at-least-24-characters"
+        }, json={"balance": "9999999", "name": "At cap"})
+        self.assertEqual(created.status_code, 201, created.text)
+        response = self.client.post(f"/accounts/{created.json()['accountId']}/balance", headers={
+            "X-Admin-Key": "admin-secret-key-at-least-24-characters"
+        }, json={"amount": "2", "operation": "credit"})
+        self.assertEqual(response.status_code, 400, response.text)
 
 
     def test_admin_can_rotate_key_and_revoke_account(self):
