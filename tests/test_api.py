@@ -300,6 +300,31 @@ class MultiAccountApiTests(unittest.TestCase):
             self.assertEqual(account_update["account"]["openPositions"], 1)
         other_store.close()
 
+    def test_websocket_account_failure_closes_only_the_connection(self):
+        account = self.create_account("Isolated websocket failure")
+        original = self.registry.get_engine_by_id
+
+        def fail_resolution(account_id):
+            raise RuntimeError("simulated durable account read failure")
+
+        self.registry.get_engine_by_id = fail_resolution
+        try:
+            with self.assertRaises(WebSocketDisconnect) as raised:
+                with self.client.websocket_connect(
+                    "/ws/events?after=0",
+                    headers={"X-API-Key": account["accountKey"]},
+                ):
+                    pass
+            self.assertEqual(raised.exception.code, 1011)
+        finally:
+            self.registry.get_engine_by_id = original
+
+        # The HTTP application remains usable after the failed WebSocket session.
+        self.assertEqual(
+            self.client.get("/health").status_code,
+            200,
+        )
+
     def test_account_websocket_uses_account_key(self):
         account = self.create_account("Realtime account")
         headers = {"X-API-Key": account["accountKey"]}
