@@ -220,5 +220,16 @@ class AccountRegistry:
         """Alias for active_engines, used by TradingRuntime feed fanout."""
         return self.active_engines()
 
+    def admin_accounts(self) -> tuple[dict, ...]:
+        """Load active accounts and credential metadata for the admin API only."""
+        records = []
+        for metadata in self.store.list_account_metadata():
+            try:
+                target_engine = self.get_engine_by_id(metadata["account_id"])
+            except KeyError:
+                continue
+            records.append({**metadata, "engine": target_engine})
+        return tuple(records)
+
     def list_account_ids(self) -> tuple[str, ...]:
         return self.store.list_account_ids()
