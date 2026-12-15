@@ -5,6 +5,7 @@ Numeric financial values are normalized to Decimal; decimal strings are recommen
 """
 import asyncio
 import hashlib
+import logging
 import hmac
 import secrets
 import time
@@ -20,6 +21,8 @@ from .market_data import QuoteStore
 from .orders import OrderRequest, OrderType
 from .registry import AccountLimitError
 from .valuation import calculate_margin, calculate_position_pnl
+
+logger = logging.getLogger(__name__)
 
 
 class _EngineProxy:
@@ -625,9 +628,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     last_account_sent = now
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
-            # The peer has already closed the connection. Do not send a second
-            # close frame from finally; Starlette may otherwise raise while
-            # attempting to close an already-closed socket.
+            # A client disconnect is a normal end to this connection.
             return
+        except Exception:
+            # Isolate a failing account replay/SQLite read from the ASGI server.
+            # A broken event stream should close this client, not take down the
+            # process or produce an unhandled ASGI task exception.
+            logger.exception("WebSocket account event stream failed for account %s", event_account_id)
+            try:
+                await websocket.close(code=1011, reason="event stream temporarily unavailable")
+            except Exception:
+                # The peer may have disconnected while the failure was handled.
+                pass
 
     return app
