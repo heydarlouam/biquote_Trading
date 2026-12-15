@@ -111,21 +111,9 @@ def create_service(
     # The catalogue starts empty and is populated atomically by the lifespan task.
     catalogue = InstrumentCatalogue()
 
-    non_usd = sorted({
-        item.instrument.profit_currency
-        for item in catalogue.list(tradable_only=True)
-        if item.instrument.profit_currency != "USD"
-    })
+    # FX validation depends on broker profit-currency metadata, which is not
+    # available until the asynchronous catalogue fetch completes.
     configured_rate_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
-    missing_fx = [
-        currency for currency in non_usd
-        if not _has_usd_conversion_path(currency, configured_rate_symbols)
-    ]
-    if missing_fx:
-        raise ValueError(
-            "Configure BIQUOTE_FX_SYMBOLS with a supported USD conversion pair for: "
-            + ", ".join(missing_fx)
-        )
 
     database_path = Path(env.get("TRADING_DATABASE_PATH", "data/trading.sqlite3"))
     database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,6 +191,21 @@ def create_service(
                         symbols,
                         leverage=instrument_leverage,
                     )
+                    loaded_catalogue = InstrumentCatalogue(items)
+                    non_usd = sorted({
+                        item.instrument.profit_currency
+                        for item in loaded_catalogue.list(tradable_only=True)
+                        if item.instrument.profit_currency != "USD"
+                    })
+                    missing_fx = [
+                        currency for currency in non_usd
+                        if not _has_usd_conversion_path(currency, configured_rate_symbols)
+                    ]
+                    if missing_fx:
+                        raise ValueError(
+                            "Configure BIQUOTE_FX_SYMBOLS with a supported USD conversion pair for: "
+                            + ", ".join(missing_fx)
+                        )
                     catalogue.replace(items)
                     app.state.catalogue_error = None
                     logger.info("Loaded %d instrument definitions from Biquote", len(items))
