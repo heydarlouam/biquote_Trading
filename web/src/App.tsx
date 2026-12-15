@@ -27,7 +27,7 @@ export default function App(){
  useEffect(()=>{let stopped=false;let connection:signalR.HubConnection|undefined;setBqTick(null);setBqSymbolInfo(null);setBqConnection("connecting");
   void fetch("https://biquote.io/api/symbols/"+encodeURIComponent(symbol)).then(r=>{if(!r.ok)throw new Error("Symbol metadata HTTP "+r.status);return r.json();}).then(v=>{if(!stopped)setBqSymbolInfo(v);}).catch(()=>{if(!stopped)setBqSymbolInfo(null);});
   void fetch("https://biquote.io/api/"+encodeURIComponent(symbol)).then(r=>{if(!r.ok)throw new Error("Quote HTTP "+r.status);return r.json();}).then(v=>{if(!stopped)setBqTick(v);}).catch(()=>{});
-  connection=new signalR.HubConnectionBuilder().withUrl("https://biquote.io/hubs/tick").withAutomaticReconnect().build();
+  connection=new signalR.HubConnectionBuilder().withUrl("https://biquote.io/hubs/tick",{withCredentials:false}).withAutomaticReconnect().build();
   connection.on("ReceiveTick",(tick:any)=>{if(!stopped&&String(tick?.symbol).toUpperCase()===symbol.toUpperCase())setBqTick(tick);});
   connection.onreconnected(async()=>{try{await connection?.invoke("Subscribe",[symbol]);if(!stopped)setBqConnection("live");}catch{if(!stopped)setBqConnection("reconnecting");}});
   void connection.start().then(async()=>{if(stopped)return;await connection?.invoke("Subscribe",[symbol]);if(!stopped)setBqConnection("live");}).catch(()=>{if(!stopped)setBqConnection("offline");});
