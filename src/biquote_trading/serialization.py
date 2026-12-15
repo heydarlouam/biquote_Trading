@@ -49,7 +49,7 @@ def _idempotency_out(value):
         return {"kind": "position", "position": _position_out(value.position), "position_id": value.position_id,
                 "stop_loss": str(value.stop_loss) if value.stop_loss is not None else None,
                 "take_profit": str(value.take_profit) if value.take_profit is not None else None,
-                "opened_at": value.opened_at.isoformat()}
+                "opened_at": value.opened_at.isoformat(), "commission_remaining": str(value.commission_remaining)}
     if isinstance(value, PendingOrder):
         return {"kind": "order", "request": _request_out(value.request), "order_id": value.order_id,
                 "created_at": value.created_at.isoformat(), "status": value.status.value}
@@ -57,7 +57,8 @@ def _idempotency_out(value):
         return {"kind": "trade", "position_id": value.position_id, "symbol": value.symbol, "side": value.side.value,
                 "volume": str(value.volume), "entry_price": str(value.entry_price), "exit_price": str(value.exit_price),
                 "realized_profit": str(value.realized_profit), "reason": value.reason,
-                "closed_at": value.closed_at.isoformat(), "deal_id": value.deal_id}
+                "closed_at": value.closed_at.isoformat(), "deal_id": value.deal_id,
+                "commission": str(value.commission)}
     raise TypeError("unsupported idempotency result")
 
 
@@ -73,14 +74,15 @@ def dump_engine(engine):
         "positions": [{"position": _position_out(x.position), "position_id": x.position_id,
                        "stop_loss": str(x.stop_loss) if x.stop_loss is not None else None,
                        "take_profit": str(x.take_profit) if x.take_profit is not None else None,
-                       "opened_at": x.opened_at.isoformat()} for x in engine._positions.values()],
+                       "opened_at": x.opened_at.isoformat(), "commission_remaining": str(x.commission_remaining)} for x in engine._positions.values()],
         "pending": [{"request": _request_out(x.request), "order_id": x.order_id,
                      "created_at": x.created_at.isoformat(), "status": x.status.value}
                     for x in engine._pending.values()],
         "history": [{"position_id": x.position_id, "symbol": x.symbol, "side": x.side.value,
                      "volume": str(x.volume), "entry_price": str(x.entry_price), "exit_price": str(x.exit_price),
                      "realized_profit": str(x.realized_profit), "reason": x.reason,
-                     "closed_at": x.closed_at.isoformat(), "deal_id": x.deal_id} for x in engine._history],
+                     "closed_at": x.closed_at.isoformat(), "deal_id": x.deal_id,
+                     "commission": str(x.commission)} for x in engine._history],
         "quotes": [{"symbol": q.symbol, "bid": str(q.bid), "ask": str(q.ask),
                     "timestamp": q.timestamp.isoformat(), "market_state": q.market_state, "stale": q.stale}
                    for q in engine._latest_quotes.values()],
@@ -108,7 +110,7 @@ def restore_engine(engine, data, event_rows):
             _position_in(x["position"]), x["position_id"],
             Decimal(x["stop_loss"]) if x["stop_loss"] is not None else None,
             Decimal(x["take_profit"]) if x["take_profit"] is not None else None,
-            datetime.fromisoformat(x["opened_at"]),
+            datetime.fromisoformat(x["opened_at"]), Decimal(x.get("commission_remaining", "0")),
         )
     engine._pending = {}
     for x in data["pending"]:
@@ -116,7 +118,8 @@ def restore_engine(engine, data, event_rows):
                                                        datetime.fromisoformat(x["created_at"]), OrderStatus(x["status"]))
     engine._history = [ClosedTrade(x["position_id"], x["symbol"], Side(x["side"]), Decimal(x["volume"]),
                                    Decimal(x["entry_price"]), Decimal(x["exit_price"]), Decimal(x["realized_profit"]),
-                                   x["reason"], datetime.fromisoformat(x["closed_at"]), x.get("deal_id")) for x in data["history"]]
+                                   x["reason"], datetime.fromisoformat(x["closed_at"]), x.get("deal_id"),
+                                   Decimal(x.get("commission", "0"))) for x in data["history"]]
     engine._latest_quotes = {x["symbol"]: Quote(x["symbol"], Decimal(x["bid"]), Decimal(x["ask"]),
                                                 datetime.fromisoformat(x["timestamp"]), x["market_state"], bool(x["stale"]))
                              for x in data["quotes"]}
@@ -132,7 +135,7 @@ def restore_engine(engine, data, event_rows):
                 _position_in(descriptor["position"]), descriptor["position_id"],
                 Decimal(descriptor["stop_loss"]) if descriptor["stop_loss"] is not None else None,
                 Decimal(descriptor["take_profit"]) if descriptor["take_profit"] is not None else None,
-                datetime.fromisoformat(descriptor["opened_at"]),
+                datetime.fromisoformat(descriptor["opened_at"]), Decimal(descriptor.get("commission_remaining", "0")),
             )
         elif kind == "order":
             engine._idempotency[key] = PendingOrder(
@@ -145,4 +148,5 @@ def restore_engine(engine, data, event_rows):
                 Decimal(descriptor["volume"]), Decimal(descriptor["entry_price"]),
                 Decimal(descriptor["exit_price"]), Decimal(descriptor["realized_profit"]),
                 descriptor["reason"], datetime.fromisoformat(descriptor["closed_at"]), descriptor.get("deal_id"),
+                Decimal(descriptor.get("commission", "0")),
             )
