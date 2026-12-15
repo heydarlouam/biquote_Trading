@@ -145,3 +145,14 @@ Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in l
 - Provenance: broker for BTCUSD, ETHUSD, UKOIL, US30 and USOIL; config for XAGUSD and XAUUSD.
 - SignalR run 3: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842. The Python client connected, subscribed to XAUUSD and received a live ReceiveTick; the history endpoint returned valid rows.
 - Live run 4 verified all seven symbols on one connection and a controlled restart with per-symbol backfill attempts: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261. Automatic reconnect after network failure and sustained soak remain open.
+
+
+## Web terminal connectivity hardening — 2026-12-15
+
+- Multi-account middleware explicitly allows the public instrument catalogue routes (`/instruments`, `/instruments/{symbol}` and `/api/demo` equivalents) while retaining account-key protection for quotes and account operations.
+- Browser WebSocket reconnect uses a fresh one-time ticket and resumes from the last received event sequence with bounded exponential backoff.
+- Frontend API client exposes explicit authorization roles for PATCH and DELETE; admin account revocation uses the admin header.
+- Public instrument metadata loads independently of demo-account authentication.
+- Account settings initialize from the current account snapshot and refresh when the selected account changes.
+- Added multi-account regression tests for public instrument reads and admin-only account revocation.
+- Browser deployment still requires an exact `TRADING_CORS_ORIGINS` allowlist matching the actual panel origin. Configure the local `.env` and restart the service; the committed example documents common Vite origins.

@@ -300,6 +300,23 @@ class MultiAccountApiTests(unittest.TestCase):
                 pass
         self.assertEqual(raised.exception.code, 4401)
 
+    def test_instruments_are_public_in_multi_account_mode(self):
+        listing = self.client.get("/instruments")
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertEqual(listing.json()[0]["symbol"], "XAUUSD")
+        detail = self.client.get("/api/demo/instruments/XAUUSD")
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["contractSize"], "100")
+        self.assertEqual(self.client.get("/account").status_code, 401)
+
+    def test_admin_delete_route_is_only_admin_authorized(self):
+        account = self.create_account("Admin delete auth")
+        denied = self.client.delete(f"/accounts/{account['accountId']}")
+        self.assertEqual(denied.status_code, 401)
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        deleted = self.client.delete(f"/accounts/{account['accountId']}", headers=admin)
+        self.assertEqual(deleted.status_code, 204)
+
     def test_registry_demo_alias_uses_x_demo_key(self):
         account = self.create_account("Demo header account")
         headers = {"X-Demo-Key": account["accountKey"]}
