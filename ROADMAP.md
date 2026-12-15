@@ -1,5 +1,16 @@
 # Project Roadmap and Progress
 
+## Current target — 2026-12-15 controlled staging readiness
+
+The active target is a single-instance, pre-production environment used only for
+controlled testing. It is not a public launch and does not involve real users,
+real funds or real broker order routing. Complete the deployable Docker image
+(API plus web terminal), validate Biquote live-feed recovery, verify SQLite
+persistent-volume backup/restore, and run the complete demo trading acceptance
+flow on the hosted instance. Keep one process, one worker and one replica.
+Cross-worker scaling and full public-production hardening remain out of scope.
+See [STAGING_TEST_PLAN.md](docs/STAGING_TEST_PLAN.md) for the exit criteria.
+
 ## Active priority reset — 2026-12-14
 
 The active goal is a usable Biquote-style demo trading flow: create users, set/adjust virtual balances, publish Biquote instruments and live quotes, let users open/modify/cancel/close positions, and process all market-driven lifecycle events in the engine. Defer security/rate-limit expansion, observability, multi-worker architecture, load/soak and other production-hardening work. Do not spend implementation time on those items until the core trading flow is working end to end.
