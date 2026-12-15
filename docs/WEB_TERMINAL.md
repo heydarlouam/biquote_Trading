@@ -55,3 +55,17 @@ The API Explorer provides direct GET/POST/PATCH/DELETE access to backend routes 
 - Use HTTPS in deployment and set an exact `TRADING_CORS_ORIGINS` allowlist. Do not expose the admin key in a public browser bundle or public-facing shared terminal.
 - The backend currently does not expose an account-list endpoint; the admin UI therefore operates on an account ID supplied by the administrator rather than inventing a list API.
 - Destructive operations (account reset/delete, revoke, order cancel, position close) require an explicit user action.
+
+
+## Direct Biquote market workspace
+
+The Trade tab now opens a second, browser-owned Biquote connection, independent of the Python engine feed:
+- Symbol metadata: `GET https://biquote.io/api/symbols/{symbol}`.
+- Initial quote: `GET https://biquote.io/api/{symbol}`.
+- Live quote stream: browser SignalR connection to `https://biquote.io/hubs/tick`, subscribing only to the selected symbol. The connection resubscribes after automatic reconnect.
+- Candlestick history: `GET https://biquote.io/api/{symbol}/ohlc?interval={interval}&limit=500`.
+- Supported chart intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d`.
+- Incoming browser ticks update the active chart candle. Clicking a chart price fills the order ticket with that price and switches it to a Limit order; the user must still submit the ticket. The Python engine remains the sole authority for order execution and risk checks.
+- Balance, Equity, Free margin and Floating P/L are also shown above the Trade workspace.
+
+This browser connection is display/chart data only; it does not replace or bypass the engine's independent Biquote feed or quote validation.
