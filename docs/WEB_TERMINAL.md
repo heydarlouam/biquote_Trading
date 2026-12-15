@@ -69,3 +69,10 @@ The Trade tab now opens a second, browser-owned Biquote connection, independent 
 - Balance, Equity, Free margin and Floating P/L are also shown above the Trade workspace.
 
 This browser connection is display/chart data only; it does not replace or bypass the engine's independent Biquote feed or quote validation.
+
+
+## Positions account summary and live P/L
+
+- The Positions workspace displays Balance, Equity, Free margin and account Floating P/L in USD, matching the account valuation returned by the backend.
+- Each open position displays its own floating P/L in USD, using the backend-provided `profit` value calculated from the executable side of the latest valid quote. Positive values are green and negative values are red.
+- While the Positions tab is active, the browser refreshes `/account` and `/positions` once per second so per-position and account valuation remain current even when no other UI event is received. The backend remains the sole source of valuation; the frontend does not recalculate trading P/L.
