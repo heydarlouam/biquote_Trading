@@ -62,7 +62,7 @@ The API Explorer provides direct GET/POST/PATCH/DELETE access to backend routes 
 The Trade tab now opens a second, browser-owned Biquote connection, independent of the Python engine feed:
 - Symbol metadata: `GET https://biquote.io/api/symbols/{symbol}`.
 - Initial quote: `GET https://biquote.io/api/{symbol}`.
-- Live quote stream: browser SignalR connection to `https://biquote.io/hubs/tick`, subscribing only to the selected symbol. The connection resubscribes after automatic reconnect.
+- Live quote stream: browser SignalR connection to `https://biquote.io/hubs/tick`, subscribing only to the selected symbol. The connection explicitly sets `withCredentials: false` because this public feed does not require browser cookies or credentialed cross-origin requests; it resubscribes after automatic reconnect.
 - Candlestick history: `GET https://biquote.io/api/{symbol}/ohlc?interval={interval}&limit=500`.
 - Supported chart intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d`.
 - Incoming browser ticks update the active chart candle. Clicking a chart price fills the order ticket with that price and switches it to a Limit order; the user must still submit the ticket. The Python engine remains the sole authority for order execution and risk checks.
