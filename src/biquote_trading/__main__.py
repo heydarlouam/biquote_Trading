@@ -19,6 +19,9 @@ def main() -> None:
         env_file=env_file,
         workers=1,
         access_log=False,
+        # Keep the TCP peer intact so the application can enforce its own
+        # TRADING_TRUSTED_PROXY_CIDRS policy before trusting X-Forwarded-For.
+        proxy_headers=False,
     )
 
 
