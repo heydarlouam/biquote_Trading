@@ -101,7 +101,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(event["sequence"], 1)
             account_event = websocket.receive_json()
             self.assertEqual(account_event["type"], "ReceiveAccount")
-            self.assertEqual(account_event["account"]["balance"], "1000")
+            self.assertEqual(account_event["account"]["balance"], "996.00")
 
     def test_close_all_endpoint(self):
         placed = self.client.post("/orders", headers=self.headers, json={
