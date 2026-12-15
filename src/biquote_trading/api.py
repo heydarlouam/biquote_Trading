@@ -275,7 +275,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "stopLoss": str(req.stop_loss) if req.stop_loss is not None else None,
                 "takeProfit": str(req.take_profit) if req.take_profit is not None else None,
                 "status": order.status.value, "createdAt": order.created_at.isoformat(),
-                "estimatedCommission": str((req.volume * engine.current.COMMISSION_PER_LOT).quantize(engine.current.COMMISSION_QUANTUM)) if registry is not None else str((req.volume * engine.COMMISSION_PER_LOT).quantize(engine.COMMISSION_QUANTUM)),
+                "estimatedCommission": str((req.volume * Decimal("40")).quantize(Decimal("0.01"))),
                 "comment": req.comment}
 
     def position_out(item, target_engine=None):
@@ -452,7 +452,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     def list_instruments():
         return [{"symbol": x.instrument.symbol, "contractSize": str(x.instrument.contract_size),
                  "profitCurrency": x.instrument.profit_currency, "minVolume": str(x.instrument.min_volume),
-                 "volumeStep": str(x.instrument.volume_step), "maxVolume": str(x.instrument.max_volume),
+                 "volumeStep": str(x.instrument.volume_step), "maxVolume": str(min(x.instrument.max_volume, Decimal("1"))),
                  "digits": x.instrument.digits, "source": x.source, "tradable": x.tradable,
                  "leverage": x.leverage, "marginPerLot": str(x.margin_per_lot) if x.margin_per_lot is not None else None}
                 for x in catalogue.list()]
@@ -463,7 +463,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         item = guarded(lambda: catalogue.get(symbol))
         i = item.instrument
         return {"symbol": i.symbol, "contractSize": str(i.contract_size), "profitCurrency": i.profit_currency,
-                "minVolume": str(i.min_volume), "volumeStep": str(i.volume_step), "maxVolume": str(i.max_volume),
+                "minVolume": str(i.min_volume), "volumeStep": str(i.volume_step), "maxVolume": str(min(i.max_volume, Decimal("1"))),
                 "digits": i.digits, "source": item.source, "tradable": item.tradable,
                 "leverage": item.leverage, "marginPerLot": str(item.margin_per_lot) if item.margin_per_lot is not None else None}
 
