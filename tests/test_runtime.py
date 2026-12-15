@@ -229,6 +229,34 @@ class RuntimeTests(unittest.TestCase):
             registry.release_owned_leases()
             store.close()
 
+
+    def test_runtime_keeps_processing_healthy_accounts_when_one_account_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "partial-failure.sqlite3")
+            registry = AccountRegistry(
+                store, pepper="partial-runtime-failure-pepper-at-least-32"
+            )
+            first = registry.create_account(balance="1000")
+            second = registry.create_account(balance="1000")
+            first_engine = registry.get_engine(first.account_key)
+            second_engine = registry.get_engine(second.account_key)
+            first_engine.process_quote = lambda _quote: (_ for _ in ()).throw(
+                RuntimeError("simulated per-account failure")
+            )
+
+            quote_store = QuoteStore()
+            quote = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            quote_store.update(quote)
+            runtime = TradingRuntime(registry, ["XAUUSD"], quote_store=quote_store)
+            with self.assertLogs("biquote_trading.runtime", level="ERROR") as captured:
+                runtime._handle_quote(quote)
+
+            self.assertIn("simulated per-account failure", "\\n".join(captured.output))
+            self.assertFalse(second_engine._persistence_failed)
+            self.assertFalse(second_engine._deleted)
+            runtime.stop()
+            store.close()
+
     def test_quote_only_tick_and_noop_risk_check_do_not_write_account_snapshots(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "no-tick-snapshots.sqlite3")
