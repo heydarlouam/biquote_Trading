@@ -47,6 +47,28 @@ class RuntimeStub:
         return self.started
 
 
+class SubscriptionClientStub:
+    def __init__(self):
+        self.connected = True
+        self.subscription_confirmed = False
+
+    def subscription_status(self):
+        return {
+            "connected": self.connected,
+            "generation": 2,
+            "pending": not self.subscription_confirmed,
+            "confirmed_symbols": ["XAUUSD"] if self.subscription_confirmed else [],
+            "missing_symbols": [] if self.subscription_confirmed else ["XAUUSD"],
+            "last_error": None,
+        }
+
+
+class SubscriptionRuntimeStub(RuntimeStub):
+    def __init__(self, registry, symbols, **kwargs):
+        super().__init__(registry, symbols, **kwargs)
+        self.client = SubscriptionClientStub()
+
+
 class ServiceFactoryTests(unittest.TestCase):
     def environment(self, directory, **extra):
         values = {
@@ -86,6 +108,31 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.status_code, 200)
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
+
+    def test_ready_requires_subscription_confirmation_after_reconnect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=FakeProvider(),
+                runtime_factory=SubscriptionRuntimeStub,
+            )
+            runtime = app.state.trading_runtime
+            with TestClient(app) as client:
+                app.state.trading_quotes.update(
+                    Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+                )
+                waiting = client.get("/ready")
+                self.assertEqual(waiting.status_code, 503)
+                self.assertTrue(waiting.json()["feed_connected"])
+                self.assertFalse(waiting.json()["subscription_confirmed"])
+                self.assertEqual(
+                    waiting.json()["missing_subscription_symbols"], ["XAUUSD"]
+                )
+
+                runtime.client.subscription_confirmed = True
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 200)
+                self.assertTrue(ready.json()["subscription_confirmed"])
 
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
         class OfflineProvider:
