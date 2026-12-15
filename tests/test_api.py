@@ -314,13 +314,13 @@ class MultiAccountApiTests(unittest.TestCase):
 
         self.registry.get_engine_by_id = fail_after_authentication
         try:
-            with self.assertRaises(WebSocketDisconnect) as raised:
-                with self.client.websocket_connect(
-                    "/ws/events?after=0",
-                    headers={"X-API-Key": account["accountKey"]},
-                ):
-                    pass
-            self.assertEqual(raised.exception.code, 1011)
+            with self.client.websocket_connect(
+                "/ws/events?after=0",
+                headers={"X-API-Key": account["accountKey"]},
+            ) as websocket:
+                closed = websocket.receive()
+            self.assertEqual(closed["type"], "websocket.close")
+            self.assertEqual(closed["code"], 1011)
         finally:
             self.registry.get_engine_by_id = original
 
