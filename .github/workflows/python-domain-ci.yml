@@ -27,6 +27,10 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run synthetic registry tick-dispatch benchmark smoke
+        env:
+          PYTHONPATH: src
+        run: python scripts/benchmark_runtime.py --accounts 20 --ticks-per-symbol 25
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
