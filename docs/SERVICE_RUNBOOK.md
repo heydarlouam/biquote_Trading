@@ -163,6 +163,14 @@ Destructive removal of the persistent database volume (do not run unless intende
 Keep exactly one service replica. The current engine state, shared QuoteStore and WebSocket event fanout are process-local; horizontal replicas are not supported until cross-process coordination is implemented.
 
 
+## 9. Synthetic tick-dispatch benchmark
+
+Run from the repository root after installing the project extras:
+
+    PYTHONPATH=src python scripts/benchmark_runtime.py --accounts 20 --ticks-per-symbol 100
+
+The script creates a temporary SQLite database, provisions synthetic accounts, warms the account lease/cache path, and dispatches synthetic quotes for all seven configured target symbols. It reports account-creation time, dispatch throughput and p50/p95/max latency. It does not connect to Biquote, create positions, exercise order fills/SL/TP/stop-out, simulate concurrent HTTP traffic, or validate a production capacity limit. Run it on the actual deployment host and preserve the output for comparisons between releases.
+
 ## 10. SQLite backup and restore
 
 The repository includes a standard-library backup utility that uses SQLite's
@@ -185,11 +193,3 @@ A backup stored only on the same persistent volume is not protection against
 volume loss. Copy verified backup files to a separate secure location and
 practice restoring one before the hosted test environment is considered
 recoverable. Never commit backup files or database contents.
-
-## 9. Synthetic tick-dispatch benchmark
-
-Run from the repository root after installing the project extras:
-
-    PYTHONPATH=src python scripts/benchmark_runtime.py --accounts 20 --ticks-per-symbol 100
-
-The script creates a temporary SQLite database, provisions synthetic accounts, warms the account lease/cache path, and dispatches synthetic quotes for all seven configured target symbols. It reports account-creation time, dispatch throughput and p50/p95/max latency. It does not connect to Biquote, create positions, exercise order fills/SL/TP/stop-out, simulate concurrent HTTP traffic, or validate a production capacity limit. Run it on the actual deployment host and preserve the output for comparisons between releases.
