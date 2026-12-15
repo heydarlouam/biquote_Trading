@@ -16,7 +16,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
 - Biquote instrument contract provider using the official per-symbol demo instrument endpoint.
 - Account-scoped WebSocket event stream with authentication, sequence-based replay and one-time 30-second browser tickets (no API key in the WebSocket URL).
-- Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill.
+- Biquote SignalR tick adapter with reconnect/resubscription and injectable backfill. The adapter uses signalrcore 1.x `on_reconnect` (successful reconnect after SequenceMessage), confirms recovered subscriptions from state/live ticks, and exposes subscription readiness.
 - TradingRuntime fan-out of accepted feed ticks to every active account, including accounts created after feed startup.
 
 ## Quick start
@@ -65,7 +65,7 @@ The image runs as a non-root user and persists SQLite data in the `trading-data`
 ## HTTP routes
 
 - GET /health (liveness)
-- GET /ready (feed readiness; HTTP 503 until all configured feed symbols have fresh quotes)
+- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, the instrument catalogue is loaded and all configured feed symbols have fresh quotes)
 - POST /accounts (admin key)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)
