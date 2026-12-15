@@ -160,7 +160,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     "Access-Control-Max-Age": "600",
                     "Vary": "Origin",
                 })
-            if request.url.path in {"/health", "/api/demo/health", "/ready"} or is_admin_route:
+            path = request.url.path
+            is_public_route = (
+                path in {"/health", "/api/demo/health", "/ready",
+                         "/instruments", "/api/demo/instruments"}
+                or path.startswith("/instruments/")
+                or path.startswith("/api/demo/instruments/")
+            )
+            if is_public_route or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
             try:
