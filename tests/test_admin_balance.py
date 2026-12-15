@@ -123,5 +123,34 @@ class AdminBalanceApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
 
+    def test_admin_can_list_complete_accounts_without_exposing_api_keys(self):
+        created = self.create_account()
+        admin_list = self.client.get("/accounts", headers=self.admin_headers)
+        self.assertEqual(admin_list.status_code, 200, admin_list.text)
+        payload = admin_list.json()
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(len(payload["accounts"]), 1)
+        account = payload["accounts"][0]
+        self.assertEqual(account["id"], created["accountId"])
+        self.assertEqual(account["name"], "Balance test")
+        self.assertEqual(account["balance"], "1000")
+        self.assertEqual(account["credential"]["status"], "active")
+        self.assertIn("createdAt", account["credential"])
+        self.assertIn("lastUsedAt", account["credential"])
+        self.assertEqual(account["positions"], [])
+        self.assertEqual(account["orders"], [])
+        self.assertEqual(account["history"], [])
+        self.assertEqual(account["events"], [])
+        self.assertNotIn("accountKey", account)
+        self.assertNotIn(created["accountKey"], admin_list.text)
+
+        denied = self.client.get("/accounts")
+        self.assertEqual(denied.status_code, 401)
+
+        alias = self.client.get("/api/demo/accounts", headers=self.admin_headers)
+        self.assertEqual(alias.status_code, 200, alias.text)
+        self.assertEqual(alias.json()["count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
