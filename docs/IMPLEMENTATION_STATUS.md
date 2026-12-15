@@ -1,5 +1,21 @@
 # Implementation Status
 
+## Current target — controlled staging test environment (2026-12-15)
+
+The active delivery goal is to make the repository deployable as one controlled
+test instance, not to launch a public service. The Docker image now builds and
+serves the React terminal from the FastAPI origin. Same-origin API and WebSocket
+URL handling, static-asset access and a service-level static-file regression
+test have been added. The backend regression suite and frontend build passed
+after these changes; the full image build and latest CI run are being verified.
+
+Remaining hosted-test gates: validate Runflare's persistent volume across
+restart/redeploy, WSS upgrade, outbound Biquote connectivity, unexpected
+SignalR reconnect/backfill, full trading lifecycle and SQLite backup/restore.
+Keep one worker and one replica. Do not enable real users, real funds or broker
+order routing. The authoritative checklist is
+[STAGING_TEST_PLAN.md](STAGING_TEST_PLAN.md).
+
 ## Current delivery scope — core demo trading first (2026-12-14)
 
 Immediate acceptance criteria are limited to: create demo users, assign/adjust virtual balance, expose live Biquote prices/instruments, accept user market and pending orders, and have the engine process fills, SL/TP, floating P/L, margin, close operations and history. Security hardening, general rate limiting, advanced observability, multi-worker readiness and load/soak work are explicitly deferred. Existing controls are retained but are not the current delivery target.
