@@ -75,13 +75,15 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(placed.status_code, 201, placed.text)
 
-        stale_quote = Quote(
-            "XAUUSD", D("2010"), D("2011"),
-            datetime.now(timezone.utc) - timedelta(seconds=10),
+        # The API's QuoteStore evaluates freshness at snapshot time;
+        # use its public read API to verify that the expired quote is stale.
+        from biquote_trading.domain import Quote
+        stale_timestamp = datetime.now(timezone.utc) - timedelta(seconds=10)
+        self.quotes.update(Quote(
+            "XAUUSD", D("2010"), D("2011"), stale_timestamp,
             market_state="open",
-            stale=True,
-        )
-        self.quotes.update(stale_quote)
+        ))
+        self.assertTrue(self.quotes.get("XAUUSD").stale)
 
         response = self.client.get("/account", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
