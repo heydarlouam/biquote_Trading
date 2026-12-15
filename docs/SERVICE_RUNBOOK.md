@@ -37,9 +37,9 @@ Or:
 
 Or:
 
-    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --no-proxy-headers
 
-The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite.
+The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite. Uvicorn proxy-header rewriting is disabled by the built-in entry point so the application can validate the immediate TCP peer against `TRADING_TRUSTED_PROXY_CIDRS` before accepting `X-Forwarded-For`. When invoking Uvicorn directly, always pass `--no-proxy-headers`; otherwise Uvicorn may rewrite the peer address before the application trust check.
 
 The service intentionally uses one worker. Do not increase Uvicorn workers or run multiple service instances: the in-memory account engines, quote store and event fanout are process-local.
 
