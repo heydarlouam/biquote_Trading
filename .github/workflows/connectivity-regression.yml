@@ -1,0 +1,43 @@
+name: Connectivity and regression checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/web-terminal-connectivity"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend regression suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install API and market-data dependencies
+        run: python -m pip install -e ".[market-data,api]"
+      - name: Run deterministic test suite
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  frontend:
+    name: Web terminal production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web dependencies
+        working-directory: web
+        run: npm install
+      - name: Type-check and build
+        working-directory: web
+        run: npm run build
