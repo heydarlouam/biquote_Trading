@@ -39,7 +39,7 @@ The terminal uses the backend's short local route aliases; the equivalent `/api/
 | `POST /positions/{position_id}/close`, `POST /positions/close-all` | Position close actions |
 | `GET /history` | Closed trade history |
 | `POST /ws/ticket`, `WS /ws/events` | Secure account event stream (single-use ticket) |
-| `POST /accounts` | Admin account creation |
+| `GET /accounts` | Admin-only full demo account directory, account valuation, credential activity metadata, positions, pending orders, trade history and recent events (never returns raw API keys) |\n| `POST /accounts` | Admin account creation |
 | `POST /accounts/{account_id}/balance` | Admin credit / debit |
 | `POST /accounts/{account_id}/rotate-key` | Admin key rotation |
 | `DELETE /accounts/{account_id}` | Admin account revocation |
@@ -76,3 +76,8 @@ This browser connection is display/chart data only; it does not replace or bypas
 - The Positions workspace displays Balance, Equity, Free margin and account Floating P/L in USD, matching the account valuation returned by the backend.
 - Each open position displays its own floating P/L in USD, using the backend-provided `profit` value calculated from the executable side of the latest valid quote. Positive values are green and negative values are red.
 - While the Positions tab is active, the browser refreshes `/account` and `/positions` once per second so per-position and account valuation remain current even when no other UI event is received. The backend remains the sole source of valuation; the frontend does not recalculate trading P/L.
+
+
+## Admin account directory
+
+The Admin Console loads the complete active demo-account directory from the admin-only `GET /accounts` endpoint. Each account record includes its profile and risk settings, balance/equity/margin valuation, credential creation and last-use timestamps, open positions, pending orders, closed-trade history and the latest 50 account events. Raw API keys and key hashes are never included; account keys remain one-time secrets and can only be rotated to issue a new key.
