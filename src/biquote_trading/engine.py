@@ -290,6 +290,22 @@ class TradingEngine:
             self._latest_quotes[quote.symbol] = quote
             for order_id, order in tuple(self._pending.items()):
                 if pending_triggered(order.request, quote):
+                    # A fill must be valued against every existing position.
+                    # If another instrument has no fresh open-market quote, this
+                    # is a temporary data-readiness condition, not an order reject.
+                    # Keep the order pending until a later tick can price the
+                    # whole account safely.
+                    valuation_ready = all(
+                        (current := (
+                            quote if item.position.instrument.symbol == quote.symbol
+                            else self._latest_quotes.get(item.position.instrument.symbol)
+                        )) is not None
+                        and not current.stale
+                        and current.market_state == "open"
+                        for item in self._positions.values()
+                    )
+                    if not valuation_ready:
+                        continue
                     self._pending.pop(order_id)
                     try:
                         opened = self._open(order.request, quote, reason="pending")
