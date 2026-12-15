@@ -103,20 +103,28 @@ class AccountRegistry:
                     self.store.revoke_account_key(account_id)
                     raise KeyError("account is deleted")
                 durable_sequence = self.store.latest_event_sequence(account_id)
-                local_sequence = len(cached._events)
-                if durable_sequence > local_sequence or cached._persistence_failed:
+                local_sequence = cached._events[-1].sequence if cached._events else 0
+                if durable_sequence != local_sequence or cached._persistence_failed:
+                    # SQLite is authoritative. A failed/partial in-memory mutation must
+                    # never be replayed as committed state; rebuild the cached aggregate
+                    # from the last atomically committed snapshot and event stream.
                     snapshot = self.store.load_snapshot(account_id)
                     if snapshot is None or snapshot.get("deleted"):
                         cached._deleted = True
                         self.store.revoke_account_key(account_id)
                         raise KeyError("account is deleted")
+                    event_rows = self.store.load_events(account_id)
+                    sequences = [int(row["sequence"]) for row in event_rows]
+                    if sequences != list(range(1, durable_sequence + 1)):
+                        cached._persistence_failed = True
+                        raise RuntimeError("durable account event stream is incomplete; account recovery is blocked")
                     with cached._lock:
-                        restore_engine(cached, snapshot, self.store.load_events(account_id))
+                        restore_engine(cached, snapshot, event_rows)
+                        restored_sequence = cached._events[-1].sequence if cached._events else 0
+                        if restored_sequence != durable_sequence:
+                            cached._persistence_failed = True
+                            raise RuntimeError("durable account snapshot and event stream are inconsistent")
                         cached._persistence_failed = False
-                elif durable_sequence < local_sequence:
-                    # Never let a locally ahead cache continue mutating against an older DB.
-                    cached._persistence_failed = True
-                    raise RuntimeError("durable account state is behind local event sequence")
                 return cached
             snapshot = self.store.load_snapshot(account_id)
             if snapshot is None:
