@@ -73,6 +73,27 @@ class AccountRegistryTests(unittest.TestCase):
             store_b.close()
             store_a.close()
 
+    def test_cached_engine_ahead_of_durable_state_recovers_from_sqlite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "recover-ahead.sqlite3"
+            store = SQLiteStateStore(path)
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account(balance="1000")
+            cached = registry.get_engine(created.account_key)
+
+            # Simulate an interrupted in-memory mutation that never committed.
+            from biquote_trading.engine import TradeEvent
+            cached._events.extend((
+                TradeEvent(1, "uncommitted_a", datetime.now(timezone.utc), created.account_id, {}),
+                TradeEvent(2, "uncommitted_b", datetime.now(timezone.utc), created.account_id, {}),
+            ))
+            recovered = registry.get_engine_by_id(created.account_id)
+            self.assertIs(recovered, cached)
+            self.assertEqual(recovered.events, ())
+            self.assertEqual(recovered.account.balance, D("1000"))
+            self.assertFalse(recovered._persistence_failed)
+            store.close()
+
     def test_balance_limits_and_pepper_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "registry.sqlite3")
