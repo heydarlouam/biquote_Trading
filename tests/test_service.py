@@ -109,6 +109,32 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
 
+    def test_serves_built_web_terminal_from_same_origin_when_configured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            web_dist = Path(directory) / "web" / "dist"
+            assets = web_dist / "assets"
+            assets.mkdir(parents=True)
+            (web_dist / "index.html").write_text(
+                '<!doctype html><html><body><div id="root">terminal</div></body></html>',
+                encoding="utf-8",
+            )
+            (assets / "app.js").write_text("window.__terminalLoaded = true;", encoding="utf-8")
+            app = create_service(
+                self.environment(
+                    directory,
+                    TRADING_WEB_DIST=str(web_dist),
+                ),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                page = client.get("/")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("terminal", page.text)
+                asset = client.get("/assets/app.js")
+                self.assertEqual(asset.status_code, 200)
+                self.assertIn("__terminalLoaded", asset.text)
+
     def test_ready_requires_subscription_confirmation_after_reconnect(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
