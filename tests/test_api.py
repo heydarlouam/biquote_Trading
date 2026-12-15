@@ -252,6 +252,34 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(created["account"]["balance"], "1200")
 
 
+    def test_admin_can_credit_and_debit_balance_by_account_id(self):
+        account = self.create_account("Balance adjustment")
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        user = {"X-API-Key": account["accountKey"]}
+
+        credited = self.client.post(
+            f"/accounts/{account['accountId']}/balance",
+            headers=admin,
+            json={"amount": "250", "operation": "credit"},
+        )
+        self.assertEqual(credited.status_code, 200, credited.text)
+        self.assertEqual(credited.json()["balance"], "1450")
+
+        debited = self.client.post(
+            f"/accounts/{account['accountId']}/balance",
+            headers=admin,
+            json={"amount": "50", "operation": "debit"},
+        )
+        self.assertEqual(debited.status_code, 200, debited.text)
+        self.assertEqual(debited.json()["balance"], "1400")
+        self.assertEqual(self.client.get("/account", headers=user).json()["balance"], "1400")
+
+        denied = self.client.post(
+            f"/accounts/{account['accountId']}/balance",
+            json={"amount": "1", "operation": "credit"},
+        )
+        self.assertEqual(denied.status_code, 401)
+
     def test_websocket_refreshes_account_snapshot_committed_by_other_registry(self):
         account = self.create_account("Cross process account")
         other_store = SQLiteStateStore(Path(self.temp.name) / "multi.sqlite3")
