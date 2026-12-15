@@ -156,3 +156,11 @@ Latest deterministic CI run 497: 134 tests discovered, 125 passed and 9 opt-in l
 - Account settings initialize from the current account snapshot and refresh when the selected account changes.
 - Added multi-account regression tests for public instrument reads and admin-only account revocation.
 - Browser deployment still requires an exact `TRADING_CORS_ORIGINS` allowlist matching the actual panel origin. Configure the local `.env` and restart the service; the committed example documents common Vite origins.
+
+## Entry commission and deal-level history — 2026-12-15
+
+- Entry commission is USD 40 per lot (USD 0.40 per 0.01 lot), with a hard 1.00-lot per-order limit.
+- Market entries charge immediately; pending entries charge only on fill. Cancelled/rejected pending orders are free.
+- Entry commission is included in the available-margin check and deducted once from Balance. Partial-close commission is allocated to each deal record, with gross profit, commission and net P/L exposed separately.
+- Funding credits have no commission; credited amounts are applied in full.
+- Added deterministic commission, pending-fill, cancellation, maximum-volume, partial-close and restart-recovery tests.
