@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import logging
 import hmac
+import ipaddress
 import secrets
 import time
 from threading import RLock
@@ -48,7 +49,8 @@ class _EngineProxy:
 
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
                api_key: str | None = None, registry=None, admin_key: str | None = None,
-               cors_origins: tuple[str, ...] | None = ()):
+               cors_origins: tuple[str, ...] | None = (),
+               trusted_proxy_cidrs: tuple[str, ...] = ()):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.middleware.cors import CORSMiddleware
@@ -56,6 +58,34 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         from pydantic import BaseModel, ConfigDict, Field, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
+
+    trusted_proxy_networks = tuple(
+        ipaddress.ip_network(value, strict=False) for value in trusted_proxy_cidrs
+    )
+
+    def resolve_client_ip(request):
+        peer = request.client.host if request.client is not None else None
+        if not peer:
+            return None
+        try:
+            peer_ip = ipaddress.ip_address(peer)
+        except ValueError:
+            return peer
+        if not any(peer_ip in network for network in trusted_proxy_networks):
+            return peer_ip.compressed
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if not forwarded:
+            return peer_ip.compressed
+        try:
+            chain = [ipaddress.ip_address(item.strip()) for item in forwarded.split(",")]
+        except ValueError:
+            return peer_ip.compressed
+        current = peer_ip
+        for candidate in reversed(chain):
+            if not any(current in network for network in trusted_proxy_networks):
+                break
+            current = candidate
+        return current.compressed
 
     if registry is None:
         if not api_key or len(api_key) < 24:
@@ -357,7 +387,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         created = guarded(lambda: registry.create_account(
             balance=body.balance, leverage=body.leverage, stop_out_level=body.stop_out_level,
             margin_call_level=body.margin_call_level, name=body.name, currency=body.currency,
-            client_ip=request.client.host if request.client is not None else None,
+            client_ip=resolve_client_ip(request),
         ))
         created_engine = registry.get_engine(created.account_key)
         return {"accountId": created.account_id, "accountKey": created.account_key,
