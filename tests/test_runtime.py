@@ -80,6 +80,39 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(runtime.is_started)
 
 
+    def test_pending_fill_waits_for_fresh_quotes_for_existing_positions(self):
+        instrument_a = Instrument("EURUSD", D("100000"), "USD", D("0.01"), D("0.01"), D("1000"), 5)
+        instrument_b = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+        engine = TradingEngine(TradingAccount(D("100000")))
+        eur_quote = Quote("EURUSD", D("1.099"), D("1.100"), datetime.now(timezone.utc))
+        engine.place_order(
+            OrderRequest(instrument_a, Side.BUY, OrderType.MARKET, D("0.1")),
+            {"EURUSD": eur_quote},
+        )
+        xau_initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+        pending = engine.place_order(
+            OrderRequest(instrument_b, Side.BUY, OrderType.LIMIT, D("0.1"), D("1999")),
+            {"XAUUSD": xau_initial},
+        )
+
+        stale_eur = Quote("EURUSD", D("1.098"), D("1.099"), datetime.now(timezone.utc),
+                          market_state="open", stale=True)
+        engine.process_quote(stale_eur)
+        trigger = Quote("XAUUSD", D("1997"), D("1998"), datetime.now(timezone.utc))
+        engine.process_quote(trigger)
+
+        self.assertEqual(len(engine.pending_orders), 1)
+        self.assertEqual(engine.pending_orders[0].order_id, pending.order_id)
+        self.assertEqual(len(engine.positions), 1)
+
+        fresh_eur = Quote("EURUSD", D("1.097"), D("1.098"), datetime.now(timezone.utc))
+        engine.process_quote(fresh_eur)
+        next_trigger = Quote("XAUUSD", D("1996"), D("1997"), datetime.now(timezone.utc))
+        engine.process_quote(next_trigger)
+
+        self.assertEqual(len(engine.pending_orders), 0)
+        self.assertEqual(len(engine.positions), 2)
+
     def test_currency_pair_ticks_update_live_fx_conversion_book(self):
         fx_book = FXRateBook(max_age_seconds="300")
         engine = TradingEngine(TradingAccount(D("1000")), conversion_rates=fx_book)
