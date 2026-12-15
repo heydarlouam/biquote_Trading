@@ -82,7 +82,10 @@ def dump_engine(engine):
                     "timestamp": q.timestamp.isoformat(), "market_state": q.market_state, "stale": q.stale}
                    for q in engine._latest_quotes.values()],
         "_idempotency_delta": {
-            key: _idempotency_out(engine._idempotency[key])
+            key: {
+                "result": _idempotency_out(engine._idempotency[key]),
+                "fingerprint": getattr(engine, "_idempotency_fingerprints", {}).get(key),
+            }
             for key in getattr(engine, "_idempotency_dirty", set())
         },
         "margin_call_active": engine._margin_call_active,
@@ -126,8 +129,16 @@ def restore_engine(engine, data, event_rows):
     engine._margin_call_active = bool(data["margin_call_active"])
     engine._deleted = bool(data["deleted"])
     engine._idempotency = {}
+    engine._idempotency_fingerprints = {}
     engine._idempotency_dirty = set()
-    for key, descriptor in data.get("idempotency", {}).items():
+    for key, stored in data.get("idempotency", {}).items():
+        # New rows carry an input fingerprint; old rows remain readable and replayable.
+        if isinstance(stored, dict) and "result" in stored:
+            descriptor = stored["result"]
+            engine._idempotency_fingerprints[key] = stored.get("fingerprint")
+        else:
+            descriptor = stored
+            engine._idempotency_fingerprints[key] = None
         kind = descriptor["kind"]
         if kind == "position":
             engine._idempotency[key] = OpenPosition(
