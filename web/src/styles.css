@@ -3,3 +3,5 @@
 .chartpanel{padding:16px 18px}.chartquote{display:grid;text-align:right;gap:4px}.chartquote strong{font:600 20px 'Space Grotesk';color:#43d5ae}.chartquote span{font-size:10px;color:#8291a5}.timeframes{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}.timeframes button{border:1px solid #2a394d;background:#0b121c;color:#8f9db0;border-radius:6px;padding:7px 12px;font-size:10px;font-weight:700}.timeframes button.active,.timeframes button:hover{background:#17372f;border-color:#1b9c7b;color:#50dbb5}.chartcanvas{width:100%;height:440px;min-height:320px}.chartpanel>.muted{display:block;margin-top:10px}
 
 .pnl-positive{color:#3bd3a9!important}.pnl-negative{color:#ff8585!important}.pnl-muted{color:#8190a4!important}.position-pnl{font-weight:700;font-variant-numeric:tabular-nums}
+
+.secretfield{display:flex;align-items:stretch;gap:6px}.secretfield input{min-width:0;flex:1}.secret-toggle{flex:0 0 38px;padding:8px}
