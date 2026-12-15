@@ -101,7 +101,7 @@ class EngineTests(unittest.TestCase):
         result = self.engine.close(opened.position_id, q("2010", "2011"))
         self.assertEqual(result.exit_price, D("2010"))
         self.assertEqual(result.realized_profit, D("90.0"))
-        self.assertEqual(self.account.balance, D("1090.0"))
+        self.assertEqual(self.account.balance, D("1086.00"))
         self.assertEqual(len(self.engine.positions), 0)
 
     def test_partial_close_validates_remainder(self):
@@ -128,7 +128,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.history[-1].reason, "stop_loss")
 
     def test_insufficient_margin_rejected(self):
-        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("10"))
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("1"))
         with self.assertRaises(ValueError):
             self.engine.place_order(request, {"XAUUSD": self.quote})
         self.assertEqual(len(self.engine.positions), 0)
@@ -284,7 +284,7 @@ class EngineTests(unittest.TestCase):
 
 
     def test_pending_insufficient_margin_emits_one_accurate_rejection(self):
-        pending = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("10"), D("1999"))
+        pending = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("1"), D("1999"))
         order = self.engine.place_order(pending, {"XAUUSD": self.quote})
         self.engine.process_quote(q("1997", "1998"))
         rejected = [event for event in self.engine.events if event.event_type == "order_rejected"]
