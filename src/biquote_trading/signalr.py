@@ -437,3 +437,9 @@ class BiquoteTickClient:
     def is_started(self) -> bool:
         with self._lock:
             return self._started
+
+    @property
+    def connected(self) -> bool:
+        """Whether the SignalR handshake is currently established."""
+        with self._lock:
+            return self._connected
