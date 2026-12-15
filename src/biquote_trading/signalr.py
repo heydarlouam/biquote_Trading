@@ -153,6 +153,8 @@ class BiquoteTickClient:
         self._closed_by_user = False
         self._connected = False
         self._connection_count = 0
+        self._transport_state = "disconnected"
+        self._backfill_runs = 0
 
     def start(self) -> None:
         with self._lock:
@@ -223,17 +225,28 @@ class BiquoteTickClient:
             logger.debug("Ignoring late SignalR open callback after client shutdown")
             return
         with self._lock:
+            was_reconnecting = self._transport_state == "reconnecting"
             self._connected = True
+            self._transport_state = "connected"
             self._connection_count += 1
             connection_number = self._connection_count
         logger.info(
-            "Biquote SignalR connected (session=%d); subscribing to %d symbols",
+            "Biquote SignalR %s (session=%d); subscribing to %d symbols",
+            "reconnected" if was_reconnecting else "connected",
             connection_number, len(self.symbols),
         )
-        # Hub contract takes one string[] argument, not one symbol per invocation.
+        # Every successful handshake gets a fresh subscription. SignalR's
+        # automatic reconnect preserves the transport object, not hub groups.
+        # Biquote requires exactly one string[] argument.
         try:
             connection.send(self._subscribe_method, [list(self.symbols)])
+            logger.info(
+                "Biquote SignalR subscription invocation sent: method=%s symbols=%s",
+                self._subscribe_method, ",".join(self.symbols),
+            )
         except Exception:
+            with self._lock:
+                self._connected = False
             logger.exception(
                 "Biquote SignalR connected but subscription send failed "
                 "(method=%s symbols=%s)",
@@ -246,6 +259,9 @@ class BiquoteTickClient:
         self._start_backfill()
 
     def _handle_reconnecting(self, *args: Any) -> None:
+        with self._lock:
+            self._connected = False
+            self._transport_state = "reconnecting"
         logger.warning("Biquote SignalR transport is reconnecting: %s", args or "no details")
 
     def _start_backfill(self) -> None:
@@ -268,7 +284,13 @@ class BiquoteTickClient:
         if self._backfill is None:
             return
         started_at = monotonic()
-        logger.info("Starting Biquote history backfill for %d symbols", len(self.symbols))
+        with self._lock:
+            self._backfill_runs += 1
+            backfill_run = self._backfill_runs
+        logger.info(
+            "Starting Biquote history backfill run=%d for %d symbols",
+            backfill_run, len(self.symbols),
+        )
         total = 0
         for symbol in self.symbols:
             since = self.quotes.source_timestamp(symbol)
@@ -397,6 +419,8 @@ class BiquoteTickClient:
         with self._lock:
             was_connected = self._connected
             self._connected = False
+            if not self._closed_by_user:
+                self._transport_state = "disconnected"
             user_requested = self._closed_by_user
         if user_requested:
             logger.info("Biquote SignalR transport closed by application")
