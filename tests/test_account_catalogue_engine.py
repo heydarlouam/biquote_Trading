@@ -294,7 +294,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.positions, ())
 
     def test_market_insufficient_margin_emits_one_rejection(self):
-        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("10"))
+        request = OrderRequest(gold(), Side.BUY, OrderType.MARKET, D("1"))
         with self.assertRaisesRegex(ValueError, "insufficient_margin"):
             self.engine.place_order(request, {"XAUUSD": self.quote})
         rejected = [event for event in self.engine.events if event.event_type == "order_rejected"]
