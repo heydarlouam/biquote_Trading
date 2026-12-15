@@ -11,6 +11,8 @@ import uvicorn
 
 def main() -> None:
     env_file = ".env" if Path(".env").is_file() else None
+    if env_file is not None:
+        load_dotenv(env_file, override=False)
     log_level = os.environ.get("TRADING_LOG_LEVEL", "INFO").upper()
     if log_level not in {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}:
         raise ValueError("TRADING_LOG_LEVEL must be CRITICAL, ERROR, WARNING, INFO or DEBUG")
@@ -20,8 +22,6 @@ def main() -> None:
         datefmt="%Y-%m-%dT%H:%M:%S%z",
         force=True,
     )
-    if env_file is not None:
-        load_dotenv(env_file, override=False)
     uvicorn.run(
         "biquote_trading.asgi:app",
         host=os.environ.get("TRADING_HOST", "127.0.0.1"),
