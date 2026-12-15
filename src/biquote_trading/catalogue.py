@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from threading import RLock
+from time import sleep
+from urllib.error import HTTPError, URLError
 from typing import Iterable, Mapping
 import json
 from urllib.parse import quote, urlencode
@@ -40,17 +42,47 @@ class InstrumentMetadata:
 class BiquoteDemoInstrumentProvider:
     """Fetch exact effective contract terms from Biquote's public demo instrument endpoint."""
 
-    def __init__(self, *, base_url: str = "https://biquote.io", timeout: float = 10.0, opener=None):
+    def __init__(
+        self, *, base_url: str = "https://biquote.io", timeout: float = 10.0,
+        opener=None, retries: int = 2, retry_delay: float = 0.5,
+        max_retry_delay: float = 4.0, sleeper=None,
+    ):
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        if retries < 0:
+            raise ValueError("retries cannot be negative")
+        if retry_delay < 0 or max_retry_delay < retry_delay:
+            raise ValueError("invalid catalogue retry delays")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.retries = retries
+        self.retry_delay = retry_delay
+        self.max_retry_delay = max_retry_delay
         self._opener = opener or urlopen
+        self._sleep = sleeper or sleep
+
+    def _open_with_retries(self, request):
+        """Retry transient transport failures without retrying invalid API responses."""
+        delay = self.retry_delay
+        for attempt in range(self.retries + 1):
+            try:
+                return self._opener(request, timeout=self.timeout)
+            except HTTPError as exc:
+                retryable = exc.code == 429 or 500 <= exc.code <= 599
+                if not retryable or attempt >= self.retries:
+                    raise
+            except (URLError, TimeoutError, OSError):
+                if attempt >= self.retries:
+                    raise
+            self._sleep(delay)
+            delay = min(max(delay * 2, self.retry_delay), self.max_retry_delay)
 
     def fetch(self, symbol: str, *, leverage: int = 100) -> InstrumentMetadata:
         if not 1 <= leverage <= 1000:
             raise ValueError("leverage must be between 1 and 1000")
         url = f"{self.base_url}/api/demo/instruments/{quote(symbol.upper(), safe='')}?{urlencode({'leverage': leverage})}"
         request = Request(url, headers={"Accept": "application/json", "User-Agent": "biquote-trading-engine/0.1"})
-        with self._opener(request, timeout=self.timeout) as response:
+        with self._open_with_retries(request) as response:
             payload = json.loads(response.read(), parse_float=Decimal)
         if not isinstance(payload, Mapping):
             raise ValueError("instrument endpoint must return a JSON object")
