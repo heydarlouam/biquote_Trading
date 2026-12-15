@@ -303,11 +303,16 @@ class MultiAccountApiTests(unittest.TestCase):
     def test_websocket_account_failure_closes_only_the_connection(self):
         account = self.create_account("Isolated websocket failure")
         original = self.registry.get_engine_by_id
+        calls = 0
 
-        def fail_resolution(account_id):
+        def fail_after_authentication(account_id):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return original(account_id)
             raise RuntimeError("simulated durable account read failure")
 
-        self.registry.get_engine_by_id = fail_resolution
+        self.registry.get_engine_by_id = fail_after_authentication
         try:
             with self.assertRaises(WebSocketDisconnect) as raised:
                 with self.client.websocket_connect(
