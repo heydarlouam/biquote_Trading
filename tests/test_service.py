@@ -86,6 +86,24 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
 
+    def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
+        class OfflineProvider:
+            def fetch_many(self, symbols, *, leverage):
+                raise TimeoutError("SSL handshake operation timed out")
+
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=OfflineProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health").status_code, 200)
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 503)
+                self.assertFalse(ready.json()["catalogue_loaded"])
+            self.assertEqual(app.state.trading_catalogue.list(), ())
+
     def test_cors_preflight_allows_only_configured_origin(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
