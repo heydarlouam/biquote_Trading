@@ -68,7 +68,7 @@ class QuoteUpdate:
 class QuoteStore:
     """In-memory latest-quote store; stale state is evaluated at read time."""
 
-    def __init__(self, *, stale_after_seconds: Decimal | int | str = 300, persistence=None):
+    def __init__(self, *, stale_after_seconds: Decimal | int | str = 5, persistence=None):
         self._stale_after = Decimal(str(stale_after_seconds))
         if self._stale_after <= 0:
             raise ValueError("stale_after_seconds must be positive")
