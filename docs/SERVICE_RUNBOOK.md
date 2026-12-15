@@ -163,6 +163,29 @@ Destructive removal of the persistent database volume (do not run unless intende
 Keep exactly one service replica. The current engine state, shared QuoteStore and WebSocket event fanout are process-local; horizontal replicas are not supported until cross-process coordination is implemented.
 
 
+## 10. SQLite backup and restore
+
+The repository includes a standard-library backup utility that uses SQLite's
+online backup API, so it captures a consistent database even when WAL mode is
+enabled.
+
+Create and verify a backup:
+
+    python scripts/sqlite_backup.py backup --database data/trading.sqlite3 --output backups/pre-test.sqlite3
+    python scripts/sqlite_backup.py verify --backup backups/pre-test.sqlite3
+
+For restore, stop the trading service first. The utility refuses to overwrite an
+existing database unless `--force` is supplied. With `--force`, it first
+creates a verified `.pre-restore-<timestamp>` safety copy of the current
+database, then restores and verifies the selected backup:
+
+    python scripts/sqlite_backup.py restore --backup backups/pre-test.sqlite3 --database data/trading.sqlite3 --force
+
+A backup stored only on the same persistent volume is not protection against
+volume loss. Copy verified backup files to a separate secure location and
+practice restoring one before the hosted test environment is considered
+recoverable. Never commit backup files or database contents.
+
 ## 9. Synthetic tick-dispatch benchmark
 
 Run from the repository root after installing the project extras:
