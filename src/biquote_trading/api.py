@@ -242,7 +242,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             message = str(exc)
             if isinstance(exc, InvalidOperation) or message.startswith(("invalid_price:", "invalid_stops:", "invalid_volume:", "invalid_request:")):
                 status = 400
-            elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:")):
+            elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:", "idempotency_key_conflict")):
                 status = 409
             else:
                 status = 422
