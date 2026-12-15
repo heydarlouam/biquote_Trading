@@ -42,6 +42,11 @@ class ClosedTrade:
     reason: str
     closed_at: datetime
     deal_id: str = field(default_factory=lambda: str(uuid4()))
+    commission: Decimal = ZERO
+
+    @property
+    def net_profit(self) -> Decimal:
+        return self.realized_profit - self.commission
 
 
 class TradingEngine:
@@ -49,6 +54,8 @@ class TradingEngine:
 
     MAX_OPEN_POSITIONS = 200
     MAX_PENDING_ORDERS = 200
+    COMMISSION_PER_LOT = Decimal("40")
+    COMMISSION_QUANTUM = Decimal("0.01")
 
     def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None, max_open_positions=200, max_pending_orders=200):
         self.account = account
@@ -181,6 +188,9 @@ class TradingEngine:
         validate_stops(request.side, price, request.stop_loss, request.take_profit)
         rate = self._rate_for(request.instrument.profit_currency)
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
+        commission = (request.volume * self.COMMISSION_PER_LOT).quantize(self.COMMISSION_QUANTUM)
+        if commission < ZERO:
+            raise ValueError("invalid_request: commission cannot be negative")
         available_quotes = dict(self._latest_quotes)
         available_quotes[quote.symbol] = quote
         metrics = calculate_account_metrics(
@@ -189,15 +199,19 @@ class TradingEngine:
             quotes=available_quotes,
             conversion_rates={p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency) for p in self._positions.values()},
         )
-        if metrics.free_margin < required:
+        if metrics.free_margin < required + commission:
             raise ValueError("insufficient_margin: available free margin is too low")
         position = Position(request.instrument, request.side, request.volume, price, self.account.settings.leverage)
-        opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit)
+        # Entry commission is charged exactly once when the order becomes a position.
+        self.account.apply_realized_profit(-commission)
+        opened = OpenPosition(position, stop_loss=request.stop_loss, take_profit=request.take_profit,
+                              commission_remaining=commission)
         self._positions[opened.position_id] = opened
         if idempotency_key:
             self._idempotency[idempotency_key] = opened
         self._emit("position_opened", opened.position_id, symbol=request.instrument.symbol, side=request.side.value,
-                   volume=str(request.volume), price=str(price), reason=reason)
+                   volume=str(request.volume), price=str(price), reason=reason,
+                   commission=str(commission), balance=str(self.account.balance))
         return opened
 
     def cancel_order(self, order_id: str) -> PendingOrder:
@@ -270,21 +284,26 @@ class TradingEngine:
         # Reuse the canonical P/L function against the actual close-side quote.
         pnl = calculate_position_pnl(closing_position, quote, conversion_rate=rate)
         self.account.apply_realized_profit(pnl)
+        commission = (opened.commission_remaining if full else
+                      (opened.commission_remaining * closed_volume / opened.position.volume).quantize(self.COMMISSION_QUANTUM))
+        commission = min(commission, opened.commission_remaining)
         self._history.append(ClosedTrade(position_id, opened.position.instrument.symbol, opened.position.side,
                                          closed_volume, opened.position.entry_price, exit_price, pnl, reason,
-                                         datetime.now(timezone.utc)))
+                                         datetime.now(timezone.utc), commission=commission))
         if full:
             del self._positions[position_id]
         else:
             remaining = opened.position.volume - closed_volume
             reduced = Position(opened.position.instrument, opened.position.side, remaining,
                                opened.position.entry_price, opened.position.leverage)
-            self._positions[position_id] = OpenPosition(reduced, position_id, opened.stop_loss, opened.take_profit, opened.opened_at)
+            self._positions[position_id] = OpenPosition(reduced, position_id, opened.stop_loss, opened.take_profit,
+                                                        opened.opened_at, opened.commission_remaining - commission)
         if idempotency_key:
             self._idempotency[idempotency_key] = self._history[-1]
         self._emit("position_closed", position_id,
                    symbol=opened.position.instrument.symbol, volume=str(closed_volume),
-                   price=str(exit_price), profit=str(pnl), reason=reason, full=full,
+                   price=str(exit_price), profit=str(pnl), commission=str(commission),
+                   net_profit=str(self._history[-1].net_profit), reason=reason, full=full,
                    deal_id=self._history[-1].deal_id)
         if reason == "stop_out":
             self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
