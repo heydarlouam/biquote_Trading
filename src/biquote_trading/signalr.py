@@ -322,14 +322,14 @@ class BiquoteTickClient:
             except Exception:
                 logger.exception("Ignoring malformed Biquote ReceiveTick item")
 
-    def _accept_tick(self, payload: Mapping[str, Any], *, source: str) -> None:
+    def _accept_tick(self, payload: Mapping[str, Any], *, source: str) -> bool:
         symbol = payload.get("symbol")
         if not isinstance(symbol, str):
             raise ValueError("tick is missing symbol")
         symbol = symbol.upper()
         if symbol not in self.symbols:
             logger.debug("Ignoring unsubscribed symbol %s from %s", symbol, source)
-            return
+            return False
 
         # Serialize state lookup and quote insertion with subscription-state
         # handling. This prevents a state event racing with a tick that omits
