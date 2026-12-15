@@ -555,8 +555,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         # Resolve a previous successful close before checking the live position or quote.
         # A retry must remain successful even though the original position is now closed.
         if idempotency_key:
-            with engine._lock:
-                previous = engine._idempotency.get(idempotency_key)
+            fingerprint = engine.idempotency_fingerprint("close_position", {
+                "position_id": position_id, "volume": str(body.volume) if body.volume is not None else None,
+            })
+            try:
+                previous = engine.get_idempotency_result(idempotency_key, fingerprint)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail="idempotency_key_conflict") from exc
             if previous is not None:
                 from .engine import ClosedTrade
                 if isinstance(previous, ClosedTrade) and previous.position_id == position_id:
