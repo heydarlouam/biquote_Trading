@@ -23,6 +23,8 @@ class FakeConnection:
     def __init__(self):
         self.handlers = {}
         self.open_handlers = []
+        self.close_handlers = []
+        self.error_handlers = []
         self.sent = []
         self.started = False
 
@@ -33,10 +35,10 @@ class FakeConnection:
         self.open_handlers.append(callback)
 
     def on_close(self, callback):
-        pass
+        self.close_handlers.append(callback)
 
     def on_error(self, callback):
-        pass
+        self.error_handlers.append(callback)
 
     def start(self):
         self.started = True
@@ -54,6 +56,29 @@ class FakeConnection:
 
 
 class RuntimeTests(unittest.TestCase):
+
+    def test_signalr_disconnect_and_transport_errors_are_logged(self):
+        connection = FakeConnection()
+        runtime = TradingRuntime(
+            TradingEngine(TradingAccount(D("1000"))),
+            ["XAUUSD"],
+            connection_factory=lambda _url: connection,
+            backfill=lambda _symbol, _since: (),
+        )
+        with self.assertLogs("biquote_trading.signalr", level="WARNING") as captured:
+            runtime.start()
+            for callback in connection.close_handlers:
+                callback("WebSocketDisconnected")
+            for callback in connection.error_handlers:
+                callback("TLS handshake timeout")
+            runtime.stop()
+
+        messages = "\\n".join(captured.output)
+        self.assertIn("disconnected", messages)
+        self.assertIn("WebSocketDisconnected", messages)
+        self.assertIn("transport error", messages)
+        self.assertIn("TLS handshake timeout", messages)
+
     def test_tick_feed_fills_pending_order_and_updates_quote_store(self):
         instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
         quote_store = QuoteStore()
