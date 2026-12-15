@@ -86,7 +86,21 @@ def main() -> None:
         cwd=ROOT, check=True,
     )
 
-    print("\nStarting local trading API at http://127.0.0.1:8000")
+    host = "127.0.0.1"
+    port = 8000
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            if line.startswith("TRADING_HOST="):
+                host = line.split("=", 1)[1].strip() or host
+            elif line.startswith("TRADING_PORT="):
+                try:
+                    port = int(line.split("=", 1)[1].strip())
+                except ValueError as exc:
+                    raise SystemExit("TRADING_PORT in .env must be an integer") from exc
+    if not 1 <= port <= 65535:
+        raise SystemExit("TRADING_PORT in .env must be between 1 and 65535")
+
+    print(f"\\nStarting local trading API at http://{host}:{port}")
     print("Wait for GET /ready to return HTTP 200 before placing test orders.")
     print("Press Ctrl+C to stop. Local account data is stored under data/.\n")
     subprocess.run([str(python), "-m", "biquote_trading"], cwd=ROOT, check=True)
