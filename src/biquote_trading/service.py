@@ -149,9 +149,14 @@ def create_service(
                 base_url=env.get("BIQUOTE_BASE_URL", "https://biquote.io"),
                 timeout=float(env.get("BIQUOTE_HTTP_TIMEOUT_SECONDS", "10")),
                 max_age_seconds=int(env.get(
-                "BIQUOTE_HISTORY_MAX_AGE_SECONDS", "300"
-            )),
+                    "BIQUOTE_HISTORY_MAX_AGE_SECONDS", "300"
+                )),
             ),
+            backfill_retry_attempts=int(env.get("BIQUOTE_HISTORY_RETRY_ATTEMPTS", "3")),
+            backfill_retry_seconds=float(env.get("BIQUOTE_HISTORY_RETRY_SECONDS", "5")),
+            backfill_retry_max_seconds=float(env.get(
+                "BIQUOTE_HISTORY_RETRY_MAX_SECONDS", "60"
+            )),
         )
         app = create_app(
             None,
