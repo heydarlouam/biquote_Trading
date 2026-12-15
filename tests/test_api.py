@@ -75,10 +75,10 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(placed.status_code, 201, placed.text)
 
-        # The API's QuoteStore evaluates freshness at snapshot time;
-        # use its public read API to verify that the expired quote is stale.
-        from biquote_trading.domain import Quote
-        stale_timestamp = datetime.now(timezone.utc) - timedelta(seconds=10)
+        # This test explicitly controls the store's live-quote TTL so it does
+        # not depend on the suite's wall-clock execution speed.
+        self.quotes._stale_after = D("1")
+        stale_timestamp = datetime.now(timezone.utc) - timedelta(seconds=60)
         self.quotes.update(Quote(
             "XAUUSD", D("2010"), D("2011"), stale_timestamp,
             market_state="open",
