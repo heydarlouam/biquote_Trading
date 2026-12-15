@@ -81,7 +81,10 @@ def dump_engine(engine):
         "quotes": [{"symbol": q.symbol, "bid": str(q.bid), "ask": str(q.ask),
                     "timestamp": q.timestamp.isoformat(), "market_state": q.market_state, "stale": q.stale}
                    for q in engine._latest_quotes.values()],
-        "idempotency": {key: _idempotency_out(value) for key, value in engine._idempotency.items()},
+        "_idempotency_delta": {
+            key: _idempotency_out(engine._idempotency[key])
+            for key in getattr(engine, "_idempotency_dirty", set())
+        },
         "margin_call_active": engine._margin_call_active,
         "deleted": engine._deleted,
     }
@@ -123,6 +126,7 @@ def restore_engine(engine, data, event_rows):
     engine._margin_call_active = bool(data["margin_call_active"])
     engine._deleted = bool(data["deleted"])
     engine._idempotency = {}
+    engine._idempotency_dirty = set()
     for key, descriptor in data.get("idempotency", {}).items():
         kind = descriptor["kind"]
         if kind == "position":
