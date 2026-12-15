@@ -396,7 +396,8 @@ class TradingEngine:
             if quote is None or quote.stale or quote.market_state != "open":
                 raise ValueError("market_closed: a fresh quote is required to modify position stops")
             validate_stops(old.position.side, quote.executable_price(old.position.side), stop_loss, take_profit)
-            updated = OpenPosition(old.position, old.position_id, stop_loss, take_profit, old.opened_at)
+            updated = OpenPosition(old.position, old.position_id, stop_loss, take_profit, old.opened_at,
+                                  old.commission_remaining)
             self._positions[position_id] = updated
             self._emit("position_modified", position_id, symbol=old.position.instrument.symbol)
             return updated
@@ -425,7 +426,8 @@ class TradingEngine:
                                              opened.position.volume, opened.position.entry_price,
                                              settings.leverage)
                 self._positions[position_id] = OpenPosition(
-                    adjusted_position, opened.position_id, opened.stop_loss, opened.take_profit, opened.opened_at
+                    adjusted_position, opened.position_id, opened.stop_loss, opened.take_profit, opened.opened_at,
+                    opened.commission_remaining
                 )
             self._emit("account_settings_updated", self.account.account_id,
                        leverage=settings.leverage, stop_out_level=str(settings.stop_out_level),
