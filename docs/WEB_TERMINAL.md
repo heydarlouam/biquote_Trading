@@ -17,7 +17,7 @@ The React + TypeScript + Vite application in `web/` is a browser client for this
 3. Open the Vite URL (normally http://localhost:5173).
 4. Set the API base URL to the backend origin. Configure `TRADING_CORS_ORIGINS` in the backend environment to include the exact browser origin, for example `http://localhost:5173`. When opening Vite from another device, include its LAN origin too (for example `http://192.168.1.127:5173`). Comma-separate exact origins; do not include paths or trailing slashes. Restart the backend after changing the value.
 5. The instrument catalogue is public and loads independently of the demo account key. Quotes, account data and trading operations still require the account key.
-5. Enter a demo account key to access account routes and an admin key for administrator operations.
+5. Enter a demo account key to access account routes and an admin key for administrator operations. When creating an account, keep the returned `accountId` (a UUID) separate from the one-time `accountKey` (the API credential). Admin balance, rotate-key and revoke routes require the UUID `accountId`, never the demo API key.
 
 The app reads `VITE_API_BASE_URL` at build time; its default is `http://127.0.0.1:8000`.
 
@@ -49,7 +49,7 @@ The API Explorer provides direct GET/POST/PATCH/DELETE access to backend routes 
 ## Security and deployment notes
 
 - Keys are held in page memory only and are not written to local storage.
-- The admin key is sent only in the `X-Admin-Key` header for admin operations.
+- The admin key is sent only in the `X-Admin-Key` header for admin operations. This browser-side admin-key field is intended only for a trusted local development terminal; do not bundle a shared production admin key into a public frontend.
 - Account keys are sent only in the `X-API-Key` header.
 - WebSocket authentication uses the backend's short-lived single-use ticket; the account key is not put in the WebSocket URL.
 - Use HTTPS in deployment and set an exact `TRADING_CORS_ORIGINS` allowlist. Do not expose the admin key in a public browser bundle or public-facing shared terminal.
@@ -65,7 +65,7 @@ The Trade tab now opens a second, browser-owned Biquote connection, independent 
 - Live quote stream: browser SignalR connection to `https://biquote.io/hubs/tick`, subscribing only to the selected symbol. The connection explicitly sets `withCredentials: false` because this public feed does not require browser cookies or credentialed cross-origin requests; it resubscribes after automatic reconnect.
 - Candlestick history: `GET https://biquote.io/api/{symbol}/ohlc?interval={interval}&limit=500`.
 - Supported chart intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d`.
-- Incoming browser ticks update the active chart candle. Clicking a chart price fills the order ticket with that price and switches it to a Limit order; the user must still submit the ticket. The Python engine remains the sole authority for order execution and risk checks.
+- Incoming browser ticks update the active chart candle. The React effect waits for SignalR startup/negotiation to settle before cleanup stops the connection (important under React StrictMode), and accepts both single-tick and batched `ReceiveTick` payloads. Clicking a chart price fills the order ticket with that price and switches it to a Limit order; the user must still submit the ticket. The Python engine remains the sole authority for order execution and risk checks.
 - Balance, Equity, Free margin and Floating P/L are also shown above the Trade workspace.
 
 This browser connection is display/chart data only; it does not replace or bypass the engine's independent Biquote feed or quote validation.

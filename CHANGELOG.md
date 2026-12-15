@@ -7,6 +7,10 @@
 
 ## Unreleased — Seven-symbol live SignalR verification
 
+- Fixed browser SignalR lifecycle cleanup so React StrictMode does not stop a connection while initial negotiation is still running; browser tick handling now accepts batched ReceiveTick arrays.
+- Admin account creation now displays and copies the UUID accountId separately from the one-time demo API key, pre-fills the account ID for credit/debit/rotate/revoke actions, and URL-encodes account IDs consistently.
+- Added an API regression test for admin balance credit/debit and unauthenticated rejection; documented the accountId/accountKey distinction and local-only browser admin-key limitation.
+
 - Expanded the opt-in live SignalR smoke test to subscribe all seven target symbols over one connection and require a live Tick for each.
 - Added a controlled stop/start phase to exercise full-list resubscription and per-symbol REST history-backfill attempts.
 - Live workflow run 4 passed: 2 tests in 32.780 seconds. https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
