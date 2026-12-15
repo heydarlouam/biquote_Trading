@@ -31,6 +31,10 @@ jobs:
         env:
           PYTHONPATH: src
         run: python scripts/benchmark_runtime.py --accounts 20 --ticks-per-symbol 25
+      - name: Run SQLite persistence scaling benchmark
+        env:
+          PYTHONPATH: src
+        run: python scripts/benchmark_persistence.py --iterations 30 --record-counts 0,50,200,600
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
