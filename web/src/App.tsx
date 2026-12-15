@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Activity,ArrowDownLeft,ArrowUpRight,BarChart3,Bell,BookOpen,Boxes,BriefcaseBusiness,CheckCircle2,ChevronRight,CircleDollarSign,Clock3,Code2,Database,Eye,EyeOff,Gauge,History,KeyRound,LayoutDashboard,LogOut,Play,Plus,RefreshCw,Shield,SlidersHorizontal,Trash2,Wallet,Wifi,WifiOff,XCircle} from "lucide-react";
+import {Activity,ArrowDownLeft,ArrowUpRight,BarChart3,Bell,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronRight,CircleDollarSign,Clock3,Code2,Database,Eye,EyeOff,Gauge,History,KeyRound,LayoutDashboard,LogOut,Play,Plus,RefreshCw,Shield,SlidersHorizontal,Trash2,Wallet,Wifi,WifiOff,XCircle} from "lucide-react";
 import {ApiClient,ApiError,money} from "./api";
 import * as signalR from "@microsoft/signalr";
 import {createChart,CandlestickSeries,CrosshairMode} from "lightweight-charts";
