@@ -182,11 +182,41 @@ class AccountRegistry:
                         account_id, self._worker_id, self.lease_ttl_seconds
                     )
                 except Exception:
-                    # Do not process an account if lease ownership is uncertain.
+                    # A failed renewal does not invalidate the lease that was
+                    # successfully acquired earlier. Continue only while its
+                    # original TTL still has a safety margin; after that, stop
+                    # processing until ownership can be re-established.
+                    if self.owns_processing_lease(account_id):
+                        logger.warning(
+                            "Could not renew processing lease for account %s; "
+                            "continuing under the previous lease only until its "
+                            "safety window expires",
+                            account_id,
+                            exc_info=True,
+                        )
+                        try:
+                            cached = self._engines.get(account_id)
+                            engines.append(
+                                cached if cached is not None
+                                else self._resolve_engine(account_id)
+                            )
+                        except KeyError:
+                            self._lease_last_renewed.pop(account_id, None)
+                            logger.warning(
+                                "Account %s disappeared while recovering its existing lease",
+                                account_id,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Could not resolve account engine %s while lease renewal was unavailable",
+                                account_id,
+                            )
+                        continue
+
                     self._lease_last_renewed.pop(account_id, None)
                     logger.exception(
                         "Could not claim/renew processing lease for account %s; "
-                        "market processing skipped for this account",
+                        "safety window expired, market processing skipped",
                         account_id,
                     )
                     continue
