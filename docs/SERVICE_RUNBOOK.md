@@ -19,6 +19,8 @@ Set:
 - `BIQUOTE_SYMBOLS`: exact tradeable symbols to load.
 - `BIQUOTE_BASE_URL`: Biquote REST base URL used for both instrument metadata and history backfill.
 - `BIQUOTE_HTTP_TIMEOUT_SECONDS`: request timeout for instrument metadata and reconnect history.
+- `BIQUOTE_HISTORY_RETRY_ATTEMPTS`: attempts per recovery cycle for a failed symbol (default 3).
+- `BIQUOTE_HISTORY_RETRY_SECONDS` and `BIQUOTE_HISTORY_RETRY_MAX_SECONDS`: initial and capped delay for retrying failed history backfills (defaults 5 and 60 seconds).
 - `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 - `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
@@ -83,7 +85,7 @@ The registry enforces 20 account creations per source IP per UTC day and expires
 ## 5. Runtime behavior
 
 - SignalR Subscribe/Unsubscribe uses one string-array argument.
-- On reconnect, the runtime fetches up to 1,000 ticks from the official per-symbol history endpoint, filters to the last five minutes and replays oldest-first.
+- On reconnect, the runtime fetches up to 1,000 ticks from the official per-symbol history endpoint, filters to the configured history age and replays oldest-first. Failed symbols are retried with bounded exponential backoff; after each retry cycle they remain visible as pending and retry continues until recovery or service shutdown.
 - Every accepted tick is fanned out to all active account engines.
 - Currency/asset pair ticks refresh the shared FXRateBook.
 - Pending fills, SL/TP, margin checks, margin call and stop-out are evaluated locally.
@@ -97,7 +99,7 @@ The registry enforces 20 account creations per source IP per UTC day and expires
     curl http://127.0.0.1:8000/health
     curl -i http://127.0.0.1:8000/ready
 
-`/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR runtime has started and every configured feed symbol has a fresh quote; it returns HTTP 200 when trading data is ready.
+`/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR runtime has started and every configured feed symbol has a fresh quote; it returns HTTP 200 when trading data is ready. The response includes `history_backfill.pending_symbols` and per-symbol attempt/error state for diagnostics. A history API timeout alone does not block readiness when live subscriptions and fresh quotes are healthy; live quote freshness remains the trading-safety gate.
 
 Feed diagnostics include SignalR connect/reconnect/disconnect and transport errors, subscription-send failures, initial connection exceptions, per-symbol history-backfill failures and accepted replay counts, per-account quote-processing exceptions, catalogue refresh exceptions, and SQLite snapshot/event persistence failures. A disconnect warning includes the transport callback details when the SignalR library supplies them; a subsequent successful connection is logged as a new session.
 
