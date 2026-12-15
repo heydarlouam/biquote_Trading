@@ -279,6 +279,22 @@ class SQLiteStateStore:
         with self._lock:
             self._connection.execute("DELETE FROM account_snapshots WHERE account_id=?", (account_id,))
 
+    def list_account_metadata(self) -> tuple[dict, ...]:
+        """Return non-secret metadata for every active demo account."""
+        with self._lock:
+            rows = self._connection.execute("""
+                SELECT account_id, created_at, last_used_at
+                FROM account_credentials
+                WHERE revoked=0
+                ORDER BY created_at DESC, account_id
+            """).fetchall()
+        return tuple({
+            "account_id": row[0],
+            "created_at": row[1],
+            "last_used_at": row[2],
+            "credential_status": "active",
+        } for row in rows)
+
     def list_account_ids(self) -> tuple[str, ...]:
         with self._lock:
             rows = self._connection.execute(
