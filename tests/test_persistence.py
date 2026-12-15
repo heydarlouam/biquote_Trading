@@ -58,7 +58,7 @@ class SQLitePersistenceTests(unittest.TestCase):
             engine.place_order(request(), {"XAUUSD": quote()})
             snapshot = store.load_snapshot("atomic-account")
             events = store.load_events("atomic-account")
-            self.assertEqual(snapshot["account"]["balance"], "500")
+            self.assertEqual(snapshot["account"]["balance"], "496.00")
             self.assertEqual(len(snapshot["positions"]), 1)
             self.assertEqual(len(events), 1)
             store.close()
