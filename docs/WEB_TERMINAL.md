@@ -34,8 +34,8 @@ The terminal uses the backend's short local route aliases; the equivalent `/api/
 | `GET /quotes` | Market watch and order ticket reference prices |
 | `GET/PATCH /account` | Overview, account details and settings |
 | `POST /account/reset`, `DELETE /account` | Account settings / lifecycle actions |
-| `POST /orders`, `GET /orders` | Trade ticket and pending orders |
-| `PATCH/DELETE /orders/{order_id}` | Pending order edit and cancellation |
+| `POST /orders`, `GET /orders` | Trade ticket and the Pending Orders section inside Positions |
+| `PATCH/DELETE /orders/{order_id}` | Edit and cancel pending orders from Positions |
 | `GET /positions` | Open positions |
 | `PATCH /positions/{position_id}` | Position stop-loss / take-profit edit |
 | `POST /positions/{position_id}/close`, `POST /positions/close-all` | Position close actions |
@@ -72,6 +72,14 @@ The Trade tab now opens a second, browser-owned Biquote connection, independent 
 
 This browser connection is display/chart data only; it does not replace or bypass the engine's independent Biquote feed or quote validation.
 
+
+## Positions workspace: open positions and pending orders
+
+The standalone Pending orders workspace has been removed. The Positions page now contains two clearly separated lists:
+
+- **Open positions** are executed trades returned by `GET /positions`. Their live P/L, margin, SL/TP editing and close actions remain tied to the backend position endpoints.
+- **Pending orders** are unfilled instructions returned by `GET /orders`. They remain pending until the engine triggers them; users can edit trigger price, volume, stop loss and take profit, or cancel them from this section. Pending orders are not presented as open positions and are not included in open-position valuation.
+- While Positions is active, its one-second refresh updates account valuation, open positions and pending orders so a triggered order can move from the pending list to open positions without changing workspaces.
 
 ## Positions account summary and live P/L
 
