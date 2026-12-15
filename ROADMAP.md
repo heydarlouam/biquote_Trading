@@ -151,3 +151,14 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] Updated `.env.example` to configure all seven verified target instruments.
 - [x] Live SignalR run 4 received ticks for all seven target symbols on one connection and exercised controlled restart/resubscribe plus per-symbol backfill attempts: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
 - [ ] Automatic reconnect after an unexpected network interruption and sustained reconnect/backfill soak remain unverified.
+
+
+## 2026-12-15 market tick and deployment hardening
+- [x] Quote-only ticks no longer write account snapshots; snapshots remain atomic with state-changing events.
+- [x] Account feed leases are renewed on a five-second cadence rather than on every tick; uncertain lease ownership stops processing.
+- [x] Added trusted reverse-proxy CIDR handling for account-creation IP quotas; forwarded headers from untrusted peers are ignored.
+- [x] Regression coverage added for snapshot write suppression, lease renewal cadence and forwarded-IP trust boundaries.
+- [x] CI run 643: 159 tests discovered; 150 passed and 9 opt-in live tests skipped. Backend regression and web production build passed; Compose validation and production Docker image build passed.
+- [ ] Run controlled post-change load benchmarks at 1/2/5/10/50/100 accounts and compare tick dispatch latency, SQLite writes, errors and dropped/late tick behavior.
+- [ ] Run unexpected SignalR disconnect/reconnect soak and verify all seven symbols recover freshness.
+- [ ] Preserve single-worker deployment restriction until cross-process account mutation, fencing and realtime fanout are fully tested.
