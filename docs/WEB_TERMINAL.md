@@ -15,7 +15,8 @@ The React + TypeScript + Vite application in `web/` is a browser client for this
    ```
 
 3. Open the Vite URL (normally http://localhost:5173).
-4. Set the API base URL to the backend origin. Configure `TRADING_CORS_ORIGINS` in the backend environment to include the exact browser origin, for example `http://localhost:5173`.
+4. Set the API base URL to the backend origin. Configure `TRADING_CORS_ORIGINS` in the backend environment to include the exact browser origin, for example `http://localhost:5173`. When opening Vite from another device, include its LAN origin too (for example `http://192.168.1.127:5173`). Comma-separate exact origins; do not include paths or trailing slashes. Restart the backend after changing the value.
+5. The instrument catalogue is public and loads independently of the demo account key. Quotes, account data and trading operations still require the account key.
 5. Enter a demo account key to access account routes and an admin key for administrator operations.
 
 The app reads `VITE_API_BASE_URL` at build time; its default is `http://127.0.0.1:8000`.
