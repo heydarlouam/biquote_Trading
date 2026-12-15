@@ -178,6 +178,8 @@ class SQLiteStateStore:
                             "ON CONFLICT(account_id, deal_id) DO NOTHING",
                             (account_id, str(deal_id), deal_encoded),
                         )
+                if str(event["event_type"]) == "account_reset":
+                    cursor.execute("DELETE FROM account_deals WHERE account_id=?", (account_id,))
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
