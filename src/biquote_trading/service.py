@@ -162,7 +162,29 @@ def create_service(
             cors_origins=cors_origins,
             trusted_proxy_cidrs=trusted_proxy_cidrs,
         )
-        from fastapi.responses import JSONResponse
+        from fastapi.responses import FileResponse, JSONResponse
+        from fastapi.staticfiles import StaticFiles
+
+        # In a container build, the React terminal is bundled into the same
+        # image and served from the API origin. Local API-only runs remain valid
+        # when the frontend build directory is absent.
+        web_dist = Path(env.get(
+            "TRADING_WEB_DIST",
+            str(Path(__file__).resolve().parents[2] / "web" / "dist"),
+        ))
+        web_index = web_dist / "index.html"
+        if web_index.is_file():
+            @app.get("/", include_in_schema=False)
+            def web_terminal_index():
+                return FileResponse(web_index)
+
+            web_assets = web_dist / "assets"
+            if web_assets.is_dir():
+                app.mount(
+                    "/assets",
+                    StaticFiles(directory=str(web_assets)),
+                    name="web-terminal-assets",
+                )
 
         @app.get("/ready")
         def readiness():
