@@ -128,6 +128,28 @@ class RuntimeTests(unittest.TestCase):
             registry.release_owned_leases()
             store.close()
 
+    def test_quote_only_tick_and_noop_risk_check_do_not_write_account_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "no-tick-snapshots.sqlite3")
+            registry = AccountRegistry(
+                store, pepper="snapshot-hot-path-test-pepper-at-least-32"
+            )
+            created = registry.create_account(balance="1000")
+            engine = registry.get_engine(created.account_key)
+            writes = []
+            original = store.save_snapshot
+
+            def counted(*args, **kwargs):
+                writes.append(args[0])
+                return original(*args, **kwargs)
+
+            store.save_snapshot = counted
+            quote = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            engine.process_quote(quote)
+            engine.evaluate_risk({"XAUUSD": quote})
+            self.assertEqual(writes, [])
+            store.close()
+
     def test_registry_runtime_fans_ticks_out_to_all_accounts(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStateStore(Path(directory) / "runtime-registry.sqlite3")
