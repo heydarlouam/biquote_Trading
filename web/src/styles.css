@@ -94,3 +94,15 @@ input:focus,select:focus,textarea:focus{border-color:#e34f5f;box-shadow:0 0 0 2p
  .trade-modal-body{padding:13px 16px}
  .trade-modal-actions{padding:12px 16px 16px}
 }
+
+/* Semantic status colors: keep the brand accent red, but use green/orange for live state and P/L. */
+:root{--status-green:#22c55e;--status-orange:#f59e0b}
+.pnl-positive,.position-pnl.pnl-positive{color:var(--status-green)!important}
+.pnl-negative,.position-pnl.pnl-negative{color:var(--status-orange)!important}
+.pnl-muted{color:#8190a4!important}
+.dot,.eventdot{background:var(--status-green)}
+.dot.warn{background:var(--status-orange)}
+.pill.good{border-color:#236b43!important;color:#6ee7a0!important;background:#10291d!important}
+.alert.success{background:#10291d!important;color:#6ee7a0!important;border-color:#236b43!important}
+.statusrow b.green{color:var(--status-green)!important}
+.key-action{border-color:#246b5c;color:var(--status-green)}
