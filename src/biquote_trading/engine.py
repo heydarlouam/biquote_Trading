@@ -72,6 +72,7 @@ class TradingEngine:
         self._events: list[TradeEvent] = []
         self._history: list[ClosedTrade] = []
         self._idempotency: dict[str, object] = {}
+        self._idempotency_dirty: set[str] = set()
         self._lock = RLock()
         self._margin_call_active = False
         self._deleted = False
@@ -96,6 +97,7 @@ class TradingEngine:
             from .serialization import dump_engine
             try:
                 self.store.save_snapshot(self.account.account_id, dump_engine(self), len(self._events))
+                self._idempotency_dirty.clear()
             except Exception:
                 self._persistence_failed = True
                 raise
@@ -111,6 +113,7 @@ class TradingEngine:
                     "occurred_at": event.occurred_at.isoformat(), "aggregate_id": event.aggregate_id,
                     "payload": event.payload,
                 }, event.sequence - 1)
+                self._idempotency_dirty.clear()
             except Exception:
                 self._persistence_failed = True
                 raise
@@ -165,6 +168,7 @@ class TradingEngine:
                 self._pending[pending.order_id] = pending
                 if idempotency_key:
                     self._idempotency[idempotency_key] = pending
+                    self._idempotency_dirty.add(idempotency_key)
                 self._emit("order_placed", pending.order_id, symbol=request.instrument.symbol, status="pending")
                 result = pending
             else:
@@ -209,6 +213,7 @@ class TradingEngine:
         self._positions[opened.position_id] = opened
         if idempotency_key:
             self._idempotency[idempotency_key] = opened
+            self._idempotency_dirty.add(idempotency_key)
         self._emit("position_opened", opened.position_id, symbol=request.instrument.symbol, side=request.side.value,
                    volume=str(request.volume), price=str(price), reason=reason,
                    commission=str(commission), balance=str(self.account.balance))
@@ -301,6 +306,7 @@ class TradingEngine:
                                                         opened.opened_at, opened.commission_remaining - commission)
         if idempotency_key:
             self._idempotency[idempotency_key] = self._history[-1]
+            self._idempotency_dirty.add(idempotency_key)
         closed_trade = self._history[-1]
         self._emit("position_closed", position_id,
                    symbol=closed_trade.symbol, side=closed_trade.side.value,
@@ -480,6 +486,7 @@ class TradingEngine:
             self._pending.clear()
             self._history.clear()
             self._idempotency.clear()
+            self._idempotency_dirty.clear()
             self.account.reset(balance)
             self._margin_call_active = False
             self._emit("account_reset", self.account.account_id, balance=str(self.account.balance))
