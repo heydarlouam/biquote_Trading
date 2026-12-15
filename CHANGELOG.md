@@ -193,3 +193,12 @@
 - Added a regression test for lease loss immediately before tick processing.
 - Verified by CI run 469: 127 tests discovered, 119 passed, 8 opt-in live-smoke tests skipped; Compose validation and production image build passed.
 - This reduces stale-owner execution risk but does not replace a full fencing-token protocol or multi-worker failure testing.
+
+
+## Unreleased — Market tick persistence and proxy quota hardening (2026-12-15)
+- Removed unconditional account snapshot writes from quote-only processing and no-op risk evaluation. State-changing engine events continue to commit their snapshot and event atomically.
+- Cached account processing leases and renew them every five seconds (one-third of the 15-second lease TTL), avoiding a SQLite lease transaction for every market tick. Uncertain or expired ownership fails closed.
+- Added trusted reverse-proxy CIDR configuration for per-client-IP account creation quotas. Untrusted peers cannot spoof X-Forwarded-For.
+- Added regression coverage for no-op tick persistence, lease renewal cadence, trusted proxy forwarding and untrusted-header spoofing.
+- GitHub Actions verified 159 deterministic tests: 150 passed and 9 opt-in live tests skipped. Backend regression, Web terminal production build, Docker Compose validation and production image build passed.
+- This is a reduction in known hot-path writes, not a certified user-capacity result. Sustained live-feed, concurrency, crash-recovery and production latency benchmarks remain release gates.
