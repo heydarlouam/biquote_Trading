@@ -22,7 +22,7 @@ export class ApiClient {
   delete<T=Json>(path:string,role:"user"|"admin"="user"){return this.request<T>(path,{method:"DELETE"},role);}
   async websocketUrl(after=0):Promise<string>{
     const result=await this.post<{ticket:string}>("/ws/ticket");
-    const u=new URL(this.base); u.protocol=u.protocol==="https:"?"wss:":"ws:"; u.pathname=u.pathname.replace(/\/$/,"")+"/ws/events";u.searchParams.set("ticket",result.ticket);u.searchParams.set("after",String(after));return u.toString();
+    const u=new URL(this.base||window.location.origin); u.protocol=u.protocol==="https:"?"wss:":"ws:"; u.pathname=u.pathname.replace(/\/$/,"")+"/ws/events";u.searchParams.set("ticket",result.ticket);u.searchParams.set("after",String(after));return u.toString();
   }
 }
 export const money=(v:unknown)=>v==null?"—":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
