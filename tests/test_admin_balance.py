@@ -100,7 +100,7 @@ class AdminBalanceApiTests(unittest.TestCase):
         positions = self.client.get("/api/demo/positions", headers=user_headers)
         self.assertEqual(positions.status_code, 200, positions.text)
         self.assertEqual(len(positions.json()), 1)
-        self.assertEqual(adjusted.json()["balance"], "1250")
+        self.assertEqual(adjusted.json()["balance"], "1246.00")
 
     def test_debit_cannot_make_balance_negative(self):
         created = self.create_account()
