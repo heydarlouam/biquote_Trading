@@ -96,13 +96,16 @@ class ServiceFactoryTests(unittest.TestCase):
                 allowed = client.options("/api/demo/account", headers={
                     "Origin": "https://panel.example.test",
                     "Access-Control-Request-Method": "GET",
-                    "Access-Control-Request-Headers": "x-demo-key",
+                    "Access-Control-Request-Headers": "x-demo-key, x-api-key, x-admin-key, content-type",
                 })
                 self.assertEqual(allowed.status_code, 200)
                 self.assertEqual(
                     allowed.headers.get("access-control-allow-origin"),
                     "https://panel.example.test",
                 )
+                allowed_headers = allowed.headers.get("access-control-allow-headers", "").lower()
+                self.assertIn("x-admin-key", allowed_headers)
+                self.assertIn("content-type", allowed_headers)
                 blocked = client.options("/api/demo/account", headers={
                     "Origin": "https://attacker.example",
                     "Access-Control-Request-Method": "GET",
