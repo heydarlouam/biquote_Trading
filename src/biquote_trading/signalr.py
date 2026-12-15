@@ -304,15 +304,17 @@ class BiquoteTickClient:
         if self._backfill is None:
             return
         with self._lock:
-            current = getattr(self, "_backfill_thread", None)
-            if current is not None and current.is_alive():
-                logger.debug("Skipping overlapping Biquote history backfill")
-                return
+            # A reconnect during an active recovery still creates a new history
+            # gap. Re-queue every symbol before deciding whether a worker exists.
             self._backfill_pending.update(self.symbols)
             for symbol in self.symbols:
                 self._backfill_status[symbol] = {
                     "state": "pending", "attempts": 0, "last_error": None,
                 }
+            current = getattr(self, "_backfill_thread", None)
+            if current is not None and current.is_alive():
+                logger.debug("Queued symbols for the active Biquote history backfill worker")
+                return
             thread = Thread(
                 target=self._run_backfill,
                 name="biquote-history-backfill",
