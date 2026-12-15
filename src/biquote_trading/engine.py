@@ -6,6 +6,8 @@ single mutation boundary and emits an append-only event stream for adapters.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import json
 from datetime import datetime, timezone
 from decimal import Decimal
 from threading import RLock
@@ -72,6 +74,7 @@ class TradingEngine:
         self._events: list[TradeEvent] = []
         self._history: list[ClosedTrade] = []
         self._idempotency: dict[str, object] = {}
+        self._idempotency_fingerprints: dict[str, str | None] = {}
         self._idempotency_dirty: set[str] = set()
         self._lock = RLock()
         self._margin_call_active = False
@@ -82,6 +85,33 @@ class TradingEngine:
             saved = self.store.load_snapshot(self.account.account_id)
             if saved is not None:
                 restore_engine(self, saved, self.store.load_events(self.account.account_id))
+
+    @staticmethod
+    def idempotency_fingerprint(operation: str, payload: Mapping[str, object]) -> str:
+        """Create a stable fingerprint for the semantic input of an API operation."""
+        canonical = json.dumps(
+            {"operation": operation, "payload": payload},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def get_idempotency_result(self, key: str, fingerprint: str):
+        """Return a prior result, rejecting reuse of a key for different input.
+
+        Legacy records without a fingerprint remain replayable during migration.
+        """
+        with self._lock:
+            if key not in self._idempotency:
+                return None
+            stored = self._idempotency_fingerprints.get(key)
+            if stored is not None and stored != fingerprint:
+                raise ValueError("idempotency_key_conflict")
+            return self._idempotency[key]
+
+    def _remember_idempotency(self, key: str, value: object, fingerprint: str | None) -> None:
+        self._idempotency[key] = value
+        self._idempotency_fingerprints[key] = fingerprint
+        self._idempotency_dirty.add(key)
 
     def _idempotency_descriptor(self, value):
         if isinstance(value, OpenPosition):
@@ -154,8 +184,13 @@ class TradingEngine:
     def place_order(self, request: OrderRequest, quotes: Mapping[str, Quote], *, idempotency_key: str | None = None):
         with self._lock:
             self._ensure_active()
-            if idempotency_key and idempotency_key in self._idempotency:
-                return self._idempotency[idempotency_key]
+            fingerprint = None
+            if idempotency_key:
+                from .serialization import _request_out
+                fingerprint = self.idempotency_fingerprint("place_order", _request_out(request))
+                previous = self.get_idempotency_result(idempotency_key, fingerprint)
+                if previous is not None:
+                    return previous
             self._latest_quotes.update(quotes)
             quote = quotes.get(request.instrument.symbol)
             if quote is None:
@@ -167,8 +202,7 @@ class TradingEngine:
                 pending = PendingOrder(request)
                 self._pending[pending.order_id] = pending
                 if idempotency_key:
-                    self._idempotency[idempotency_key] = pending
-                    self._idempotency_dirty.add(idempotency_key)
+                    self._remember_idempotency(idempotency_key, pending, fingerprint)
                 self._emit("order_placed", pending.order_id, symbol=request.instrument.symbol, status="pending")
                 result = pending
             else:
@@ -212,8 +246,11 @@ class TradingEngine:
                               commission_remaining=commission)
         self._positions[opened.position_id] = opened
         if idempotency_key:
-            self._idempotency[idempotency_key] = opened
-            self._idempotency_dirty.add(idempotency_key)
+            from .serialization import _request_out
+            self._remember_idempotency(
+                idempotency_key, opened,
+                self.idempotency_fingerprint("place_order", _request_out(request)),
+            )
         self._emit("position_opened", opened.position_id, symbol=request.instrument.symbol, side=request.side.value,
                    volume=str(request.volume), price=str(price), reason=reason,
                    commission=str(commission), balance=str(self.account.balance))
@@ -271,14 +308,21 @@ class TradingEngine:
     def close(self, position_id: str, quote: Quote, volume: Decimal | str | None = None, *, idempotency_key: str | None = None):
         with self._lock:
             self._ensure_active()
-            if idempotency_key and idempotency_key in self._idempotency:
-                return self._idempotency[idempotency_key]
-            result = self._close(position_id, quote, volume, "user", idempotency_key=idempotency_key)
+            fingerprint = self.idempotency_fingerprint("close_position", {
+                "position_id": position_id, "volume": str(volume) if volume is not None else None,
+            }) if idempotency_key else None
+            if idempotency_key:
+                previous = self.get_idempotency_result(idempotency_key, fingerprint)
+                if previous is not None:
+                    return previous
+            result = self._close(position_id, quote, volume, "user", idempotency_key=idempotency_key,
+                                 idempotency_fingerprint=fingerprint)
             if idempotency_key:
                 self._persist_snapshot()
             return result
 
-    def _close(self, position_id: str, quote: Quote, volume, reason: str, *, idempotency_key: str | None = None):
+    def _close(self, position_id: str, quote: Quote, volume, reason: str, *, idempotency_key: str | None = None,
+               idempotency_fingerprint: str | None = None):
         opened = self._positions.get(position_id)
         if opened is None:
             raise KeyError(position_id)
@@ -305,8 +349,10 @@ class TradingEngine:
             self._positions[position_id] = OpenPosition(reduced, position_id, opened.stop_loss, opened.take_profit,
                                                         opened.opened_at, opened.commission_remaining - commission)
         if idempotency_key:
-            self._idempotency[idempotency_key] = self._history[-1]
-            self._idempotency_dirty.add(idempotency_key)
+            fingerprint = idempotency_fingerprint or self.idempotency_fingerprint("close_position", {
+                "position_id": position_id, "volume": str(volume) if volume is not None else None,
+            })
+            self._remember_idempotency(idempotency_key, self._history[-1], fingerprint)
         closed_trade = self._history[-1]
         self._emit("position_closed", position_id,
                    symbol=closed_trade.symbol, side=closed_trade.side.value,
@@ -486,6 +532,7 @@ class TradingEngine:
             self._pending.clear()
             self._history.clear()
             self._idempotency.clear()
+            self._idempotency_fingerprints.clear()
             self._idempotency_dirty.clear()
             self.account.reset(balance)
             self._margin_call_active = False
