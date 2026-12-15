@@ -16,3 +16,5 @@ data
 .env.*
 !.env.example
 tests
+web/node_modules
+web/dist
