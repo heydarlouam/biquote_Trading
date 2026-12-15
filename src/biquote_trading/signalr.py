@@ -176,10 +176,15 @@ class BiquoteTickClient:
             connection.on_close(self._handle_close)
             if hasattr(connection, "on_error"):
                 connection.on_error(self._handle_error)
-            for callback_name in ("on_reconnecting", "on_reconnect"):
-                register = getattr(connection, callback_name, None)
-                if callable(register):
-                    register(self._handle_reconnecting)
+            # signalrcore 1.x calls on_reconnect only after the reconnect
+            # handshake and SequenceMessage; it does not call on_open again.
+            # Re-subscribe from on_reconnect, not from the disconnect callback.
+            reconnecting_register = getattr(connection, "on_reconnecting", None)
+            if callable(reconnecting_register):
+                reconnecting_register(self._handle_reconnecting)
+            reconnected_register = getattr(connection, "on_reconnect", None)
+            if callable(reconnected_register):
+                reconnected_register(self._handle_reconnected)
             self._started = True
         try:
             connection.start()
@@ -270,6 +275,15 @@ class BiquoteTickClient:
             self._subscription_confirmed.clear()
             self._last_tick_monotonic.clear()
         logger.warning("Biquote SignalR transport is reconnecting: %s", args or "no details")
+
+    def _handle_reconnected(self, *args: Any) -> None:
+        # signalrcore invokes on_reconnect after SequenceMessage transmission,
+        # when transport state is already connected. Re-enter the subscription
+        # recovery path without falsely marking the transport disconnected.
+        with self._lock:
+            self._transport_state = "reconnecting"
+        logger.info("Biquote SignalR reconnect handshake completed; restoring subscriptions")
+        self._handle_open()
 
     def _start_backfill(self) -> None:
         if self._backfill is None:
@@ -374,6 +388,11 @@ class BiquoteTickClient:
             result = self.quotes.update(quote)
             if result.accepted and source == "signalr":
                 self._last_tick_monotonic[symbol] = monotonic()
+                # A live tick proves that this symbol's subscription is active,
+                # even if no separate subscription-state event is emitted.
+                self._subscription_confirmed.add(symbol)
+                if set(self.symbols).issubset(self._subscription_confirmed):
+                    self._subscription_pending = False
         if not result.accepted:
             logger.debug("Ignoring out-of-order %s tick for %s", source, quote.symbol)
             return False
