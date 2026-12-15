@@ -50,7 +50,7 @@ The API Explorer provides direct GET/POST/PATCH/DELETE access to backend routes 
 
 ## Security and deployment notes
 
-- Keys are held in page memory only and are not written to local storage.
+- Keys are held in page memory only and are not written to local storage. The Demo account key field is masked by default and has an eye control to reveal or hide the entered key on demand.
 - The admin key is sent only in the `X-Admin-Key` header for admin operations. This browser-side admin-key field is intended only for a trusted local development terminal; do not bundle a shared production admin key into a public frontend.
 - Account keys are sent only in the `X-API-Key` header.
 - WebSocket authentication uses the backend's short-lived single-use ticket; the account key is not put in the WebSocket URL.
