@@ -118,3 +118,7 @@ Deterministic unit/API tests are run in GitHub Actions. Fake transport tests do 
 - identify and implement the official short-history backfill route;
 - run reconnect and feed-soak tests;
 - verify all order/account edge cases against sanitized reference fixtures.
+
+## Commission and order-volume policy
+
+The local engine charges USD 40 per 1.00 lot on entry, rounded to cents (USD 0.40 per 0.01 lot). Every market or pending order is limited to 1.00 lot. Market entry charges immediately; pending entry charges only when the matching engine fills it. Pending placement, modification, cancellation and rejection do not charge commission. Entry commission is deducted from Balance once and included in the free-margin affordability check. Each closed deal records gross realized P/L, its proportional share of entry commission and net P/L. Partial closes create independent deal records and allocate the remaining commission without double-charging. Account credits have no funding fee and credit the full amount.
