@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import secrets
 import time
+import logging
 from threading import RLock
 from dataclasses import dataclass
 from decimal import Decimal
@@ -14,6 +15,8 @@ from .engine import TradingEngine
 from .persistence import SQLiteStateStore
 from .serialization import dump_engine, restore_engine
 from .domain import decimal_value
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,10 +184,19 @@ class AccountRegistry:
                 except Exception:
                     # Do not process an account if lease ownership is uncertain.
                     self._lease_last_renewed.pop(account_id, None)
+                    logger.exception(
+                        "Could not claim/renew processing lease for account %s; "
+                        "market processing skipped for this account",
+                        account_id,
+                    )
                     continue
                 if not claimed:
                     self._lease_last_renewed.pop(account_id, None)
                     self._engines.pop(account_id, None)
+                    logger.warning(
+                        "Processing lease is owned by another worker; skipping account %s",
+                        account_id,
+                    )
                     continue
                 self._lease_last_renewed[account_id] = now
 
@@ -193,6 +205,20 @@ class AccountRegistry:
                 engines.append(cached if cached is not None else self._resolve_engine(account_id))
             except KeyError:
                 self._lease_last_renewed.pop(account_id, None)
+                logger.warning(
+                    "Account %s disappeared while assembling active market engines",
+                    account_id,
+                )
+            except Exception:
+                logger.exception(
+                    "Could not resolve account engine %s; this account will not "
+                    "receive this market tick",
+                    account_id,
+                )
+        logger.debug(
+            "Active market engines assembled: available=%d registered=%d",
+            len(engines), len(account_ids),
+        )
         return tuple(engines)
 
     def owns_processing_lease(self, account_id: str) -> bool:
