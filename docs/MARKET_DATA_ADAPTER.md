@@ -57,3 +57,10 @@ These tests use fake SignalR transport and injected HTTP responses. They verify 
 - [x] Live Python SignalR handshake, XAUUSD subscription, ReceiveTick delivery and XAUUSD history parsing passed. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49268553842.
 - [x] Live run 4 received a Tick for each of BTCUSD, ETHUSD, UKOIL, US30, USOIL, XAGUSD and XAUUSD on one SignalR connection. A controlled stop/start exercised resubscription and called the history backfill for all seven symbols without test errors. Run: https://github.com/heydarlouam/biquote_Trading/actions/runs/49269995261.
 - [ ] Unexpected network interruption/automatic reconnect soak, backfill completeness over long gaps and sustained quote freshness remain unverified.
+
+
+## Browser market-data consumer
+
+The web terminal independently connects to the same public Biquote service for selected-symbol metadata, an initial REST quote, live SignalR ticks and OHLC history. The browser connection is not proxied through the Python engine and is used only for display and chart interaction. The engine's own SignalR connection remains authoritative for simulated order execution.
+
+Official OHLC documentation currently lists intervals `1m`, `5m`, `15m`, `30m`, `1h`, `4h` and `1d`, with up to 1,000 bars per request and optional `from`/`to` bounds. The docs describe historical bars but do not guarantee a uniform one-month retention window for every symbol; availability must be checked against the live response.
