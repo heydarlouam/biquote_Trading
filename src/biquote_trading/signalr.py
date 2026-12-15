@@ -92,8 +92,6 @@ class BiquoteHistoryBackfill:
             if not tick.get("timestamp"):
                 continue
             try:
-                # Validate each record independently. A malformed timestamp, price,
-                # quote age or market state must not discard the remaining history.
                 normalized = normalize_tick(tick)
             except (TypeError, ValueError, ArithmeticError, OverflowError):
                 logger.debug("Skipping malformed historical tick for %s", symbol, exc_info=True)
@@ -126,6 +124,7 @@ class BiquoteTickClient:
         on_state: StateCallback | None = None,
         subscribe_method: str = "Subscribe",
         unsubscribe_method: str = "Unsubscribe",
+        subscription_retry_seconds: float = 5.0,
     ):
         parsed = urlparse(hub_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -133,6 +132,8 @@ class BiquoteTickClient:
         normalized = tuple(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
         if not normalized:
             raise ValueError("at least one symbol is required")
+        if subscription_retry_seconds <= 0:
+            raise ValueError("subscription_retry_seconds must be positive")
         self.symbols = normalized
         self.hub_url = hub_url
         self.quotes = quote_store if quote_store is not None else QuoteStore()
@@ -142,12 +143,9 @@ class BiquoteTickClient:
         self._on_state_callback = on_state
         self._subscribe_method = subscribe_method
         self._unsubscribe_method = unsubscribe_method
+        self._subscription_retry_seconds = subscription_retry_seconds
         self._connection: Any | None = None
         self._lock = RLock()
-        # Subscription-state events can arrive before the first tick for a
-        # symbol. Keep them independently of QuoteStore so the first quote
-        # inherits the authoritative market state instead of defaulting to
-        # "unknown".
         self._market_states: dict[str, str] = {}
         self._started = False
         self._closed_by_user = False
@@ -155,6 +153,11 @@ class BiquoteTickClient:
         self._connection_count = 0
         self._transport_state = "disconnected"
         self._backfill_runs = 0
+        self._subscription_generation = 0
+        self._subscription_pending = False
+        self._subscription_confirmed: set[str] = set()
+        self._last_subscription_error: str | None = None
+        self._last_tick_monotonic: dict[str, float] = {}
 
     def start(self) -> None:
         with self._lock:
@@ -165,11 +168,7 @@ class BiquoteTickClient:
                 "Starting Biquote SignalR client: hub=%s symbols=%s",
                 self.hub_url, ",".join(self.symbols),
             )
-            try:
-                connection = self._factory(self.hub_url)
-            except Exception:
-                logger.exception("Could not create Biquote SignalR connection")
-                raise
+            connection = self._factory(self.hub_url)
             self._connection = connection
             connection.on("ReceiveTick", self._handle_tick)
             connection.on("ReceiveSubscriptionState", self._handle_subscription_state)
@@ -177,8 +176,6 @@ class BiquoteTickClient:
             connection.on_close(self._handle_close)
             if hasattr(connection, "on_error"):
                 connection.on_error(self._handle_error)
-            # signalrcore versions expose different reconnect callback names.
-            # on_open remains the authoritative connected/reconnected signal.
             for callback_name in ("on_reconnecting", "on_reconnect"):
                 register = getattr(connection, callback_name, None)
                 if callable(register):
@@ -201,6 +198,8 @@ class BiquoteTickClient:
             self._closed_by_user = True
             self._started = False
             self._connected = False
+            self._subscription_pending = False
+            self._subscription_confirmed.clear()
             self._connection = None
         if connection is not None:
             logger.info(
@@ -217,51 +216,59 @@ class BiquoteTickClient:
             except Exception:
                 logger.exception("Error while stopping Biquote SignalR transport")
 
-    def _handle_open(self) -> None:
+    def _send_subscription(self, *, reason: str) -> None:
         with self._lock:
             connection = self._connection
-            closed_by_user = self._closed_by_user
-        if connection is None or closed_by_user:
-            logger.debug("Ignoring late SignalR open callback after client shutdown")
+            if not self._started or self._closed_by_user or not self._connected or connection is None:
+                return
+            self._subscription_generation += 1
+            generation = self._subscription_generation
+            self._subscription_pending = True
+            self._subscription_confirmed.clear()
+            self._last_subscription_error = None
+        try:
+            connection.send(self._subscribe_method, [list(self.symbols)])
+        except Exception as exc:
+            with self._lock:
+                self._subscription_pending = False
+                self._last_subscription_error = f"{type(exc).__name__}: {exc}"
+                self._connected = False
+            logger.exception(
+                "Biquote subscription invocation failed: generation=%d reason=%s",
+                generation, reason,
+            )
             return
+        logger.info(
+            "Biquote subscription invocation sent: generation=%d reason=%s method=%s symbols=%s",
+            generation, reason, self._subscribe_method, ",".join(self.symbols),
+        )
+
+    def _handle_open(self) -> None:
         with self._lock:
+            if self._connection is None or self._closed_by_user:
+                logger.debug("Ignoring late SignalR open callback after client shutdown")
+                return
             was_reconnecting = self._transport_state == "reconnecting"
             self._connected = True
             self._transport_state = "connected"
             self._connection_count += 1
             connection_number = self._connection_count
+            self._subscription_confirmed.clear()
         logger.info(
             "Biquote SignalR %s (session=%d); subscribing to %d symbols",
             "reconnected" if was_reconnecting else "connected",
             connection_number, len(self.symbols),
         )
-        # Every successful handshake gets a fresh subscription. SignalR's
-        # automatic reconnect preserves the transport object, not hub groups.
-        # Biquote requires exactly one string[] argument.
-        try:
-            connection.send(self._subscribe_method, [list(self.symbols)])
-            logger.info(
-                "Biquote SignalR subscription invocation sent: method=%s symbols=%s",
-                self._subscribe_method, ",".join(self.symbols),
-            )
-        except Exception:
-            with self._lock:
-                self._connected = False
-            logger.exception(
-                "Biquote SignalR connected but subscription send failed "
-                "(method=%s symbols=%s)",
-                self._subscribe_method, ",".join(self.symbols),
-            )
-            raise
-        # History is a recovery/fallback path, not a reason to block the hub's
-        # receive thread. Run it after every successful connection, including
-        # the first one, while live SignalR events continue to be processed.
+        self._send_subscription(reason="reconnect" if was_reconnecting else "initial-connect")
         self._start_backfill()
 
     def _handle_reconnecting(self, *args: Any) -> None:
         with self._lock:
             self._connected = False
             self._transport_state = "reconnecting"
+            self._subscription_pending = False
+            self._subscription_confirmed.clear()
+            self._last_tick_monotonic.clear()
         logger.warning("Biquote SignalR transport is reconnecting: %s", args or "no details")
 
     def _start_backfill(self) -> None:
@@ -314,12 +321,6 @@ class BiquoteTickClient:
 
     @staticmethod
     def _unwrap_messages(args: Any) -> tuple[Mapping[str, Any], ...]:
-        """Flatten SignalR's argument wrapper and batched/nested event arrays.
-
-        signalrcore delivers the hub arguments as a tuple. Biquote sends
-        ReceiveTick as an array of tick objects and may wrap
-        ReceiveSubscriptionState in an additional array.
-        """
         messages: list[Mapping[str, Any]] = []
         pending = [args]
         while pending:
@@ -352,10 +353,6 @@ class BiquoteTickClient:
         if symbol not in self.symbols:
             logger.debug("Ignoring unsubscribed symbol %s from %s", symbol, source)
             return False
-
-        # Serialize state lookup and quote insertion with subscription-state
-        # handling. This prevents a state event racing with a tick that omits
-        # marketState and accidentally being overwritten with "unknown".
         with self._lock:
             tick_payload = dict(payload)
             supplied_state = tick_payload.get("marketState")
@@ -365,9 +362,6 @@ class BiquoteTickClient:
                 self._market_states[symbol] = normalized_state
                 tick_payload["marketState"] = normalized_state
             elif not isinstance(supplied_state, str) or not supplied_state.strip():
-                # Biquote history and some live tick batches omit marketState.
-                # Prefer the authoritative subscription state cached above;
-                # retain a previously stored quote state as a recovery fallback.
                 normalized_state = self._market_states.get(symbol)
                 if normalized_state is None and source == "backfill":
                     current = self.quotes.get(symbol)
@@ -376,10 +370,10 @@ class BiquoteTickClient:
                         self._market_states[symbol] = normalized_state
                 if normalized_state is not None:
                     tick_payload["marketState"] = normalized_state
-
             quote = normalize_tick(tick_payload)
             result = self.quotes.update(quote)
-
+            if result.accepted and source == "signalr":
+                self._last_tick_monotonic[symbol] = monotonic()
         if not result.accepted:
             logger.debug("Ignoring out-of-order %s tick for %s", source, quote.symbol)
             return False
@@ -393,6 +387,7 @@ class BiquoteTickClient:
         except Exception:
             logger.exception("Ignoring malformed ReceiveSubscriptionState event")
             return
+        newly_confirmed = []
         for payload in payloads:
             try:
                 symbol = payload.get("symbol")
@@ -405,15 +400,33 @@ class BiquoteTickClient:
                 normalized_state = state.lower()
                 if normalized_state not in {"open", "closed", "unknown"}:
                     raise ValueError(f"unsupported subscription market state: {state!r}")
-                # Cache even when no quote exists yet; the first tick must
-                # inherit this state rather than losing the event.
                 with self._lock:
                     self._market_states[symbol] = normalized_state
                     self.quotes.update_market_state(symbol, normalized_state)
+                    self._subscription_confirmed.add(symbol)
+                    newly_confirmed.append(symbol)
                 if self._on_state_callback is not None:
                     self._on_state_callback(symbol, normalized_state)
             except Exception:
                 logger.exception("Ignoring malformed ReceiveSubscriptionState item")
+        with self._lock:
+            missing = set(self.symbols) - self._subscription_confirmed
+            pending = self._subscription_pending
+            generation = self._subscription_generation
+            if not missing and pending:
+                self._subscription_pending = False
+        if newly_confirmed:
+            logger.info(
+                "Biquote subscription state received: generation=%d confirmed=%s missing=%s",
+                generation, ",".join(sorted(set(newly_confirmed))),
+                ",".join(sorted(missing)) or "none",
+            )
+        if pending and missing:
+            logger.warning(
+                "Biquote subscription incomplete: generation=%d confirmed=%d/%d missing=%s",
+                generation, len(self._subscription_confirmed), len(self.symbols),
+                ",".join(sorted(missing)),
+            )
 
     def _handle_close(self, *args: Any) -> None:
         with self._lock:
@@ -422,6 +435,8 @@ class BiquoteTickClient:
             if not self._closed_by_user:
                 self._transport_state = "disconnected"
             user_requested = self._closed_by_user
+            self._subscription_pending = False
+            self._subscription_confirmed.clear()
         if user_requested:
             logger.info("Biquote SignalR transport closed by application")
         else:
@@ -440,6 +455,22 @@ class BiquoteTickClient:
 
     @property
     def connected(self) -> bool:
-        """Whether the SignalR handshake is currently established."""
         with self._lock:
             return self._connected
+
+    @property
+    def subscription_confirmed(self) -> bool:
+        with self._lock:
+            return self._connected and not self._subscription_pending and set(self.symbols).issubset(self._subscription_confirmed)
+
+    def subscription_status(self) -> dict[str, Any]:
+        with self._lock:
+            missing = sorted(set(self.symbols) - self._subscription_confirmed)
+            return {
+                "connected": self._connected,
+                "generation": self._subscription_generation,
+                "pending": self._subscription_pending,
+                "confirmed_symbols": sorted(self._subscription_confirmed),
+                "missing_symbols": missing,
+                "last_error": self._last_subscription_error,
+            }
