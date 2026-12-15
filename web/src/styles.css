@@ -5,3 +5,5 @@
 .pnl-positive{color:#3bd3a9!important}.pnl-negative{color:#ff8585!important}.pnl-muted{color:#8190a4!important}.position-pnl{font-weight:700;font-variant-numeric:tabular-nums}
 
 .secretfield{display:flex;align-items:stretch;gap:6px}.secretfield input{min-width:0;flex:1}.secret-toggle{flex:0 0 38px;padding:8px}
+
+.key-action{border-color:#246b5c;color:#54d9b6}.key-action:disabled{opacity:.45;cursor:not-allowed}.key-hint{margin-top:14px;padding:12px;border:1px dashed #34465b;border-radius:8px}.key-hint p{line-height:1.6}.account-keybox{margin-top:14px}
