@@ -27,7 +27,7 @@ class ApiTests(unittest.TestCase):
         instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
         catalogue = InstrumentCatalogue([InstrumentMetadata(instrument, "broker", True, 300)])
         self.catalogue = catalogue
-        self.quotes = QuoteStore()
+        self.quotes = QuoteStore(stale_after_seconds=5)
         self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)))
         self.engine = TradingEngine(TradingAccount(D("1000")))
         app = create_app(self.engine, self.quotes, self.catalogue, api_key="local-test-secret-key-at-least-24")
