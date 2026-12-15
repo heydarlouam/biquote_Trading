@@ -5,7 +5,8 @@ import * as signalR from "@microsoft/signalr";
 import {createChart,CandlestickSeries,CrosshairMode} from "lightweight-charts";
 
 type Tab="overview"|"trade"|"positions"|"history"|"account"|"admin"|"tests"|"api";
-const apiBaseDefault=(import.meta as ImportMeta & {env?:{VITE_API_BASE_URL?:string}}).env?.VITE_API_BASE_URL||"http://127.0.0.1:8000";
+const configuredApiBase=(import.meta as ImportMeta & {env?:{VITE_API_BASE_URL?:string}}).env?.VITE_API_BASE_URL;
+const apiBaseDefault=configuredApiBase===undefined?"http://127.0.0.1:8000":configuredApiBase;
 const fmt=(v:any)=>v==null?"—":String(v);
 export default function App(){
  const [base,setBase]=useState(apiBaseDefault),[accountKey,setAccountKey]=useState(""),[adminKey,setAdminKey]=useState("");
