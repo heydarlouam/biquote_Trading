@@ -217,15 +217,19 @@ def create_service(
                         )
                     catalogue.replace(items)
                     app.state.catalogue_error = None
-                    logger.info("Loaded %d instrument definitions from Biquote", len(items))
+                    logger.info(
+                        "Loaded %d instrument definitions from Biquote: symbols=%s",
+                        len(items), ",".join(item.instrument.symbol for item in items),
+                    )
                     return
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
                     app.state.catalogue_error = f"{type(exc).__name__}: {exc}"
-                    logger.warning(
-                        "Biquote instrument catalogue unavailable; retrying in %.1fs: %s",
-                        delay, exc,
+                    logger.exception(
+                        "Biquote instrument catalogue refresh failed; retrying in %.1fs "
+                        "(error=%s: %s)",
+                        delay, type(exc).__name__, exc,
                     )
                     await asyncio.sleep(delay)
                     delay = min(delay * 2, maximum_delay)
@@ -237,8 +241,10 @@ def create_service(
                 async with original_lifespan(application):
                     started = False
                     try:
+                        logger.info("Starting Biquote trading service")
                         runtime.start()
                         started = True
+                        logger.info("Trading runtime started; waiting for fresh market data and instrument catalogue")
                         catalogue_task = asyncio.create_task(
                             refresh_catalogue_until_available(),
                             name="biquote-instrument-catalogue",
@@ -253,6 +259,7 @@ def create_service(
                                 pass
                         if started:
                             runtime.stop()
+                        logger.info("Biquote trading service shutdown complete")
             finally:
                 store.close()
 
