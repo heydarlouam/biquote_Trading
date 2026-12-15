@@ -59,6 +59,9 @@ Status date: 2026-12-14 | Current phase: 9 — realtime and conformance
 - [x] TradingRuntime wiring ticks into every active account, including accounts created after feed startup, for pending fills, SL/TP and account risk checks.
 - [x] Environment-driven service factory, ASGI entrypoint, CLI, startup/shutdown lifecycle, `.env.example` and feed-aware `/ready` endpoint.
 - [x] Non-root Docker image, persistent single-worker Compose service, and CI container-build validation.
+- [x] Multi-stage Docker image builds and serves the React terminal from the FastAPI origin; same-origin HTTP/WebSocket routing is covered by regression tests.
+- [x] SQLite online backup, integrity verification and guarded restore utility with pre-restore safety copy.
+- [ ] Verify persistent-volume survival and perform a hosted backup/restore drill on the staging platform.
 - [x] Explicit direct/inverse/triangulated FX symbol configuration validation at startup.
 - [x] Unit and API tests wired into GitHub Actions.
 
