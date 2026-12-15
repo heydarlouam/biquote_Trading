@@ -145,9 +145,12 @@ class ServiceFactoryTests(unittest.TestCase):
                 provider=FakeProvider(),
                 runtime_factory=RuntimeStub,
             )
-            runtime = app.state.trading_runtime
-            self.assertEqual(runtime.quotes._stale_after, D("7"))
-            self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 240)
+            self.assertEqual(
+                app.state.trading_quotes._stale_after, D("7")
+            )
+            self.assertEqual(
+                app.state.trading_runtime.kwargs["backfill"].max_age_seconds, 240
+            )
             app.state.trading_store.close()
 
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
