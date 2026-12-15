@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from fastapi.testclient import TestClient
@@ -179,8 +180,22 @@ class ServiceFactoryTests(unittest.TestCase):
     def test_requires_explicit_fx_pair_for_non_usd_instrument(self):
         with tempfile.TemporaryDirectory() as directory:
             env = self.environment(directory, BIQUOTE_SYMBOLS="EURJPY")
-            with self.assertRaisesRegex(ValueError, "BIQUOTE_FX_SYMBOLS"):
-                create_service(env, provider=FakeProvider("JPY"), runtime_factory=RuntimeStub)
+            app = create_service(
+                env, provider=FakeProvider("JPY"), runtime_factory=RuntimeStub
+            )
+            with TestClient(app) as client:
+                deadline = time.monotonic() + 2
+                ready = client.get("/ready")
+                while (
+                    ready.json().get("catalogue_error") is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                    ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 503)
+                self.assertFalse(ready.json()["catalogue_loaded"])
+                self.assertIn("BIQUOTE_FX_SYMBOLS", ready.json()["catalogue_error"])
+            self.assertEqual(app.state.trading_catalogue.list(), ())
 
     def test_includes_configured_fx_pairs_in_feed_subscriptions(self):
         with tempfile.TemporaryDirectory() as directory:
