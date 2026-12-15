@@ -49,6 +49,16 @@ class SQLiteStateStore:
                 PRIMARY KEY (account_id, sequence),
                 FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS account_deals (
+                account_id TEXT NOT NULL,
+                deal_id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                PRIMARY KEY (account_id, deal_id),
+                FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS ix_account_deals_account_created
+                ON account_deals(account_id, created_at, deal_id);
             CREATE INDEX IF NOT EXISTS ix_trade_events_account_time
                 ON trade_events(account_id, occurred_at DESC);
             CREATE TABLE IF NOT EXISTS account_credentials (
@@ -71,6 +81,7 @@ class SQLiteStateStore:
         except sqlite3.OperationalError:
             pass
         self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
+        self._backfill_legacy_deals()
         for column, definition in (
             ("lease_owner", "TEXT"),
             ("lease_until", "TEXT"),
@@ -82,8 +93,52 @@ class SQLiteStateStore:
             except sqlite3.OperationalError:
                 pass
 
+    @staticmethod
+    def _compact_snapshot(snapshot: Mapping[str, object]) -> dict:
+        compact = dict(snapshot)
+        compact.pop("history", None)
+        return compact
+
+    def _backfill_legacy_deals(self) -> None:
+        """Move legacy snapshot history into the append-only deal table, idempotently."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT account_id, payload FROM account_snapshots"
+            ).fetchall()
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute("BEGIN IMMEDIATE")
+                for account_id, raw_payload in rows:
+                    try:
+                        snapshot = json.loads(raw_payload)
+                    except (TypeError, ValueError):
+                        continue
+                    for deal in snapshot.get("history", ()):
+                        deal_id = deal.get("deal_id")
+                        if not deal_id:
+                            continue
+                        encoded = json.dumps(deal, separators=(",", ":"), sort_keys=True)
+                        existing = cursor.execute(
+                            "SELECT payload FROM account_deals WHERE account_id=? AND deal_id=?",
+                            (account_id, str(deal_id)),
+                        ).fetchone()
+                        if existing is not None and existing[0] != encoded:
+                            raise RuntimeError(
+                                f"conflicting legacy deal payload for account {account_id}, deal {deal_id}"
+                            )
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO account_deals(account_id, deal_id, payload) VALUES(?, ?, ?)",
+                            (account_id, str(deal_id), encoded),
+                        )
+                cursor.execute("COMMIT")
+            except Exception:
+                cursor.execute("ROLLBACK")
+                raise
+            finally:
+                cursor.close()
+
     def commit(self, account_id: str, snapshot: Mapping[str, object], event: Mapping[str, object], expected_sequence: int) -> None:
-        payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+        payload = json.dumps(self._compact_snapshot(snapshot), separators=(",", ":"), sort_keys=True)
         event_payload = json.dumps(event["payload"], separators=(",", ":"), sort_keys=True)
         with self._lock:
             cursor = self._connection.cursor()
@@ -113,6 +168,16 @@ class SQLiteStateStore:
                     VALUES(?, ?, ?, ?, ?, ?)
                 """, (account_id, int(event["sequence"]), str(event["event_type"]),
                       str(event["occurred_at"]), str(event["aggregate_id"]), event_payload))
+                if str(event["event_type"]) == "position_closed":
+                    deal_id = event["payload"].get("deal_id")
+                    deal = event["payload"].get("deal")
+                    if deal_id and isinstance(deal, Mapping):
+                        deal_encoded = json.dumps(deal, separators=(",", ":"), sort_keys=True)
+                        cursor.execute(
+                            "INSERT INTO account_deals(account_id, deal_id, payload) VALUES(?, ?, ?) "
+                            "ON CONFLICT(account_id, deal_id) DO NOTHING",
+                            (account_id, str(deal_id), deal_encoded),
+                        )
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
@@ -121,7 +186,7 @@ class SQLiteStateStore:
                 cursor.close()
 
     def save_snapshot(self, account_id: str, snapshot: Mapping[str, object], expected_sequence: int) -> None:
-        payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+        payload = json.dumps(self._compact_snapshot(snapshot), separators=(",", ":"), sort_keys=True)
         with self._lock:
             cursor = self._connection.cursor()
             try:
@@ -307,7 +372,24 @@ class SQLiteStateStore:
             row = self._connection.execute(
                 "SELECT payload FROM account_snapshots WHERE account_id=?", (account_id,)
             ).fetchone()
-        return json.loads(row[0]) if row else None
+            if row is None:
+                return None
+            snapshot = json.loads(row[0])
+            deal_rows = self._connection.execute(
+                "SELECT payload FROM account_deals WHERE account_id=? ORDER BY created_at, deal_id",
+                (account_id,),
+            ).fetchall()
+        # Legacy snapshots may still carry history; merge by deal ID during rollout.
+        history_by_id = {
+            str(item.get("deal_id")): item
+            for item in snapshot.get("history", ())
+            if item.get("deal_id")
+        }
+        for (payload,) in deal_rows:
+            deal = json.loads(payload)
+            history_by_id[str(deal["deal_id"])] = deal
+        snapshot["history"] = list(history_by_id.values())
+        return snapshot
 
     def load_events(self, account_id: str) -> tuple[dict, ...]:
         with self._lock:
