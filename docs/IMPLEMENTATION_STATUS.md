@@ -3,15 +3,21 @@
 ## Current target — controlled staging test environment (2026-12-15)
 
 The active delivery goal is to make the repository deployable as one controlled
-test instance, not to launch a public service. The Docker image now builds and
-serves the React terminal from the FastAPI origin. Same-origin API and WebSocket
-URL handling, static-asset access and a service-level static-file regression
-test have been added. The backend regression suite and frontend build passed
-after these changes; the full image build and latest CI run are being verified.
+test instance, not to launch a public service. The multi-stage Docker image now builds and serves the React terminal
+from the FastAPI origin. Same-origin API and WebSocket URL handling, public
+static-asset access and a service-level static-file regression test are in
+place. A standard-library SQLite backup/verify/restore CLI now uses the online
+backup API and preserves a pre-restore safety copy.
+
+Verified CI for this implementation slice: 187 tests discovered, 178 passed
+and 9 opt-in live tests skipped; frontend type-check/build, synthetic runtime
+benchmark, SQLite persistence benchmark, Docker Compose validation and the
+multi-stage Docker image build all passed.
 
 Remaining hosted-test gates: validate Runflare's persistent volume across
 restart/redeploy, WSS upgrade, outbound Biquote connectivity, unexpected
-SignalR reconnect/backfill, full trading lifecycle and SQLite backup/restore.
+SignalR reconnect/backfill, full trading lifecycle and an actual hosted
+backup/restore drill.
 Keep one worker and one replica. Do not enable real users, real funds or broker
 order routing. The authoritative checklist is
 [STAGING_TEST_PLAN.md](STAGING_TEST_PLAN.md).
