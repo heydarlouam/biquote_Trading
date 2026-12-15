@@ -42,13 +42,13 @@ Start the complete service:
 
 Equivalent Uvicorn command:
 
-    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+    uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --no-proxy-headers
 
 The service factory creates the SQLite registry, fetches the instrument catalogue, builds the authenticated FastAPI app, and starts/stops the shared Biquote feed with the ASGI lifecycle. The registry-wide runtime sends each accepted quote to every active account, including accounts created after the feed has started. Pending fills, SL/TP, account valuation and risk checks therefore run for all registered accounts.
 
 Create accounts through POST /accounts using X-Admin-Key. The response includes a one-time accountKey. Use that key as X-API-Key for that account's trading routes. Never log or commit account keys, admin keys or peppers.
 
-The registry enforces 20 account creations per client IP per UTC day and expires accounts after 30 days of inactivity. When deployed behind a reverse proxy, set `TRADING_TRUSTED_PROXY_CIDRS` to the exact proxy source IPs/CIDRs (comma-separated). Only requests whose immediate TCP peer matches one of those networks may supply `X-Forwarded-For`; the service walks the chain from the trusted side and ignores forwarded headers from all other peers. Leave this setting empty when the service is directly exposed. Do not add broad public ranges. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays account events and streams account valuation once per second.
+The registry enforces 20 account creations per client IP per UTC day and expires accounts after 30 days of inactivity. When deployed behind a reverse proxy, set `TRADING_TRUSTED_PROXY_CIDRS` to the exact proxy source IPs/CIDRs (comma-separated). Only requests whose immediate TCP peer matches one of those networks may supply `X-Forwarded-For`; the service walks the chain from the trusted side and ignores forwarded headers from all other peers. The built-in entry point disables Uvicorn proxy-header rewriting so this application-level trust check sees the real TCP peer. If launching Uvicorn directly, include `--no-proxy-headers`; do not enable Uvicorn proxy rewriting ahead of this policy. Leave this setting empty when the service is directly exposed. Do not add broad public ranges. The WebSocket endpoint /ws/events accepts X-API-Key and an after sequence cursor, replays account events and streams account valuation once per second.
 
 **Deployment boundary:** run one application worker. SQLite snapshots and account engine locks are currently process-local; multiple Uvicorn workers or multiple service instances are not safe until cross-process transaction locking and event fanout are implemented. Cross-process replay, general per-request throttling, audit logging and production monitoring remain release gates.
 
