@@ -25,6 +25,8 @@ Set:
 
 Do not commit `.env`, the SQLite database, account keys, admin keys or peppers. Do not use wildcard CORS origins; browser WebSocket Origin headers are checked against the same allowlist.
 
+`TRADING_LOG_LEVEL` controls application diagnostics (`DEBUG`, `INFO`, `WARNING`, `ERROR`); use `INFO` normally and temporarily set `DEBUG` when investigating feed behavior. The built-in `python -m biquote_trading` entry point emits timestamped logs to stdout/stderr, so they appear in the terminal and `docker compose logs -f trading`.
+
 ## 2. Start and stop
 
 Start:
@@ -96,6 +98,8 @@ The registry enforces 20 account creations per source IP per UTC day and expires
     curl -i http://127.0.0.1:8000/ready
 
 `/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR runtime has started and every configured feed symbol has a fresh quote; it returns HTTP 200 when trading data is ready.
+
+Feed diagnostics include SignalR connect/reconnect/disconnect and transport errors, subscription-send failures, initial connection exceptions, per-symbol history-backfill failures and accepted replay counts, per-account quote-processing exceptions, catalogue refresh exceptions, and SQLite snapshot/event persistence failures. A disconnect warning includes the transport callback details when the SignalR library supplies them; a subsequent successful connection is logged as a new session.
 
 Run deterministic tests:
 
