@@ -2,6 +2,7 @@ from decimal import Decimal as D
 from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from biquote_trading.persistence import SQLiteStateStore
@@ -143,7 +144,9 @@ class AccountRegistryTests(unittest.TestCase):
             self.assertTrue(registry_a.owns_processing_lease(created.account_id))
             # Registry B's locally cached TTL must also have elapsed before it
             # can observe that another worker reclaimed the expired DB lease.
-            registry_b._lease_last_renewed[created.account_id] = 0.0
+            registry_b._lease_last_renewed[created.account_id] = (
+                time.monotonic() - registry_b.lease_ttl_seconds - 1.0
+            )
             self.assertFalse(registry_b.owns_processing_lease(created.account_id))
             self.assertEqual(registry_b.iter_engines(), ())
 
