@@ -205,6 +205,37 @@ class SQLitePersistenceTests(unittest.TestCase):
             self.assertEqual(len(recovered.positions), 1)
             reopened_store.close()
 
+    def test_idempotency_key_reuse_with_different_order_is_rejected_after_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fingerprinted-idempotency.sqlite3"
+            account_id = "fingerprinted-idempotency-account"
+            store = SQLiteStateStore(path)
+            engine = TradingEngine(TradingAccount(D("1000"), account_id=account_id), store=store)
+            opened = engine.place_order(request(), {"XAUUSD": quote()}, idempotency_key="same-key")
+            alternate = OrderRequest(request().instrument, Side.BUY, OrderType.MARKET, D("0.2"))
+            with self.assertRaisesRegex(ValueError, "idempotency_key_conflict"):
+                engine.place_order(alternate, {"XAUUSD": quote()}, idempotency_key="same-key")
+            store.close()
+
+            reopened = SQLiteStateStore(path)
+            recovered = TradingEngine(TradingAccount(D("0"), account_id=account_id), store=reopened)
+            self.assertEqual(len(recovered.positions), 1)
+            with self.assertRaisesRegex(ValueError, "idempotency_key_conflict"):
+                recovered.place_order(alternate, {"XAUUSD": quote()}, idempotency_key="same-key")
+            self.assertEqual(recovered.positions[0].position_id, opened.position_id)
+            reopened.close()
+
+    def test_close_idempotency_key_reuse_with_different_volume_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "close-fingerprint.sqlite3")
+            engine = TradingEngine(TradingAccount(D("1000"), account_id="close-fingerprint"), store=store)
+            opened = engine.place_order(request(), {"XAUUSD": quote()})
+            engine.close(opened.position_id, quote("2010", "2011"), idempotency_key="close-same-key")
+            with self.assertRaisesRegex(ValueError, "idempotency_key_conflict"):
+                engine.close(opened.position_id, quote("2010", "2011"), D("0.05"),
+                             idempotency_key="close-same-key")
+            store.close()
+
     def test_legacy_snapshot_idempotency_is_backfilled_idempotently(self):
         import json
         with tempfile.TemporaryDirectory() as directory:
