@@ -202,3 +202,8 @@
 - Added regression coverage for no-op tick persistence, lease renewal cadence, trusted proxy forwarding and untrusted-header spoofing.
 - GitHub Actions verified 159 deterministic tests: 150 passed and 9 opt-in live tests skipped. Backend regression, Web terminal production build, Docker Compose validation and production image build passed.
 - This is a reduction in known hot-path writes, not a certified user-capacity result. Sustained live-feed, concurrency, crash-recovery and production latency benchmarks remain release gates.
+
+
+## Unreleased — Synthetic tick-dispatch benchmark
+- Added an offline benchmark harness for registry-wide account fanout across the seven configured symbols.
+- Added a small benchmark smoke to Python engine CI. The smoke checks the harness runs; its synthetic no-position results are not a production capacity claim.
