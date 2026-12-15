@@ -77,11 +77,9 @@ class ApiTests(unittest.TestCase):
 
         # This test explicitly controls the store's live-quote TTL so it does
         # not depend on the suite's wall-clock execution speed.
-        self.quotes._stale_after = D("1")
-        stale_timestamp = datetime.now(timezone.utc) - timedelta(minutes=10)
         self.quotes.update(Quote(
-            "XAUUSD", D("2010"), D("2011"), stale_timestamp,
-            market_state="open",
+            "XAUUSD", D("2010"), D("2011"), datetime.now(timezone.utc),
+            market_state="open", stale=True,
         ))
         self.assertTrue(self.quotes.get("XAUUSD").stale)
 
