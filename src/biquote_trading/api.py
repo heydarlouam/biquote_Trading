@@ -29,10 +29,10 @@ class _EngineProxy:
     def __init__(self):
         self._current = ContextVar("biquote_current_engine", default=None)
 
-    def bind(self, engine):
+    def bind_token(self, engine):
         return self._current.set(engine)
 
-    def reset(self, token):
+    def unbind(self, token):
         self._current.reset(token)
 
     @property
@@ -180,11 +180,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 current_engine = registry.get_engine(key or "")
             except (KeyError, RuntimeError):
                 return JSONResponse(status_code=401, content={"detail": "unauthorized"})
-            token = engine.bind(current_engine)
+            token = engine.bind_token(current_engine)
             try:
                 return await call_next(request)
             finally:
-                engine.reset(token)
+                engine.unbind(token)
 
     def authenticated(
         x_api_key: str | None = Header(default=None, alias="X-API-Key"),
