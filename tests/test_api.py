@@ -113,6 +113,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(response.json()["deals"]), 1)
         self.assertEqual(self.client.get("/positions", headers=self.headers).json(), [])
 
+    def test_order_idempotency_key_conflict_returns_409(self):
+        headers = {**self.headers, "Idempotency-Key": "order-conflict-key"}
+        payload = {"symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"}
+        first = self.client.post("/orders", headers=headers, json=payload)
+        self.assertEqual(first.status_code, 201, first.text)
+        conflicting = self.client.post(
+            "/orders", headers=headers, json={**payload, "volume": "0.2"}
+        )
+        self.assertEqual(conflicting.status_code, 409, conflicting.text)
+        self.assertEqual(conflicting.json()["detail"], "idempotency_key_conflict")
+
     def test_close_idempotency_key_conflict_returns_409(self):
         placed = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
