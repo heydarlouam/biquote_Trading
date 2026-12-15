@@ -106,6 +106,7 @@ class SQLiteStateStore:
         compact = dict(snapshot)
         compact.pop("history", None)
         compact.pop("idempotency", None)
+        compact.pop("_idempotency_delta", None)
         return compact
 
     def _backfill_legacy_deals(self) -> None:
@@ -212,7 +213,7 @@ class SQLiteStateStore:
                             "ON CONFLICT(account_id, deal_id) DO NOTHING",
                             (account_id, str(deal_id), deal_encoded),
                         )
-                self._store_idempotency_rows(cursor, account_id, snapshot.get("idempotency", {}))
+                self._store_idempotency_rows(cursor, account_id, snapshot.get("_idempotency_delta", snapshot.get("idempotency", {})))
                 if str(event["event_type"]) == "account_reset":
                     cursor.execute("DELETE FROM account_deals WHERE account_id=?", (account_id,))
                     cursor.execute("DELETE FROM idempotency_results WHERE account_id=?", (account_id,))
@@ -245,7 +246,7 @@ class SQLiteStateStore:
                         version=excluded.version, payload=excluded.payload,
                         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                 """, (account_id, int(snapshot["account"]["version"]), payload))
-                self._store_idempotency_rows(cursor, account_id, snapshot.get("idempotency", {}))
+                self._store_idempotency_rows(cursor, account_id, snapshot.get("_idempotency_delta", snapshot.get("idempotency", {})))
                 cursor.execute("COMMIT")
             except Exception:
                 cursor.execute("ROLLBACK")
@@ -260,7 +261,7 @@ class SQLiteStateStore:
             cursor.execute(
                 """INSERT INTO idempotency_results(account_id, idempotency_key, payload)
                    VALUES(?, ?, ?)
-                   ON CONFLICT(account_id, idempotency_key) DO UPDATE SET payload=excluded.payload""",
+                   ON CONFLICT(account_id, idempotency_key) DO NOTHING""",
                 (account_id, str(key), encoded),
             )
 
