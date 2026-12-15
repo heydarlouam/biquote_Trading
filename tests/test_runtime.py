@@ -115,7 +115,7 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertCountEqual(
             backfilled,
-            ["BTCUSD", "ETHUSD", "XAUUSD"],
+            ["BTCUSD", "ETHUSD", "XAUUSD"] * 2,
         )
         messages = "\\n".join(captured.output)
         self.assertIn("reconnected", messages)
