@@ -269,6 +269,36 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(metadata.margin_per_lot, D("200.1"))
         self.assertIn("leverage=100", requests[0])
 
+    def test_biquote_instrument_provider_retries_transient_transport_failure(self):
+        from urllib.error import URLError
+
+        body = b'{"symbol":"XAUUSD","contractSize":100,"profitCurrency":"USD","minVolume":0.01,"volumeStep":0.01,"maxVolume":1000,"digits":2,"source":"config"}'
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+            def read(self):
+                return body
+
+        attempts = []
+        delays = []
+        def opener(request, timeout):
+            attempts.append(request.full_url)
+            if len(attempts) == 1:
+                raise URLError("temporary TLS handshake failure")
+            return Response()
+
+        provider = BiquoteDemoInstrumentProvider(
+            opener=opener, retries=2, retry_delay=0.25,
+            sleeper=delays.append,
+        )
+        metadata = provider.fetch("XAUUSD")
+        self.assertEqual(metadata.instrument.symbol, "XAUUSD")
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(delays, [0.25])
+
     def test_biquote_instrument_provider_never_guesses_missing_terms(self):
         body = b'{"symbol":"XAUUSD","profitCurrency":"USD","source":"default"}'
         class Response:
