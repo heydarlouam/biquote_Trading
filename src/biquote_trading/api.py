@@ -338,17 +338,52 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "reason": trade.reason, "closeTime": trade.closed_at.isoformat()}
 
     def account_out(target_engine):
-        metrics = guarded(lambda: target_engine.snapshot(quote_snapshot()))
+        snapshot = quote_snapshot()
         a = target_engine.account
-        return {"id": a.account_id, "name": a.settings.name, "currency": a.currency,
-                "balance": str(metrics.balance), "equity": str(metrics.equity),
-                "margin": str(metrics.margin), "freeMargin": str(metrics.free_margin),
-                "marginLevel": str(metrics.margin_level) if metrics.margin_level is not None else None,
-                "floatingProfit": str(metrics.floating_profit), "leverage": a.settings.leverage,
+        positions = target_engine.positions
+        unpriced_symbols = sorted({
+            item.position.instrument.symbol
+            for item in positions
+            if (
+                (current := snapshot.get(item.position.instrument.symbol)) is None
+                or current.stale
+                or current.market_state != "open"
+            )
+        })
+        if unpriced_symbols:
+            # Do not publish a frozen P/L or fail the account stream when a quote
+            # becomes stale. Account balance and position counts remain valid;
+            # equity-dependent metrics are explicitly unavailable until all
+            # open positions have fresh, open-market quotes again.
+            return {
+                "id": a.account_id, "name": a.settings.name, "currency": a.currency,
+                "balance": str(a.balance), "equity": None, "margin": None,
+                "freeMargin": None, "marginLevel": None, "floatingProfit": None,
+                "valuationStatus": "stale_quotes",
+                "unpricedSymbols": unpriced_symbols,
+                "leverage": a.settings.leverage,
                 "stopOutLevel": str(a.settings.stop_out_level),
                 "marginCallLevel": str(a.settings.margin_call_level),
-                "openPositions": len(target_engine.positions), "pendingOrders": len(target_engine.pending_orders),
-                "createdAt": a.created_at}
+                "openPositions": len(positions),
+                "pendingOrders": len(target_engine.pending_orders),
+                "createdAt": a.created_at,
+            }
+
+        metrics = guarded(lambda: target_engine.snapshot(snapshot))
+        return {
+            "id": a.account_id, "name": a.settings.name, "currency": a.currency,
+            "balance": str(metrics.balance), "equity": str(metrics.equity),
+            "margin": str(metrics.margin), "freeMargin": str(metrics.free_margin),
+            "marginLevel": str(metrics.margin_level) if metrics.margin_level is not None else None,
+            "floatingProfit": str(metrics.floating_profit),
+            "valuationStatus": "current", "unpricedSymbols": [],
+            "leverage": a.settings.leverage,
+            "stopOutLevel": str(a.settings.stop_out_level),
+            "marginCallLevel": str(a.settings.margin_call_level),
+            "openPositions": len(positions),
+            "pendingOrders": len(target_engine.pending_orders),
+            "createdAt": a.created_at,
+        }
 
     @app.get("/api/demo/accounts", dependencies=[Depends(admin_authenticated)])
     @app.get("/accounts", dependencies=[Depends(admin_authenticated)])
