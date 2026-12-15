@@ -60,7 +60,7 @@ After creating and editing `.env` from `.env.example`:
     docker compose ps
     docker compose logs -f trading
 
-The image runs as a non-root user and persists SQLite data in the `trading-data` volume. The host port is bound to loopback; place a TLS reverse proxy in front of it for remote access. Keep one service replica until cross-process state and event coordination are implemented. See [the service runbook](docs/SERVICE_RUNBOOK.md) for deployment and recovery steps.
+The multi-stage image builds the React terminal with Node 22 and serves it from the same origin as the FastAPI API; no separate frontend service or browser CORS origin is required for this layout. The image runs as a non-root user and persists SQLite data in the `trading-data` volume. The host port is bound to loopback; place a TLS reverse proxy in front of it for remote access. Keep one service replica until cross-process state and event coordination are implemented. See [the service runbook](docs/SERVICE_RUNBOOK.md) for deployment and recovery steps.
 
 ## HTTP routes
 
