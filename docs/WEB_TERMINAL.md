@@ -73,19 +73,15 @@ The Trade tab now opens a second, browser-owned Biquote connection, independent 
 This browser connection is display/chart data only; it does not replace or bypass the engine's independent Biquote feed or quote validation.
 
 
-## Positions workspace: open positions and pending orders
+## Positions workspace: unified positions list
 
-The standalone Pending orders workspace has been removed. The Positions page now contains two clearly separated lists:
-
-- **Open positions** are executed trades returned by `GET /positions`. Their live P/L, margin, SL/TP editing and close actions remain tied to the backend position endpoints.
-- **Pending orders** are unfilled instructions returned by `GET /orders`. They remain pending until the engine triggers them; users can edit trigger price, volume, stop loss and take profit, or cancel them from this section. Pending orders are not presented as open positions and are not included in open-position valuation.
-- While Positions is active, its one-second refresh updates account valuation, open positions and pending orders so a triggered order can move from the pending list to open positions without changing workspaces.
+The Positions page presents one unified table containing both executed positions (`GET /positions`) and unfilled pending orders (`GET /orders`). Each row has an explicit OPEN or PENDING status. Open-position rows retain live P/L, margin, SL/TP editing and close actions; pending rows retain trigger-price, volume, SL/TP editing and cancel actions. Pending rows remain distinct from executed positions for valuation and risk calculations. While Positions is active, its one-second refresh updates account valuation and both datasets; when a pending order executes, it appears as an OPEN position in the same table.
 
 ## Positions account summary and live P/L
 
 - The Positions workspace displays Balance, Equity, Free margin and account Floating P/L in USD, matching the account valuation returned by the backend.
 - Each open position displays its own floating P/L in USD, using the backend-provided `profit` value calculated from the executable side of the latest valid quote. Positive values are green and negative values are red.
-- While the Positions tab is active, the browser refreshes `/account` and `/positions` once per second so per-position and account valuation remain current even when no other UI event is received. The backend remains the sole source of valuation; the frontend does not recalculate trading P/L.
+- While the Positions tab is active, the browser refreshes `/account`, `/positions` and `/orders` once per second so account valuation and the unified table remain current even when no other UI event is received. The backend remains the sole source of valuation; the frontend does not recalculate trading P/L.
 
 
 ## Admin account directory
