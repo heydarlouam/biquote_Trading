@@ -170,8 +170,14 @@ def create_service(
                 if symbol not in current or current[symbol].stale
             ]
             catalogue_loaded = bool(catalogue.list())
-            feed_connected = runtime.client.connected
-            ready = runtime.is_started and catalogue_loaded and not missing_or_stale
+            # The production runtime exposes client.connected. Keep test/custom
+            # runtime adapters that only implement is_started compatible.
+            client = getattr(runtime, "client", None)
+            feed_connected = getattr(client, "connected", runtime.is_started)
+            ready = (
+                runtime.is_started and feed_connected and catalogue_loaded
+                and not missing_or_stale
+            )
             return JSONResponse(
                 status_code=200 if ready else 503,
                 content={
