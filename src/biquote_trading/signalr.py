@@ -276,10 +276,7 @@ class BiquoteTickClient:
                 rows = self._backfill(symbol, since)
                 accepted = 0
                 for payload in rows:
-                    before = self.quotes.get(symbol)
-                    self._accept_tick(payload, source="backfill")
-                    after = self.quotes.get(symbol)
-                    if after is not None and after is not before:
+                    if self._accept_tick(payload, source="backfill"):
                         accepted += 1
                 total += accepted
                 logger.info(
@@ -363,9 +360,10 @@ class BiquoteTickClient:
 
         if not result.accepted:
             logger.debug("Ignoring out-of-order %s tick for %s", source, quote.symbol)
-            return
+            return False
         if self._on_quote_callback is not None:
             self._on_quote_callback(quote)
+        return True
 
     def _handle_subscription_state(self, args: Any) -> None:
         try:
