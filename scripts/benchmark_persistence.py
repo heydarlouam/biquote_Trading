@@ -32,11 +32,15 @@ def measure(record_count: int, iterations: int) -> dict[str, object]:
             f"key-{index}": {"kind": "position", "position_id": f"position-{index}"}
             for index in range(record_count)
         }
-        snapshot = {"account": {"version": 0}, "positions": [], "idempotency": records}
+        snapshot = {"account": {"version": 0}, "positions": [], "_idempotency_delta": records}
         store.save_snapshot(account_id, snapshot, expected_sequence=0)
         durations_ms: list[float] = []
         for sequence in range(1, iterations + 1):
             snapshot["account"]["version"] = sequence
+            new_key = f"new-key-{sequence}"
+            snapshot["_idempotency_delta"] = {
+                new_key: {"kind": "position", "position_id": f"new-position-{sequence}"}
+            }
             event = {
                 "sequence": sequence,
                 "event_type": "benchmark_commit",
@@ -73,7 +77,7 @@ def main() -> None:
         "limitations": [
             "No live Biquote feed or multi-process writers",
             "Synthetic idempotency descriptors and one SQLite connection",
-            "Measures commit and durable idempotency upsert cost, not full trading throughput",
+            "Measures commit and incremental durable idempotency insert cost, not full trading throughput",
             "Results are specific to the GitHub runner hardware",
         ],
         "results": [measure(count, args.iterations) for count in counts],
