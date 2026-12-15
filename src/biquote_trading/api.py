@@ -127,9 +127,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         @app.middleware("http")
         async def bind_account(request, call_next):
             admin_prefixes = ("/accounts", "/api/demo/accounts")
-            is_admin_route = any(request.url.path == prefix and request.method == "POST" for prefix in admin_prefixes)
+            is_admin_route = any(
+                request.url.path == prefix and request.method in {"GET", "POST"}
+                for prefix in admin_prefixes
+            )
             is_admin_route = is_admin_route or any(
-                request.url.path.startswith(prefix + "/") and request.method in {"POST", "DELETE"}
+                request.url.path.startswith(prefix + "/") and request.method in {"GET", "POST", "DELETE"}
                 for prefix in admin_prefixes
             )
             if request.method == "OPTIONS":
@@ -274,11 +277,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "status": order.status.value, "createdAt": order.created_at.isoformat(),
                 "comment": req.comment}
 
-    def position_out(item):
+    def position_out(item, target_engine=None):
+        target_engine = target_engine or engine
         p = item.position
         quote = quote_snapshot().get(p.instrument.symbol)
         current_price = profit = None
-        rate = engine._rate_for(p.instrument.profit_currency)
+        rate = target_engine._rate_for(p.instrument.profit_currency)
         if quote is not None and not quote.stale and quote.market_state == "open":
             current_price = quote.executable_price(p.side)
             profit = calculate_position_pnl(p, quote, conversion_rate=rate)
@@ -310,6 +314,35 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "marginCallLevel": str(a.settings.margin_call_level),
                 "openPositions": len(target_engine.positions), "pendingOrders": len(target_engine.pending_orders),
                 "createdAt": a.created_at}
+
+    @app.get("/api/demo/accounts", dependencies=[Depends(admin_authenticated)])
+    @app.get("/accounts", dependencies=[Depends(admin_authenticated)])
+    def list_admin_accounts():
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        accounts = []
+        for record in registry.admin_accounts():
+            target = record["engine"]
+            summary = account_out(target)
+            accounts.append({
+                **summary,
+                "credential": {
+                    "status": record["credential_status"],
+                    "createdAt": record["created_at"],
+                    "lastUsedAt": record["last_used_at"],
+                },
+                "positions": [position_out(item, target) for item in target.positions],
+                "orders": [order_out(item) for item in target.pending_orders],
+                "history": [trade_out(item) for item in reversed(target.history)],
+                "events": [{
+                    "sequence": event.sequence,
+                    "type": event.event_type,
+                    "occurredAt": event.occurred_at.isoformat(),
+                    "aggregateId": event.aggregate_id,
+                    "payload": dict(event.payload),
+                } for event in target.events[-50:]],
+            })
+        return {"count": len(accounts), "accounts": accounts}
 
     @app.post("/api/demo/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
