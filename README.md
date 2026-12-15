@@ -104,6 +104,7 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 - Architecture decisions: docs/DECISIONS.md
 - Implementation status: docs/IMPLEMENTATION_STATUS.md
 - Service runbook: docs/SERVICE_RUNBOOK.md
+- Staging / pre-production test plan: docs/STAGING_TEST_PLAN.md
 - Changelog: CHANGELOG.md
 
 ## Tests
