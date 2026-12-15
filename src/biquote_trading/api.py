@@ -198,8 +198,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 })
             path = request.url.path
             is_public_route = (
-                path in {"/health", "/api/demo/health", "/ready",
+                path in {"/", "/assets", "/health", "/api/demo/health", "/ready",
                          "/instruments", "/api/demo/instruments"}
+                or path.startswith("/assets/")
                 or path.startswith("/instruments/")
                 or path.startswith("/api/demo/instruments/")
             )
