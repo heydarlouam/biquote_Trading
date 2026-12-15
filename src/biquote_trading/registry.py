@@ -48,6 +48,9 @@ class AccountRegistry:
         self._last_sweep = 0.0
         self._worker_id = secrets.token_urlsafe(24)
         self.lease_ttl_seconds = 15
+        # Renew distributed leases periodically, not once per market tick.
+        self.lease_renew_interval_seconds = max(1.0, self.lease_ttl_seconds / 3)
+        self._lease_last_renewed: dict[str, float] = {}
 
     def _key_hash(self, key: str) -> str:
         return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -153,27 +156,58 @@ class AccountRegistry:
                 if now - self._last_sweep >= 3600:
                     self.sweep_expired_accounts()
                     self._last_sweep = now
-        # Read the account index once per market tick, not once per account.
+        # Account membership is read once per tick, but lease writes and engine
+        # recovery are deliberately removed from the hot path. A lease is claimed
+        # on discovery and renewed at one-third of its TTL.
         account_ids = self.store.list_account_ids()
+        active_ids = set(account_ids)
+        for account_id in tuple(self._lease_last_renewed):
+            if account_id not in active_ids:
+                self._lease_last_renewed.pop(account_id, None)
+                self._engines.pop(account_id, None)
+
         engines = []
         for account_id in account_ids:
-            try:
-                if not self.store.claim_account_lease(
-                    account_id, self._worker_id, self.lease_ttl_seconds
-                ):
+            last_renewed = self._lease_last_renewed.get(account_id)
+            should_renew = (
+                last_renewed is None
+                or now - last_renewed >= self.lease_renew_interval_seconds
+            )
+            if should_renew:
+                try:
+                    claimed = self.store.claim_account_lease(
+                        account_id, self._worker_id, self.lease_ttl_seconds
+                    )
+                except Exception:
+                    # Do not process an account if lease ownership is uncertain.
+                    self._lease_last_renewed.pop(account_id, None)
                     continue
-                engines.append(self._resolve_engine(account_id))
+                if not claimed:
+                    self._lease_last_renewed.pop(account_id, None)
+                    self._engines.pop(account_id, None)
+                    continue
+                self._lease_last_renewed[account_id] = now
+
+            try:
+                cached = self._engines.get(account_id)
+                engines.append(cached if cached is not None else self._resolve_engine(account_id))
             except KeyError:
-                continue
+                self._lease_last_renewed.pop(account_id, None)
         return tuple(engines)
 
     def owns_processing_lease(self, account_id: str) -> bool:
-        """Return whether this process still owns an unexpired feed lease."""
-        return self.store.owns_account_lease(account_id, self._worker_id)
+        """Return locally cached lease ownership while its TTL safety window remains."""
+        renewed_at = self._lease_last_renewed.get(account_id)
+        return (
+            renewed_at is not None
+            and time.monotonic() - renewed_at < self.lease_ttl_seconds - 1
+        )
 
     def release_owned_leases(self) -> int:
         """Release market-processing ownership during graceful shutdown."""
-        return self.store.release_account_leases(self._worker_id)
+        released = self.store.release_account_leases(self._worker_id)
+        self._lease_last_renewed.clear()
+        return released
 
     def delete_account(self, account_key: str) -> None:
         engine = self.get_engine(account_key)
@@ -216,6 +250,7 @@ class AccountRegistry:
             engine.delete()
         self.store.delete_account(account_id)
         self._engines.pop(account_id, None)
+        self._lease_last_renewed.pop(account_id, None)
 
 
 
