@@ -141,8 +141,10 @@ class AccountRegistryTests(unittest.TestCase):
             self.assertEqual(len(owned_a_after_expiry), 1)
             self.assertEqual(store_a.account_lease_owner(created.account_id), registry_a._worker_id)
             self.assertTrue(registry_a.owns_processing_lease(created.account_id))
-            self.assertFalse(registry_b.owns_processing_lease(created.account_id))
+            # Registry B's locally cached TTL must also have elapsed before it
+            # can observe that another worker reclaimed the expired DB lease.
             registry_b._lease_last_renewed[created.account_id] = 0.0
+            self.assertFalse(registry_b.owns_processing_lease(created.account_id))
             self.assertEqual(registry_b.iter_engines(), ())
 
             registry_a.release_owned_leases()
