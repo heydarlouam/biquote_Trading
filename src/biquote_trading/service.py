@@ -170,19 +170,39 @@ def create_service(
                 if symbol not in current or current[symbol].stale
             ]
             catalogue_loaded = bool(catalogue.list())
-            # The production runtime exposes client.connected. Keep test/custom
-            # runtime adapters that only implement is_started compatible.
+            # A successful transport handshake is not sufficient: after a
+            # reconnect the hub must confirm subscriptions (or deliver live ticks)
+            # before readiness can be restored. Keep custom test runtimes that only
+            # implement is_started compatible.
             client = getattr(runtime, "client", None)
             feed_connected = getattr(client, "connected", runtime.is_started)
+            subscription_confirmed = getattr(
+                client, "subscription_confirmed", feed_connected
+            )
+            subscription_details = {}
+            status_reader = getattr(client, "subscription_status", None)
+            if callable(status_reader):
+                try:
+                    subscription_details = status_reader()
+                except Exception:
+                    logger.exception("Could not read Biquote subscription status")
+            missing_subscription = (
+                subscription_details.get("missing_symbols", [])
+                if isinstance(subscription_details, dict) else []
+            )
             ready = (
-                runtime.is_started and feed_connected and catalogue_loaded
-                and not missing_or_stale
+                runtime.is_started and feed_connected and subscription_confirmed
+                and catalogue_loaded and not missing_or_stale
             )
             return JSONResponse(
                 status_code=200 if ready else 503,
                 content={
                     "status": "ready" if ready else "not_ready",
                     "feed_started": runtime.is_started,
+                    "feed_connected": bool(feed_connected),
+                    "subscription_confirmed": bool(subscription_confirmed),
+                    "subscription_status": subscription_details,
+                    "missing_subscription_symbols": missing_subscription,
                     "catalogue_loaded": catalogue_loaded,
                     "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
