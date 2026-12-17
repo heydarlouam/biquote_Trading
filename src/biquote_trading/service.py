@@ -119,6 +119,11 @@ def create_service(
     # The catalogue starts empty and is populated atomically by the lifespan task.
     catalogue = InstrumentCatalogue()
 
+    # Keep diagnostics for the most recent provider response separate from the
+    # installed catalogue: partial metadata is visible for troubleshooting but
+    # is never made tradable.
+    catalogue_available_symbols: list[str] = []
+
     # FX validation depends on broker profit-currency metadata, which is not
     # available until the asynchronous catalogue fetch completes.
     configured_rate_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
@@ -157,6 +162,7 @@ def create_service(
             backfill_retry_max_seconds=float(env.get(
                 "BIQUOTE_HISTORY_RETRY_MAX_SECONDS", "60"
             )),
+            connect_retry_seconds=float(env.get("BIQUOTE_CONNECT_RETRY_SECONDS", "5")),
         )
         app = create_app(
             None,
@@ -199,8 +205,9 @@ def create_service(
                 if symbol not in current or current[symbol].stale
             ]
             catalogue_symbols = {item.instrument.symbol for item in catalogue.list()}
-            missing_catalogue_symbols = sorted(set(symbols) - catalogue_symbols)
-            catalogue_loaded = not missing_catalogue_symbols
+            available_symbols = set(app.state.catalogue_available_symbols)
+            missing_catalogue_symbols = sorted(set(symbols) - available_symbols)
+            catalogue_loaded = set(symbols).issubset(catalogue_symbols)
             # A successful transport handshake is not sufficient: after a
             # reconnect the hub must confirm subscriptions (or deliver live ticks)
             # before readiness can be restored. Keep custom test runtimes that only
@@ -244,12 +251,14 @@ def create_service(
                     "missing_subscription_symbols": missing_subscription,
                     "history_backfill": backfill_status,
                     "catalogue_loaded": catalogue_loaded,
+                    "catalogue_available_symbols": sorted(available_symbols),
                     "missing_catalogue_symbols": missing_catalogue_symbols,
                     "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
                 },
             )
 
+        app.state.catalogue_available_symbols = catalogue_available_symbols
         app.state.trading_registry = registry
         app.state.trading_quotes = quotes
         app.state.trading_catalogue = catalogue
@@ -259,7 +268,7 @@ def create_service(
         original_lifespan = app.router.lifespan_context
 
         async def refresh_catalogue_until_available():
-            delay = max(1.0, float(env.get("BIQUOTE_CATALOGUE_RETRY_SECONDS", "5")))
+            delay = max(0.1, float(env.get("BIQUOTE_CATALOGUE_RETRY_SECONDS", "5")))
             maximum_delay = max(delay, float(env.get("BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS", "60")))
             while True:
                 try:
@@ -270,6 +279,7 @@ def create_service(
                     )
                     loaded_catalogue = InstrumentCatalogue(items)
                     returned_symbols = {item.instrument.symbol for item in loaded_catalogue.list()}
+                    app.state.catalogue_available_symbols = sorted(returned_symbols)
                     missing_symbols = sorted(set(symbols) - returned_symbols)
                     if missing_symbols:
                         raise ValueError(
