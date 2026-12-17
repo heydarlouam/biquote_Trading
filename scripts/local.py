@@ -103,7 +103,14 @@ def main() -> None:
     print(f"\\nStarting local trading API at http://{host}:{port}")
     print("Wait for GET /ready to return HTTP 200 before placing test orders.")
     print("Press Ctrl+C to stop. Local account data is stored under data/.\n")
-    subprocess.run([str(python), "-m", "biquote_trading"], cwd=ROOT, check=True)
+    try:
+        subprocess.run([str(python), "-m", "biquote_trading"], cwd=ROOT, check=True)
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            f"Trading service exited with status {exc.returncode}. "
+            "Review the service logs; readiness requires complete Biquote instrument "
+            "metadata, confirmed subscriptions, and fresh quotes for every configured symbol."
+        ) from None
 
 
 if __name__ == "__main__":
