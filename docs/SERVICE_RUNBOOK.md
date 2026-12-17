@@ -21,6 +21,8 @@ Set:
 - `BIQUOTE_HTTP_TIMEOUT_SECONDS`: request timeout for instrument metadata and reconnect history.
 - `BIQUOTE_HISTORY_RETRY_ATTEMPTS`: attempts per recovery cycle for a failed symbol (default 3).
 - `BIQUOTE_HISTORY_RETRY_SECONDS` and `BIQUOTE_HISTORY_RETRY_MAX_SECONDS`: initial and capped delay for retrying failed history backfills (defaults 5 and 60 seconds).
+- `BIQUOTE_CONNECT_RETRY_SECONDS`: delay between retries when the initial SignalR connection attempt fails (default 5 seconds).
+- `BIQUOTE_CATALOGUE_RETRY_SECONDS` and `BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS`: initial and capped exponential retry delay for instrument metadata refresh (defaults 5 and 60 seconds).
 - `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 - `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
@@ -43,19 +45,20 @@ Or:
 
     uvicorn biquote_trading.asgi:app --env-file .env --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --no-proxy-headers
 
-The service factory fetches effective instrument metadata from Biquote, validates FX paths, opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist and starts the shared SignalR runtime during ASGI startup. Shutdown stops the feed and closes SQLite. Uvicorn proxy-header rewriting is disabled by the built-in entry point so the application can validate the immediate TCP peer against `TRADING_TRUSTED_PROXY_CIDRS` before accepting `X-Forwarded-For`. When invoking Uvicorn directly, always pass `--no-proxy-headers`; otherwise Uvicorn may rewrite the peer address before the application trust check.
+The service factory opens the SQLite registry, creates the account-aware FastAPI app with an explicit browser-origin allowlist, and starts the shared SignalR runtime during ASGI startup. The initial SignalR connection is attempted immediately; if Biquote is unavailable, the API process remains alive and retries the connection in the background. Instrument metadata is also fetched asynchronously with bounded exponential retry. Shutdown stops the retry worker/feed and closes SQLite. Uvicorn proxy-header rewriting is disabled by the built-in entry point so the application can validate the immediate TCP peer against `TRADING_TRUSTED_PROXY_CIDRS` before accepting `X-Forwarded-For`. When invoking Uvicorn directly, always pass `--no-proxy-headers`; otherwise Uvicorn may rewrite the peer address before the application trust check.
 
 The service intentionally uses one worker. Do not increase Uvicorn workers or run multiple service instances: the in-memory account engines, quote store and event fanout are process-local.
 
 ## 3. Startup validation
 
-Startup fails fast if:
+The process fails fast only for local configuration or durable-storage errors:
 - either secret is missing or too short;
 - no tradeable symbols are configured;
 - leverage is outside 1–1000;
-- an instrument's effective metadata cannot be fetched or parsed;
-- a tradable instrument has a non-USD profit currency with no configured conversion path to USD;
+- an invalid hub/base URL or retry configuration is supplied;
 - the database cannot be opened.
+
+External Biquote availability is not a process-startup requirement. If instrument metadata cannot be fetched, is invalid, or is incomplete, the catalogue remains unavailable and refresh retries continue. If SignalR cannot connect, the API remains live while connection retries continue. In either case, `/health` can return 200 while `/ready` returns 503; authenticated trading remains fail-closed until all configured instrument metadata, confirmed subscriptions and fresh quotes are available.
 
 No contract size, digits, volume range, volume step or FX symbol is guessed.
 
@@ -99,9 +102,9 @@ The registry enforces 20 account creations per source IP per UTC day and expires
     curl http://127.0.0.1:8000/health
     curl -i http://127.0.0.1:8000/ready
 
-`/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR runtime has started and every configured feed symbol has a fresh quote; it returns HTTP 200 when trading data is ready. The response includes `history_backfill.pending_symbols` and per-symbol attempt/error state for diagnostics. A history API timeout alone does not block readiness when live subscriptions and fresh quotes are healthy; live quote freshness remains the trading-safety gate.
+`/health` is a liveness check. `/ready` returns HTTP 503 until the SignalR transport is connected, every configured symbol subscription is confirmed, all configured trade-symbol metadata is installed and every configured feed symbol has a fresh quote; it returns HTTP 200 only when the full trading data path is ready. The response includes `history_backfill.pending_symbols` and per-symbol attempt/error state for diagnostics. A history API timeout alone does not block readiness when live subscriptions and fresh quotes are healthy; live quote freshness remains the trading-safety gate.
 
-Feed diagnostics include SignalR connect/reconnect/disconnect and transport errors, subscription-send failures, initial connection exceptions, per-symbol history-backfill failures and accepted replay counts, per-account quote-processing exceptions, catalogue refresh exceptions, and SQLite snapshot/event persistence failures. A disconnect warning includes the transport callback details when the SignalR library supplies them; a subsequent successful connection is logged as a new session.
+Feed diagnostics include SignalR connect/reconnect/disconnect and transport errors, initial connection retry attempts, subscription-send failures, initial connection exceptions, per-symbol history-backfill failures and accepted replay counts, per-account quote-processing exceptions, catalogue refresh exceptions, and SQLite snapshot/event persistence failures. A disconnect warning includes the transport callback details when the SignalR library supplies them; a subsequent successful connection is logged as a new session.
 
 Run deterministic tests:
 
