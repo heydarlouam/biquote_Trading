@@ -108,8 +108,7 @@ def main() -> None:
     except subprocess.CalledProcessError as exc:
         raise SystemExit(
             f"Trading service exited with status {exc.returncode}. "
-            "Review the service logs; readiness requires complete Biquote instrument "
-            "metadata, confirmed subscriptions, and fresh quotes for every configured symbol."
+            "Review the service logs for the underlying startup error."
         ) from None
 
 
