@@ -64,7 +64,7 @@ SQLite is authoritative when an account engine is resolved. If its cached event 
 - Close-all skips positions without a fresh open-market quote.
 - Margin availability is checked before a market fill.
 - Account leverage changes re-margin existing positions.
-- Stop-out closes the largest current loss first; deterministic position-ID tie-break is an implementation choice, not a confirmed reference behavior.
+- Stop-out currently activates when margin level is less than or equal to the configured threshold (`margin_level <= stop_out_level`). It closes the largest current loss first; equal-loss positions are ordered by the string value of `position_id`. The threshold comparison and tie-break are implementation behavior only: the behavioral specification still marks the reference boundary, tie-break and event ordering as UNKNOWN. Treat both rules as provisional until the product owner approves them or controlled black-box evidence establishes the reference behavior.
 - Negative balance is reset only after all positions are closed; the realized loss remains in history/events.
 
 The above follows the behavioral specification where explicitly documented. Any tie-break, event ordering, exact numeric rounding or boundary comparison not covered by captured evidence remains provisional.
