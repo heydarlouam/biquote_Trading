@@ -198,7 +198,9 @@ def create_service(
                 symbol for symbol in feed_symbols
                 if symbol not in current or current[symbol].stale
             ]
-            catalogue_loaded = bool(catalogue.list())
+            catalogue_symbols = {item.instrument.symbol for item in catalogue.list()}
+            missing_catalogue_symbols = sorted(set(symbols) - catalogue_symbols)
+            catalogue_loaded = not missing_catalogue_symbols
             # A successful transport handshake is not sufficient: after a
             # reconnect the hub must confirm subscriptions (or deliver live ticks)
             # before readiness can be restored. Keep custom test runtimes that only
@@ -228,7 +230,8 @@ def create_service(
                     logger.exception("Could not read Biquote history backfill status")
             ready = (
                 runtime.is_started and feed_connected and subscription_confirmed
-                and catalogue_loaded and not missing_or_stale
+                and catalogue_loaded and not missing_catalogue_symbols
+                and not missing_or_stale
             )
             return JSONResponse(
                 status_code=200 if ready else 503,
@@ -241,6 +244,7 @@ def create_service(
                     "missing_subscription_symbols": missing_subscription,
                     "history_backfill": backfill_status,
                     "catalogue_loaded": catalogue_loaded,
+                    "missing_catalogue_symbols": missing_catalogue_symbols,
                     "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
                 },
@@ -265,6 +269,13 @@ def create_service(
                         leverage=instrument_leverage,
                     )
                     loaded_catalogue = InstrumentCatalogue(items)
+                    returned_symbols = {item.instrument.symbol for item in loaded_catalogue.list()}
+                    missing_symbols = sorted(set(symbols) - returned_symbols)
+                    if missing_symbols:
+                        raise ValueError(
+                            "Biquote instrument catalogue is incomplete; missing configured symbols: "
+                            + ", ".join(missing_symbols)
+                        )
                     non_usd = sorted({
                         item.instrument.profit_currency
                         for item in loaded_catalogue.list(tradable_only=True)
