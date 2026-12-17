@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal as D
 from pathlib import Path
 import tempfile
+import time
 import unittest
 import tempfile
 from pathlib import Path
@@ -64,6 +65,37 @@ class FakeConnection:
 
 
 class RuntimeTests(unittest.TestCase):
+
+    def test_initial_signalr_connection_failure_does_not_stop_runtime_and_retries(self):
+        attempts = 0
+        connection = FakeConnection()
+
+        def flaky_factory(_url):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise OSError("temporary DNS/network failure")
+            return connection
+
+        runtime = TradingRuntime(
+            TradingEngine(TradingAccount(D("1000"))),
+            ["XAUUSD"],
+            connection_factory=flaky_factory,
+            backfill=lambda _symbol, _since: (),
+            connect_retry_seconds=0.01,
+        )
+        with self.assertLogs("biquote_trading.runtime", level="WARNING") as captured:
+            runtime.start()
+            self.assertTrue(runtime.is_started)
+            self.assertFalse(runtime.client.connected)
+            deadline = time.monotonic() + 2
+            while not runtime.client.connected and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(runtime.client.connected)
+            self.assertGreaterEqual(attempts, 2)
+            runtime.stop()
+
+        self.assertIn("API will remain live", "\\n".join(captured.output))
 
     def test_signalr_disconnect_and_transport_errors_are_logged(self):
         connection = FakeConnection()
