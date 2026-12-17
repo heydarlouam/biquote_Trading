@@ -38,6 +38,9 @@ class FakeSignalRConnection:
         self.open_handlers = []
         self.sent = []
         self.started = False
+        # Keep fixture ticks ordered without placing their source timestamps
+        # in the future (future quotes are correctly rejected by QuoteStore).
+        self.timestamp_origin = datetime.now(timezone.utc) - timedelta(seconds=60)
 
     def on(self, name, callback):
         self.handlers[name] = callback
@@ -63,7 +66,7 @@ class FakeSignalRConnection:
         self.sent.append((method, args))
 
     def emit_tick(self, symbol, bid, ask, sequence):
-        timestamp = (datetime.now(timezone.utc) + timedelta(seconds=sequence)).isoformat()
+        timestamp = (self.timestamp_origin + timedelta(seconds=sequence)).isoformat()
         self.handlers["ReceiveTick"]([{
             "symbol": symbol,
             "bid": str(bid),
