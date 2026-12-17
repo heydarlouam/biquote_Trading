@@ -200,7 +200,8 @@ class FXRateBook:
             inverse = self._rates.get((quote, base))
             snapshot = dict(self._rates)
         def fresh(item: FXRate) -> bool:
-            return Decimal(str((current - item.observed_at).total_seconds())) <= self.max_age_seconds
+            age = Decimal(str((current - item.observed_at).total_seconds()))
+            return ZERO <= age <= self.max_age_seconds
         if direct and fresh(direct):
             return direct.rate
         if inverse and fresh(inverse):

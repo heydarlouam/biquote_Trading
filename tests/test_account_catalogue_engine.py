@@ -41,6 +41,13 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(book.conversion_rate("USD", "EUR", now=now), D("1") / D("1.1"))
         self.assertEqual(book.conversion_rate("EUR", "JPY", now=now), D("165"))
 
+    def test_future_dated_fx_rejected(self):
+        now = datetime.now(timezone.utc)
+        book = FXRateBook(max_age_seconds="30")
+        book.update(FXRate("EUR", "USD", D("1.1"), now + timedelta(seconds=5)))
+        with self.assertRaises(LookupError):
+            book.conversion_rate("EUR", "USD", now=now)
+
     def test_stale_fx_rejected(self):
         now = datetime.now(timezone.utc)
         book = FXRateBook(max_age_seconds="1")

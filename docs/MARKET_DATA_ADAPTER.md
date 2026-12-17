@@ -21,7 +21,8 @@ The legacy SDK documentation also described ReceiveSubscriptionState. Live verif
 - normalize_tick: validates symbol, Bid/Ask, timezone-aware timestamp and stale metadata.
 - QuoteStore: thread-safe latest quote store with a five-second stale/closed threshold by default (`QUOTE_STALE_AFTER_SECONDS`). Historical backfill has a separate five-minute maximum age.
 - Strictly older source timestamps are rejected; equal timestamps are accepted because source timestamp precision is only one second.
-- BiquoteTickClient: subscribes all symbols in one string-array invocation, handles SignalR tuple/list wrappers and multi-tick batches, unsubscribes on stop, and resubscribes on reconnect.\n- Initial-connect and reconnect history backfills run on a daemon worker so REST history requests do not block the SignalR receive callback.
+- BiquoteTickClient: subscribes all symbols in one string-array invocation, handles SignalR tuple/list wrappers and multi-tick batches, unsubscribes on stop, and resubscribes on reconnect.
+- Initial-connect and reconnect history backfills run on a daemon worker so REST history requests do not block the SignalR receive callback.
 - BiquoteHistoryBackfill: fetches up to 1,000 historical ticks, filters to the reconnect cursor and the last five minutes, and returns them oldest first.
 - TradingRuntime: routes accepted quotes into pending-order fills, SL/TP checks and account risk evaluation.
 - SignalR dependency is optional: pip install -e ".[market-data]".

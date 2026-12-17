@@ -56,7 +56,9 @@ The registry enforces 20 account creations per client IP per UTC day and expires
 
 ## Local one-command setup
 
-From the repository root, run `python3 scripts/local.py`. It creates an isolated `.venv`, installs the API and Biquote market-data dependencies, creates `.env` with fresh local secrets when needed, and starts the single-worker service. In a second terminal, run `python3 scripts/test.py` for the deterministic test suite. See [Local testing](docs/LOCAL_TESTING.md) for readiness checks and account creation.\n\n## Docker quick start
+From the repository root, run `python3 scripts/local.py`. It creates an isolated `.venv`, installs the API and Biquote market-data dependencies, creates `.env` with fresh local secrets when needed, and starts the single-worker service. In a second terminal, run `python3 scripts/test.py` for the deterministic test suite. See [Local testing](docs/LOCAL_TESTING.md) for readiness checks and account creation.
+
+## Docker quick start
 
 After creating and editing `.env` from `.env.example`:
 
