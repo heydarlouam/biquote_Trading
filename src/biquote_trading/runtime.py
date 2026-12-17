@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from threading import Event, RLock, Thread, current_thread
 from typing import Any, Callable, Iterable
 
 from .catalogue import FXRate, FXRateBook
@@ -28,11 +29,19 @@ class TradingRuntime:
                  backfill_retry_attempts: int = 3,
                  backfill_retry_seconds: float = 5.0,
                  backfill_retry_max_seconds: float = 60.0,
+                 connect_retry_seconds: float = 5.0,
                  on_quote: Callable[[object], None] | None = None):
         self.registry = engine_or_registry if hasattr(engine_or_registry, "iter_engines") else None
         self.engine = None if self.registry is not None else engine_or_registry
         if self.registry is None and not isinstance(self.engine, TradingEngine):
             raise TypeError("runtime requires a TradingEngine or AccountRegistry")
+        if connect_retry_seconds <= 0:
+            raise ValueError("connect_retry_seconds must be positive")
+        self._connect_retry_seconds = connect_retry_seconds
+        self._lifecycle_lock = RLock()
+        self._start_stop = Event()
+        self._start_thread: Thread | None = None
+        self._started = False
         self.quotes = quote_store if quote_store is not None else QuoteStore()
         self._on_quote = on_quote
         candidate_book = (
@@ -96,20 +105,61 @@ class TradingRuntime:
             logger.exception("Trading runtime failed while processing quote %s", quote.symbol)
             raise
 
+    def _retry_initial_connection(self) -> None:
+        while not self._start_stop.wait(self._connect_retry_seconds):
+            try:
+                self.client.start()
+            except Exception:
+                logger.warning(
+                    "Initial Biquote connection attempt failed; retrying in %.1fs",
+                    self._connect_retry_seconds,
+                    exc_info=True,
+                )
+                continue
+            logger.info("Biquote initial connection attempt recovered")
+            return
+
     def start(self) -> None:
+        with self._lifecycle_lock:
+            if self._started:
+                return
+            self._started = True
+            self._start_stop.clear()
         logger.info(
             "Starting trading runtime: mode=%s symbols=%s",
             "registry" if self.registry is not None else "single-account",
             ",".join(self.client.symbols),
         )
         try:
+            # Keep the first attempt synchronous for fast success and deterministic
+            # startup, but never let a transient upstream outage abort the API.
             self.client.start()
         except Exception:
-            logger.exception("Trading runtime failed to start market-data client")
-            raise
+            logger.warning(
+                "Trading runtime could not connect to Biquote at startup; "
+                "API will remain live and connection retries will continue",
+                exc_info=True,
+            )
+            with self._lifecycle_lock:
+                if not self._started:
+                    return
+                thread = Thread(
+                    target=self._retry_initial_connection,
+                    name="biquote-initial-connect-retry",
+                    daemon=True,
+                )
+                self._start_thread = thread
+                thread.start()
 
     def stop(self) -> None:
         logger.info("Stopping trading runtime")
+        with self._lifecycle_lock:
+            self._started = False
+            self._start_stop.set()
+            retry_thread = self._start_thread
+            self._start_thread = None
+        if retry_thread is not None and retry_thread is not current_thread():
+            retry_thread.join(timeout=max(1.0, self._connect_retry_seconds + 1.0))
         try:
             self.client.stop()
         except Exception:
@@ -126,7 +176,8 @@ class TradingRuntime:
 
     @property
     def is_started(self) -> bool:
-        return self.client.is_started
+        with self._lifecycle_lock:
+            return self._started
 
     def __enter__(self):
         self.start()
