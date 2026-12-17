@@ -35,6 +35,8 @@ Edit `.env`:
 - Set `BIQUOTE_SYMBOLS` to the exact symbols to trade. Instrument metadata is fetched from Biquote during service startup. The API process may start while Biquote is unavailable, but it remains not ready (HTTP 503) and trading fails closed until metadata for every configured symbol is loaded and fresh market quotes/subscriptions are available.
 - Set `TRADING_CORS_ORIGINS` to comma-separated exact browser origins (scheme + host + optional port) used by the React + TypeScript web terminal. Wildcards and paths are rejected; leave empty to disable browser CORS and reject browser WebSocket origins.
 - If any configured instrument reports a non-USD `profitCurrency`, set `BIQUOTE_FX_SYMBOLS` to the actual Biquote USD conversion pair(s). The service does not guess FX symbols.
+- Live quotes must be no older than `QUOTE_STALE_AFTER_SECONDS` (default: 5 seconds). Historical backfill age is configured separately by `BIQUOTE_HISTORY_MAX_AGE_SECONDS`.
+- For non-USD profit currencies, `/ready` remains HTTP 503 until a fresh FX conversion path to USD is available.
 
 Start the complete service:
 
@@ -52,7 +54,9 @@ The registry enforces 20 account creations per client IP per UTC day and expires
 
 **Deployment boundary:** run one application worker. SQLite snapshots and account engine locks are currently process-local; multiple Uvicorn workers or multiple service instances are not safe until cross-process transaction locking and event fanout are implemented. Cross-process replay, general per-request throttling, audit logging and production monitoring remain release gates.
 
-## Local one-command setup\n\nFrom the repository root, run `python3 scripts/local.py`. It creates an isolated `.venv`, installs the API and Biquote market-data dependencies, creates `.env` with fresh local secrets when needed, and starts the single-worker service. In a second terminal, run `python3 scripts/test.py` for the deterministic test suite. See [Local testing](docs/LOCAL_TESTING.md) for readiness checks and account creation.\n\n## Docker quick start
+## Local one-command setup
+
+From the repository root, run `python3 scripts/local.py`. It creates an isolated `.venv`, installs the API and Biquote market-data dependencies, creates `.env` with fresh local secrets when needed, and starts the single-worker service. In a second terminal, run `python3 scripts/test.py` for the deterministic test suite. See [Local testing](docs/LOCAL_TESTING.md) for readiness checks and account creation.\n\n## Docker quick start
 
 After creating and editing `.env` from `.env.example`:
 
@@ -65,7 +69,7 @@ The multi-stage image builds the React terminal with Node 22 and serves it from 
 ## HTTP routes
 
 - GET /health (liveness)
-- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, metadata exists for every configured trade symbol and all configured feed symbols have fresh quotes)
+- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, metadata exists for every configured trade symbol, all configured feed symbols have fresh quotes and every non-USD profit currency has a fresh conversion path to USD)
 - POST /accounts (admin key)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)

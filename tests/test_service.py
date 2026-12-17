@@ -8,7 +8,7 @@ import unittest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from biquote_trading.catalogue import InstrumentMetadata
+from biquote_trading.catalogue import FXRate, InstrumentMetadata
 from biquote_trading.domain import Instrument, Quote
 from biquote_trading.service import create_service
 
@@ -341,6 +341,46 @@ class ServiceFactoryTests(unittest.TestCase):
             env = self.environment(directory, TRADING_CORS_ORIGINS="*")
             with self.assertRaisesRegex(ValueError, "exact HTTP"):
                 create_service(env, provider=FakeProvider(), runtime_factory=RuntimeStub)
+
+    def test_ready_requires_fresh_fx_conversion_for_non_usd_profit_currency(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(
+                directory, BIQUOTE_SYMBOLS="EURJPY", BIQUOTE_FX_SYMBOLS="USDJPY"
+            )
+            app = create_service(
+                env, provider=FakeProvider("JPY"), runtime_factory=RuntimeStub
+            )
+            with TestClient(app) as client:
+                now = datetime.now(timezone.utc)
+                app.state.trading_quotes.update(
+                    Quote("EURJPY", D("160"), D("160.01"), now)
+                )
+                app.state.trading_quotes.update(
+                    Quote("USDJPY", D("150"), D("150.01"), now)
+                )
+
+                waiting = client.get("/ready")
+                self.assertEqual(waiting.status_code, 503)
+                self.assertEqual(waiting.json()["missing_fx_currencies"], ["JPY"])
+
+                app.state.trading_registry.conversion_rates.update(
+                    FXRate("USD", "JPY", D("150"), now)
+                )
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 200)
+                self.assertEqual(ready.json()["missing_fx_currencies"], [])
+
+            app.state.trading_store.close()
+
+    def test_default_quote_stale_ttl_is_five_seconds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            self.assertEqual(app.state.trading_quotes._stale_after, D("5"))
+            app.state.trading_store.close()
 
     def test_requires_explicit_fx_pair_for_non_usd_instrument(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -141,7 +141,7 @@ def create_service(
             max_balance=env.get("TRADING_MAX_BALANCE", "10000000"),
         )
         quotes = QuoteStore(
-            stale_after_seconds=env.get("QUOTE_STALE_AFTER_SECONDS", "300"),
+            stale_after_seconds=env.get("QUOTE_STALE_AFTER_SECONDS", "5"),
             persistence=store,
         )
         feed_symbols = tuple(dict.fromkeys((*symbols, *fx_symbols)))
@@ -208,6 +208,16 @@ def create_service(
             available_symbols = set(app.state.catalogue_available_symbols)
             missing_catalogue_symbols = sorted(set(symbols) - available_symbols)
             catalogue_loaded = set(symbols).issubset(catalogue_symbols)
+            missing_fx_currencies = []
+            for metadata in catalogue.list(tradable_only=True):
+                currency = metadata.instrument.profit_currency
+                if currency == "USD":
+                    continue
+                try:
+                    registry.conversion_rates.conversion_rate(currency, "USD")
+                except LookupError:
+                    missing_fx_currencies.append(currency)
+            missing_fx_currencies = sorted(set(missing_fx_currencies))
             # A successful transport handshake is not sufficient: after a
             # reconnect the hub must confirm subscriptions (or deliver live ticks)
             # before readiness can be restored. Keep custom test runtimes that only
@@ -238,7 +248,7 @@ def create_service(
             ready = (
                 runtime.is_started and feed_connected and subscription_confirmed
                 and catalogue_loaded and not missing_catalogue_symbols
-                and not missing_or_stale
+                and not missing_fx_currencies and not missing_or_stale
             )
             return JSONResponse(
                 status_code=200 if ready else 503,
@@ -253,6 +263,7 @@ def create_service(
                     "catalogue_loaded": catalogue_loaded,
                     "catalogue_available_symbols": sorted(available_symbols),
                     "missing_catalogue_symbols": missing_catalogue_symbols,
+                    "missing_fx_currencies": missing_fx_currencies,
                     "catalogue_error": getattr(app.state, "catalogue_error", None),
                     "missing_or_stale_symbols": missing_or_stale,
                 },
