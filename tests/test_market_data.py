@@ -83,6 +83,15 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(result.reason, "out_of_order")
         self.assertEqual(store.get("XAUUSD").bid, D("2000"))
 
+    def test_store_marks_future_timestamp_as_stale(self):
+        now = datetime.now(timezone.utc)
+        future = normalize_tick(tick(timestamp=(now + timedelta(minutes=1)).isoformat()))
+        store = QuoteStore(stale_after_seconds=5)
+        self.assertTrue(store.update(future).accepted)
+        stored = store.get("XAUUSD", now=now)
+        self.assertIsNotNone(stored)
+        self.assertTrue(stored.stale)
+
     def test_store_accepts_same_second_timestamp(self):
         store = QuoteStore()
         store.update(normalize_tick(tick()))

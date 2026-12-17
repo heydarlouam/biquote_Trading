@@ -108,7 +108,8 @@ class QuoteStore:
         if current.tzinfo is None or current.utcoffset() is None:
             raise ValueError("now must be timezone-aware")
         age = Decimal(str((current - quote.timestamp).total_seconds()))
-        is_stale = quote.stale or age > self._stale_after
+        # A future source timestamp is invalid market data; fail closed.
+        is_stale = quote.stale or age < 0 or age > self._stale_after
         return replace(quote, stale=is_stale)
 
     def snapshot(self, *, now: datetime | None = None) -> dict[str, Quote]:

@@ -141,6 +141,21 @@ class EngineTests(unittest.TestCase):
         self.assertIn("margin_call", [event.event_type for event in self.engine.events])
 
 
+    def test_modify_pending_order_rejects_price_that_crosses_market(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1990"))
+        pending = self.engine.place_order(request, {"XAUUSD": self.quote})
+        with self.assertRaisesRegex(ValueError, "invalid_price"):
+            self.engine.modify_order(pending.order_id, price="2100")
+        self.assertEqual(self.engine.pending_orders[0].request.price, D("1990"))
+
+    def test_modify_pending_order_price_requires_fresh_quote(self):
+        request = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1990"))
+        pending = self.engine.place_order(request, {"XAUUSD": self.quote})
+        self.engine._latest_quotes["XAUUSD"] = q(state="closed")
+        with self.assertRaisesRegex(ValueError, "market_closed"):
+            self.engine.modify_order(pending.order_id, price="1980")
+        self.assertEqual(self.engine.pending_orders[0].request.price, D("1990"))
+
     def test_modify_pending_order_preserves_price_and_clears_stops(self):
         request = OrderRequest(gold(), Side.BUY, OrderType.LIMIT, D("0.1"), D("1990"),
                                stop_loss=D("1980"), take_profit=D("2010"))

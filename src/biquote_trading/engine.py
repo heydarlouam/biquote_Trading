@@ -472,6 +472,11 @@ class TradingEngine:
                                    request.volume if volume is None else volume,
                                    request.price if price is None else price,
                                    stop_loss, take_profit, request.comment)
+            if price is not None:
+                quote = self._latest_quotes.get(request.instrument.symbol)
+                if quote is None or quote.stale or quote.market_state != "open":
+                    raise ValueError("market_closed: a fresh quote is required to modify pending order price")
+                validate_pending_price(updated, quote)
             if updated.price is not None:
                 validate_stops(updated.side, updated.price, updated.stop_loss, updated.take_profit)
             replacement = PendingOrder(updated, old.order_id, old.created_at, old.status)
