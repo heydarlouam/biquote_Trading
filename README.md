@@ -32,8 +32,8 @@ Create the environment file and configure the required secrets and symbols:
 Edit `.env`:
 - Set `TRADING_ADMIN_KEY` to a random secret of at least 24 characters.
 - Set `ACCOUNT_KEY_PEPPER` to a separate random secret of at least 32 characters.
-- Set `BIQUOTE_SYMBOLS` to the exact symbols to trade. Instrument metadata is fetched from Biquote at startup; unsupported or incomplete metadata prevents startup.
-- Set `TRADING_CORS_ORIGINS` to comma-separated exact browser origins (scheme + host + optional port) used by the Flutter Web panel. Wildcards and paths are rejected; leave empty to disable browser CORS and reject browser WebSocket origins.
+- Set `BIQUOTE_SYMBOLS` to the exact symbols to trade. Instrument metadata is fetched from Biquote during service startup. The API process may start while Biquote is unavailable, but it remains not ready (HTTP 503) and trading fails closed until metadata for every configured symbol is loaded and fresh market quotes/subscriptions are available.
+- Set `TRADING_CORS_ORIGINS` to comma-separated exact browser origins (scheme + host + optional port) used by the React + TypeScript web terminal. Wildcards and paths are rejected; leave empty to disable browser CORS and reject browser WebSocket origins.
 - If any configured instrument reports a non-USD `profitCurrency`, set `BIQUOTE_FX_SYMBOLS` to the actual Biquote USD conversion pair(s). The service does not guess FX symbols.
 
 Start the complete service:
@@ -65,7 +65,7 @@ The multi-stage image builds the React terminal with Node 22 and serves it from 
 ## HTTP routes
 
 - GET /health (liveness)
-- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, the instrument catalogue is loaded and all configured feed symbols have fresh quotes)
+- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, metadata exists for every configured trade symbol and all configured feed symbols have fresh quotes)
 - POST /accounts (admin key)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)
