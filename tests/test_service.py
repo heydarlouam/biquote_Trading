@@ -207,6 +207,48 @@ class ServiceFactoryTests(unittest.TestCase):
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
 
+    def test_ready_rejects_incomplete_configured_instrument_catalogue(self):
+        class IncompleteProvider:
+            def fetch_many(self, symbols, *, leverage):
+                # Simulate an upstream response that silently omits XAGUSD.
+                return FakeProvider().fetch_many(symbols[:-1], leverage=leverage)
+
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory, BIQUOTE_SYMBOLS="XAUUSD,XAGUSD"),
+                provider=IncompleteProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                now = datetime.now(timezone.utc)
+                app.state.trading_quotes.update(
+                    Quote("XAUUSD", D("2000"), D("2001"), now)
+                )
+                app.state.trading_quotes.update(
+                    Quote("XAGUSD", D("30"), D("31"), now)
+                )
+
+                deadline = time.monotonic() + 2
+                ready = client.get("/ready")
+                while (
+                    ready.json().get("catalogue_error") is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                    ready = client.get("/ready")
+
+                self.assertEqual(ready.status_code, 503)
+                self.assertFalse(ready.json()["catalogue_loaded"])
+                self.assertEqual(
+                    ready.json()["missing_catalogue_symbols"], ["XAGUSD"]
+                )
+                self.assertIn(
+                    "XAGUSD", ready.json()["catalogue_error"]
+                )
+                self.assertEqual(
+                    client.get("/instruments/XAGUSD").status_code, 404
+                )
+
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
         class OfflineProvider:
             def fetch_many(self, symbols, *, leverage):
