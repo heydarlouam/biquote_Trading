@@ -240,6 +240,9 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.status_code, 503)
                 self.assertFalse(ready.json()["catalogue_loaded"])
                 self.assertEqual(
+                    ready.json()["catalogue_available_symbols"], ["XAUUSD"]
+                )
+                self.assertEqual(
                     ready.json()["missing_catalogue_symbols"], ["XAGUSD"]
                 )
                 self.assertIn(
