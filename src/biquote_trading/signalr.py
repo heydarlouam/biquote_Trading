@@ -204,6 +204,10 @@ class BiquoteTickClient:
             connection.start()
         except Exception:
             logger.exception("Biquote SignalR connection.start() failed")
+            try:
+                connection.stop()
+            except Exception:
+                logger.debug("Could not stop failed SignalR connection", exc_info=True)
             with self._lock:
                 self._started = False
                 self._connected = False
