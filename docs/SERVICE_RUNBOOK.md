@@ -131,6 +131,16 @@ as the FastAPI service. Expose container port `8000` and attach the platform's
 persistent volume to `/app/data`; configure
 `TRADING_DATABASE_PATH=/app/data/trading.sqlite3`.
 
+The Docker entrypoint starts with the container's initial user, prepares only
+the SQLite database directory and existing database/WAL files for UID/GID
+`10001`, verifies that the `app` user can create and remove a file on the
+mounted volume, and then drops privileges with `gosu` before starting the
+service. The application itself therefore still runs unprivileged. If the
+platform's volume does not permit ownership changes, startup stops with an
+explicit storage-permission error; configure the volume owner as UID/GID
+`10001` or grant the container permission to initialize it. Do not solve this
+by moving the live database to `/tmp` or by running multiple replicas.
+
 Configure `TRADING_ADMIN_KEY`, `ACCOUNT_KEY_PEPPER`, the seven-symbol
 `BIQUOTE_SYMBOLS` list, Biquote REST/SignalR URLs and the quote freshness
 settings as runtime environment variables/secrets. Do not pass secrets as
