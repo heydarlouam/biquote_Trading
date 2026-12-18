@@ -20,7 +20,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN useradd --system --uid 10001 --create-home app \
+# gosu lets the entrypoint initialize the mounted persistent-volume ownership
+# as root, then run the actual trading service as the unprivileged app user.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gosu \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home app \
     && mkdir -p /app/data /app/web \
     && chown -R app:app /app
 
@@ -31,10 +36,12 @@ RUN python -m pip install --upgrade pip \
     && python -m pip install ".[market-data,api]"
 
 COPY --from=web-build /web/dist /app/web/dist
+COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-USER app
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8000
 VOLUME ["/app/data"]
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["biquote-trading"]
