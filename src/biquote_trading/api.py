@@ -815,8 +815,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class RequestBodyLimitMiddleware:
         """Bound HTTP request bodies, including chunked bodies without Content-Length."""
 
-        def __init__(self, application, *, max_body_bytes: int):
-            self.application = application
+        def __init__(self, app, *, max_body_bytes: int):
+            self.application = app
             self.max_body_bytes = max_body_bytes
 
         async def __call__(self, scope, receive, send):
