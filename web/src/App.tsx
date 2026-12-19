@@ -153,12 +153,12 @@ function TradingWorkspace({initialBase,accessToken,role,onLogout}:{initialBase:s
    {name:"Orders role isolation",path:"/orders",expected:403,role:"user" as const},
    {name:"Positions role isolation",path:"/positions",expected:403,role:"user" as const},
    {name:"History role isolation",path:"/history?limit=1",expected:403,role:"user" as const},
-   {name:"WebSocket ticket role isolation",path:"/ws/ticket",expected:403,role:"user" as const}
+   {name:"WebSocket ticket role isolation",path:"/ws/ticket",method:"POST",expected:403,role:"user" as const}
   ];
   const out=await Promise.all(cases.map(async test=>{
    const start=performance.now();
    try{
-    await api.request(test.path,{method:"GET"},test.role);
+    await api.request(test.path,{method:("method" in test?test.method:"GET")},test.role);
     const status=200;
     return {name:test.name,path:test.path,ok:status===test.expected,status,expected:test.expected,ms:Math.round(performance.now()-start),error:status===test.expected?undefined:`Expected HTTP ${test.expected}, received ${status}`};
    }catch(e){
