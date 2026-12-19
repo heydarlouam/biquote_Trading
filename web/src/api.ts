@@ -1,12 +1,13 @@
 export type Json = any;
 export class ApiError extends Error { constructor(public status:number, message:string, public body?:unknown){super(message);} }
 export class ApiClient {
-  constructor(public base:string, public accountKey:string, public adminKey:string) {}
+  constructor(public base:string, public accountKey:string, public adminKey:string, public accessToken:string="") {}
   async request<T=Json>(path:string, options:RequestInit={}, role:"user"|"admin"|"public"="user"):Promise<T>{
     const headers=new Headers(options.headers); headers.set("Accept","application/json");
     if(options.body) headers.set("Content-Type","application/json");
-    if(role==="user" && this.accountKey) headers.set("X-API-Key",this.accountKey);
-    if(role==="admin" && this.adminKey) headers.set("X-Admin-Key",this.adminKey);
+    if(this.accessToken) headers.set("Authorization","Bearer "+this.accessToken);
+    else if(role==="user" && this.accountKey) headers.set("X-API-Key",this.accountKey);
+    else if(role==="admin" && this.adminKey) headers.set("X-Admin-Key",this.adminKey);
     let response:Response;
     try { response=await fetch(this.base.replace(/\/$/,"")+path,{...options,headers}); }
     catch(e){throw new ApiError(0,e instanceof Error?e.message:"Network/CORS error");}
