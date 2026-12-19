@@ -661,7 +661,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="not_found")
         target = guarded(lambda: registry.get_engine_by_id(account_id))
         records = []
-        initial_balance = None
+        stored_initial = registry.store.initial_balance(account_id)
+        initial_balance = Decimal(stored_initial) if stored_initial is not None else None
         deposits = Decimal("0")
         withdrawals = Decimal("0")
         commissions = Decimal("0")
@@ -670,10 +671,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         for event in target.events:
             payload = dict(event.payload)
             kind = event.event_type
-            if kind == "account_created":
-                initial_balance = Decimal(str(payload.get("initial_balance", payload.get("balance", "0"))))
-                running_balance = initial_balance
-            elif kind == "account_reset":
+            if kind == "account_reset":
                 initial_balance = Decimal(str(payload.get("balance", "0")))
                 deposits = withdrawals = commissions = realized_profit = Decimal("0")
                 running_balance = initial_balance
