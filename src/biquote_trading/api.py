@@ -273,6 +273,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.method in {"GET", "PATCH", "DELETE"}
                 and (path.startswith("/orders/") or path.startswith("/api/demo/orders/"))
             ) or (
+                request.method == "GET"
+                and (path.startswith("/instruments/") or path.startswith("/api/demo/instruments/"))
+            ) or (
                 request.method in {"PATCH", "POST"}
                 and (path.startswith("/positions/") or path.startswith("/api/demo/positions/"))
                 and not path.endswith("/close-all")
