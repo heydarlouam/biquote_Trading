@@ -654,6 +654,60 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             })
         return {"count": len(accounts), "accounts": accounts}
 
+    @app.get("/api/demo/accounts/{account_id}/balance-history", dependencies=[Depends(admin_authenticated)])
+    @app.get("/accounts/{account_id}/balance-history", dependencies=[Depends(admin_authenticated)])
+    def account_balance_history(account_id: str):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        target = guarded(lambda: registry.get_engine_by_id(account_id))
+        records = []
+        initial_balance = None
+        deposits = Decimal("0")
+        withdrawals = Decimal("0")
+        commissions = Decimal("0")
+        realized_profit = Decimal("0")
+        for event in target.events:
+            payload = dict(event.payload)
+            kind = event.event_type
+            if kind == "account_created":
+                initial_balance = Decimal(str(payload.get("initial_balance", payload.get("balance", "0"))))
+            elif kind == "account_reset":
+                initial_balance = Decimal(str(payload.get("balance", "0")))
+                deposits = withdrawals = commissions = realized_profit = Decimal("0")
+            elif kind == "balance_adjusted":
+                amount = Decimal(str(payload.get("amount", "0")))
+                if payload.get("operation") == "credit":
+                    deposits += amount
+                elif payload.get("operation") == "debit":
+                    withdrawals += amount
+            elif kind == "position_opened":
+                commissions += Decimal(str(payload.get("commission", "0")))
+            elif kind == "position_closed":
+                realized_profit += Decimal(str(payload.get("profit", "0")))
+            records.append({
+                "sequence": event.sequence,
+                "type": kind,
+                "occurredAt": event.occurred_at.isoformat(),
+                "aggregateId": event.aggregate_id,
+                "amount": payload.get("amount", payload.get("commission", payload.get("profit"))),
+                "operation": payload.get("operation"),
+                "symbol": payload.get("symbol"),
+                "balance": payload.get("balance"),
+                "payload": payload,
+            })
+        return {
+            "accountId": account_id,
+            "currency": target.account.currency,
+            "initialBalance": str(initial_balance) if initial_balance is not None else None,
+            "deposits": str(deposits),
+            "withdrawals": str(withdrawals),
+            "commissions": str(commissions),
+            "realizedProfit": str(realized_profit),
+            "currentBalance": str(target.account.balance),
+            "records": list(reversed(records)),
+            "initialBalanceAvailable": initial_balance is not None,
+        }
+
     @app.get("/api/demo/admin/audit", dependencies=[Depends(admin_authenticated)])
     @app.get("/admin/audit", dependencies=[Depends(admin_authenticated)])
     def list_admin_audit(limit: int = 100):
