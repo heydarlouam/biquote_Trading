@@ -172,6 +172,9 @@ def create_service(
             admin_key=admin_key,
             cors_origins=cors_origins,
             trusted_proxy_cidrs=trusted_proxy_cidrs,
+            rate_limit_requests=int(env.get("TRADING_RATE_LIMIT_REQUESTS", "300")),
+            admin_rate_limit_requests=int(env.get("TRADING_ADMIN_RATE_LIMIT_REQUESTS", "60")),
+            rate_limit_window_seconds=int(env.get("TRADING_RATE_LIMIT_WINDOW_SECONDS", "60")),
         )
         from fastapi.responses import FileResponse, JSONResponse
         from fastapi.staticfiles import StaticFiles
