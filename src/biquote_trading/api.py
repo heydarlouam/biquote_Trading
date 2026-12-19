@@ -53,7 +53,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                trusted_proxy_cidrs: tuple[str, ...] = (),
                rate_limit_requests: int = 300,
                admin_rate_limit_requests: int = 60,
-               rate_limit_window_seconds: int = 60):
+               rate_limit_window_seconds: int = 60,
+               max_request_body_bytes: int = 1_048_576):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.middleware.cors import CORSMiddleware
@@ -150,6 +151,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
     if min(rate_limit_requests, admin_rate_limit_requests, rate_limit_window_seconds) < 1:
         raise ValueError("rate-limit settings must be positive")
+    if max_request_body_bytes < 1:
+        raise ValueError("max_request_body_bytes must be positive")
     rate_buckets: dict[tuple[str, str], list[float]] = {}
     rate_lock = RLock()
 
@@ -180,11 +183,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
-            # Do not authenticate requests that cannot match any registered HTTP route.
-            # FastAPI should return its normal 404 (or 405 for a method mismatch),
-            # rather than the account middleware masking it as an authentication failure.
-            if not any(route.matches(request.scope)[0] is Match.FULL for route in app.router.routes):
-                return await call_next(request)
+            # Preserve normal 404/405 responses, but still rate-limit unknown paths.
+            # This prevents unauthenticated 404 floods from bypassing per-IP limits.
+            route_matches = any(
+                route.matches(request.scope)[0] is Match.FULL for route in app.router.routes
+            )
             admin_prefixes = ("/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin")
             is_admin_route = any(
                 request.url.path == prefix and request.method in {"GET", "POST"}
@@ -256,7 +259,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                                 values.pop(0)
                             if not values:
                                 rate_buckets.pop(stale_key, None)
-            if is_public_route or is_admin_route:
+            if not route_matches or is_public_route or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
             try:
@@ -809,4 +812,56 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 # The peer may have disconnected while the failure was handled.
                 pass
 
+    class RequestBodyLimitMiddleware:
+        """Bound HTTP request bodies, including chunked bodies without Content-Length."""
+
+        def __init__(self, application, *, max_body_bytes: int):
+            self.application = application
+            self.max_body_bytes = max_body_bytes
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http":
+                await self.application(scope, receive, send)
+                return
+
+            chunks = []
+            total = 0
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                total += len(chunk)
+                if total > self.max_body_bytes:
+                    body = b'{"detail":"request_body_too_large"}'
+                    await send({
+                        "type": "http.response.start",
+                        "status": 413,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode("ascii")),
+                        ],
+                    })
+                    await send({"type": "http.response.body", "body": body})
+                    return
+                chunks.append(message)
+                if not message.get("more_body", False):
+                    break
+
+            replay = iter(chunks)
+
+            async def receive_buffered():
+                try:
+                    return next(replay)
+                except StopIteration:
+                    return {"type": "http.request", "body": b"", "more_body": False}
+
+            await self.application(scope, receive_buffered, send)
+
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_body_bytes=max_request_body_bytes,
+    )
     return app
