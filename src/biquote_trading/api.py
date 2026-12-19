@@ -249,17 +249,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             path = request.url.path
             is_public_route = (
                 path in {"/", "/assets", "/health", "/api/demo/health", "/ready",
-                         "/instruments", "/api/demo/instruments",
-                         "/auth/register", "/auth/admin/register", "/auth/login",
-                         "/auth/refresh", "/auth/logout", "/auth/me"}
+                         "/instruments", "/api/demo/instruments"}
                 or path.startswith("/assets/")
                 or path.startswith("/instruments/")
                 or path.startswith("/api/demo/instruments/")
             )
+            is_auth_route = path in {
+                "/auth/register", "/auth/admin/register", "/auth/login",
+                "/auth/refresh", "/auth/logout", "/auth/me",
+            }
             if not is_public_route:
                 source_ip = resolve_client_ip(request) or "unknown"
-                category = "admin" if is_admin_route else "api"
-                limit = admin_rate_limit_requests if is_admin_route else rate_limit_requests
+                category = "auth" if is_auth_route else ("admin" if is_admin_route else "api")
+                limit = min(10, rate_limit_requests) if is_auth_route else (
+                    admin_rate_limit_requests if is_admin_route else rate_limit_requests
+                )
                 now = time.monotonic()
                 bucket_key = (source_ip, category)
                 with rate_lock:
@@ -282,7 +286,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                                 values.pop(0)
                             if not values:
                                 rate_buckets.pop(stale_key, None)
-            if not route_matches or is_public_route:
+            if not route_matches or is_public_route or is_auth_route:
                 return await call_next(request)
 
             authorization = request.headers.get("authorization", "")
