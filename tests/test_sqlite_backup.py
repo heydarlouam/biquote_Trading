@@ -3,8 +3,9 @@ import tempfile
 import time
 import unittest
 import os
+import sqlite3
 
-from scripts.sqlite_backup import prune_backups
+from scripts.sqlite_backup import main, prune_backups
 
 
 class SQLiteBackupRetentionTests(unittest.TestCase):
@@ -26,6 +27,22 @@ class SQLiteBackupRetentionTests(unittest.TestCase):
             self.assertFalse(first.exists())
             self.assertTrue(second.exists())
             self.assertTrue(unrelated.exists())
+
+    def test_default_backup_directory_is_next_to_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "trading.sqlite3"
+            connection = sqlite3.connect(database)
+            connection.executescript("""
+                CREATE TABLE account_snapshots(account_id TEXT PRIMARY KEY, version INTEGER, payload TEXT);
+                CREATE TABLE trade_events(account_id TEXT, sequence INTEGER, event_type TEXT);
+                CREATE TABLE account_credentials(account_id TEXT PRIMARY KEY, key_hash TEXT);
+            """)
+            connection.close()
+
+            self.assertEqual(main(["backup", "--database", str(database)]), 0)
+            backups = tuple((root / "backups").glob("trading-*.sqlite3"))
+            self.assertEqual(len(backups), 1)
 
     def test_prune_rejects_unsafe_retention_values(self):
         with tempfile.TemporaryDirectory() as directory:
