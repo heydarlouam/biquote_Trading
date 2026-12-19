@@ -36,7 +36,7 @@
 - [x] Record documented volume, price precision, leverage, SL/TP and account limits.
 - [ ] Black-box verify boundary behavior and exact rejection payloads.
 - [ ] Probe partial close and omitted-field behavior.
-- [ ] Probe stop-out ordering and tie-break.
+- [ ] Probe upstream Biquote stop-out ordering and tie-break (reference-only; local product decision is insertion/opening order and must not be changed).
 - [x] Record documented SignalR Subscribe/Unsubscribe signature and tick-history endpoint.
 - [ ] Capture live SignalR handshake, raw ReceiveTick payloads and reconnect behavior.
 - [ ] Probe concurrent order/close/cancel races.
