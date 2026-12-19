@@ -705,12 +705,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 label, direction = "Entry commission", "negative"
                 details = payload.get("symbol")
             elif kind == "position_closed":
+                # The opening commission was already deducted by position_opened.
+                # A close event changes balance by gross realized P/L only; expose
+                # net P/L separately so the UI cannot accidentally deduct it twice.
                 amount = Decimal(str(payload.get("profit", "0")))
+                close_commission = Decimal(str(payload.get("commission", "0")))
+                net_profit = Decimal(str(payload.get("net_profit", amount - close_commission)))
                 realized_profit += amount
                 running_balance = (running_balance + amount) if running_balance is not None else None
                 label = "Trade closed · " + str(payload.get("symbol") or "Position")
                 direction = "positive" if amount >= 0 else "negative"
-                details = payload.get("reason")
+                details = f"{payload.get('reason') or 'closed'} · net P/L {net_profit} · allocated commission {close_commission}"
             elif kind == "account_liquidated":
                 # Liquidation closes positions with emit_event=False. Their gross
                 # realized P/L is therefore recorded here exactly once.
@@ -749,6 +754,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "occurredAt": event.occurred_at.isoformat(),
                 "aggregateId": event.aggregate_id,
                 "amount": str(amount) if amount is not None else None,
+                "netProfit": (
+                    str(Decimal(str(payload.get("net_profit", payload.get("profit", "0")))))
+                    if kind == "position_closed" else None
+                ),
+                "commission": (
+                    str(Decimal(str(payload.get("commission", "0"))))
+                    if kind in {"position_opened", "position_closed"} else None
+                ),
                 "details": details,
                 "balanceBefore": str(before) if before is not None else None,
                 "balanceAfter": str(running_balance) if running_balance is not None else None,
