@@ -20,8 +20,8 @@ class AccountStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class AccountSettings:
     leverage: int = 100
-    stop_out_level: Decimal = Decimal("50")
-    margin_call_level: Decimal = Decimal("100")
+    stop_out_level: Decimal = Decimal("0")
+    margin_call_level: Decimal = Decimal("0")
     name: str | None = None
 
     def __post_init__(self):
