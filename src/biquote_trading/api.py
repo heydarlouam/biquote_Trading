@@ -101,7 +101,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     class CreateAccountBody(StrictBody):
         balance: StrictStr | Decimal | None = None
-        leverage: int = 100
+        leverage: int = 300
         stop_out_level: StrictStr | Decimal = Field(default="50", alias="stopOutLevel")
         margin_call_level: StrictStr | Decimal = Field(default="100", alias="marginCallLevel")
         name: str | None = None
