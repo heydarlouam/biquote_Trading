@@ -67,9 +67,10 @@ Buy P/L = (close-side price − entry) × lots × contract size. Sell P/L = (ent
 
 Currency conversion, rounding, instrument-specific profit calculation and leverage changes with open positions are high-priority unknowns. Do not implement from simplified formulas until characterized.
 
-## 6. Risk behavior
+## 6. Risk behavior — upstream Biquote reference observations
+The statements in this section describe reported upstream Biquote behavior only. They are not the policy implemented by this local engine.
 - Margin call reportedly emits a warning and does not itself close positions.
-- Stop-out reportedly closes the largest losing position first, repeating until recovery.
+- Upstream stop-out reportedly closes the largest losing position first, repeating until recovery. This must not be confused with the local engine equity-only liquidation policy below.
 - Negative balance protection reportedly resets balance to zero after all positions close while history retains the loss.
 - Opposite positions on the same symbol reportedly remain separate and each consumes margin.
 Tie-breaks, threshold comparisons, event ordering and recovery condition remain UNKNOWN.
@@ -85,10 +86,11 @@ Reported trade events: position_opened, position_closed, position_modified, orde
 ## 9. Limits and errors reported
 - 20 account creations/IP/day; 200 open positions/account; 200 pending orders/account.
 - Inactive accounts may be deleted after 30 days.
-- Initial balance default $10,000; max $10,000,000.
-- Leverage 1–1000, default 100.
-- Stop-out 0–100, default 50.
-- Margin-call level from stop-out through 1000; default 100 (or stop-out if higher).
+- Upstream Biquote reference reports an initial balance default of $10,000; max $10,000,000.
+- Upstream Biquote reference reports leverage 1–1000, default 100.
+- Upstream Biquote reference reports stop-out 0–100, default 50.
+- Upstream Biquote reference reports margin-call level from stop-out through 1000, default 100 (or stop-out if higher).
+- **Local product defaults are different and authoritative for this repository:** new accounts start with balance 0, leverage 300, stop-out level 0 and margin-call level 0. Existing accounts are not modified.
 - Name max 64 characters.
 Reported errors: unauthorized, not_found, invalid_request, unknown_symbol, invalid_volume, invalid_price, invalid_stops, market_closed, insufficient_margin, instrument_not_tradable, limit_reached, account_limit.
 
@@ -113,14 +115,14 @@ Implement trading locally. Biquote is the market-data source and reference, not 
 - Official SDK release inspected: 0.4.0, dated 2026-11-27. Upstream tree commit: c781a2cf9ce636c3f3fc0bfd43bef14fc314411f.
 - Account creation and order placement return HTTP 201. Account deletion returns HTTP 204 with no body.
 - Reset clears positions, pending orders and history, then restores starting balance or applies supplied balance.
-- Updating account settings is refused if the change would place the account immediately into stop-out. Changing leverage re-margins existing positions.
+- Upstream reference: updating account settings is reportedly refused if the change would place the account immediately into stop-out. Changing leverage re-margins existing positions. Local implementation note: its settings-update guard rejects a requested stop-out level above the current margin level; this guard does not independently liquidate an account.
 - Pending order modify: omitted price/volume preserve current values; omitted stopLoss/takeProfit clear those values.
 - Position modify: stopLoss/takeProfit are replacement fields; omission clears the omitted stop.
 - closeAll only closes positions whose markets are currently quoting.
 - Partial close must close a valid volume and leave a valid remaining volume for that instrument.
 - Instrument response includes contractSize, profitCurrency, minVolume, volumeStep, maxVolume, digits, source, tradable, leverage and marginPerLot. Profit is converted from instrument quote currency to USD using a live rate; missing conversion means instrument_not_tradable.
 - Source values for contract metadata: config, broker, catalogue, default. Documented defaults: XAU 100 oz/lot; XAG 5,000 units/lot; FX pairs 100,000 units/lot; other default instruments 1 unit/lot. Broker-specific values override defaults where available.
-- Stop-out closes the position with the largest loss and repeats until recovery. At stopOutLevel 0, positions remain open until equity is gone.
+- Upstream Biquote reference only: stop-out reportedly closes the position with the largest loss and repeats until recovery. This is not the local engine rule. Local liquidation occurs only when equity <= 0, closes every open position in insertion/opening order, cancels every pending order and marks the account LIQUIDATED. The local engine does not sort by loss.
 - Negative balance protection applies after all positions are closed; balance resets to zero and a negative_balance_reset event is sent, while history preserves the real loss.
 - SDK TypeScript type declares deal reason reset, while human reference lists user/stop_loss/take_profit/stop_out. This is a type/documentation discrepancy; runtime behavior must be probed.
 
@@ -158,7 +160,7 @@ The repository now includes:
 - BiquoteTickClient using the documented single-array Subscribe/Unsubscribe invocation.
 - BiquoteHistoryBackfill calling the official symbol history endpoint after reconnect, limited to 1,000 records and a five-minute replay window.
 - TradingRuntime connecting tick events to pending fills, SL/TP evaluation, risk evaluation and FXRateBook updates from six-character currency/asset pairs.
-- AccountRegistry enforcing USD accounts, default zero starting balance, default leverage 300, zero Stop-out and Margin-call levels for new accounts, maximum 10,000,000 starting balance, 20 creations per IP per UTC day and 30-day inactivity expiry.
+- AccountRegistry enforcing USD accounts, default zero starting balance, default leverage 300, zero Stop-out and Margin-call levels for new accounts, maximum 10,000,000 starting balance, 20 creations per IP per UTC day and 30-day inactivity expiry. Existing account settings are preserved.
 - Admin-only account creation, per-account HMAC-key authentication, key rotation/revocation, and an account-scoped WebSocket event/valuation stream.
 - API account/order/position/deal fields use the camelCase names used by the Biquote reference where practical. The local service intentionally keeps admin-protected account creation rather than exposing unauthenticated account creation.
 
