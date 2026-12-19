@@ -54,19 +54,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 413, response.text)
         self.assertEqual(response.json()["detail"], "request_body_too_large")
 
-    def test_unknown_routes_are_rate_limited_without_authentication(self):
-        limited = TestClient(create_app(
-            self.engine, self.quotes, self.catalogue,
-            api_key="local-test-secret-key-at-least-24",
-            rate_limit_requests=1,
-            rate_limit_window_seconds=60,
-        ))
-        first = limited.get("/not-a-real-route")
-        second = limited.get("/another-unknown-route")
-        self.assertEqual(first.status_code, 404, first.text)
-        self.assertEqual(second.status_code, 429, second.text)
-        self.assertIn("Retry-After", second.headers)
-
     def test_quotes_endpoint_requires_auth_and_returns_quote_snapshot(self):
         denied = self.client.get("/quotes")
         self.assertEqual(denied.status_code, 401)
@@ -393,6 +380,19 @@ class MultiAccountApiTests(unittest.TestCase):
             for event in events
         ))
         self.assertNotIn("accountKey", str(events))
+
+    def test_unknown_routes_are_rate_limited_without_authentication(self):
+        limited = TestClient(create_app(
+            self.engine, self.quotes, self.catalogue,
+            api_key="local-test-secret-key-at-least-24",
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+        ))
+        first = limited.get("/not-a-real-route")
+        second = limited.get("/another-unknown-route")
+        self.assertEqual(first.status_code, 404, first.text)
+        self.assertEqual(second.status_code, 429, second.text)
+        self.assertIn("Retry-After", second.headers)
 
     def test_admin_rate_limit_returns_429_and_retry_after(self):
         limited = TestClient(create_app(
