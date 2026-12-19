@@ -729,7 +729,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 loss = Decimal(str(payload.get("loss", "0")))
                 liquidation_deficit += abs(loss)
                 amount = abs(loss)
-                label, direction = "Negative balance absorbed"
+                label, direction = "Negative balance absorbed", "negative"
                 details = "Deficit reset after liquidation; not a withdrawal"
                 running_balance = Decimal("0")
             elif kind == "account_reactivated":
