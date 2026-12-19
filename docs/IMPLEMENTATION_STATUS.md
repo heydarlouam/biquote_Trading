@@ -6,8 +6,10 @@ The active delivery goal is to make the repository deployable as one controlled
 test instance, not to launch a public service. The multi-stage Docker image now builds and serves the React terminal
 from the FastAPI origin. Same-origin API and WebSocket URL handling, public
 static-asset access and a service-level static-file regression test are in
-place. A standard-library SQLite backup/verify/restore CLI now uses the online
-backup API and preserves a pre-restore safety copy.
+place. The SQLite backup/verify/restore CLI uses the online backup API,
+preserves a pre-restore safety copy and supports timestamped backup retention.
+The API now applies per-source-IP request limits and stores durable administrator
+audit records for sensitive account operations.
 
 Verified CI for this implementation slice: 187 tests discovered, 178 passed
 and 9 opt-in live tests skipped; frontend type-check/build, synthetic runtime
@@ -16,8 +18,7 @@ multi-stage Docker image build all passed.
 
 Remaining hosted-test gates: validate Runflare's persistent volume across
 restart/redeploy, WSS upgrade, outbound Biquote connectivity, unexpected
-SignalR reconnect/backfill, full trading lifecycle and an actual hosted
-backup/restore drill.
+SignalR reconnect/backfill and an actual hosted backup/restore drill.
 Keep one worker and one replica. Do not enable real users, real funds or broker
 order routing. The authoritative checklist is
 [STAGING_TEST_PLAN.md](STAGING_TEST_PLAN.md).
@@ -40,7 +41,7 @@ Milestone: Local engine, durable persistence and multi-account API
 - Account settings update with open-position re-margining and stop-out guard.
 - Market and pending order types, Ask/Bid execution, Limit/Stop triggers, modification and cancellation.
 - Full/partial close, close-all, SL/TP with stop-loss priority, realized P/L and history.
-- Margin checks, single reason-accurate rejection events, Margin Call event, largest-loss-first Stop Out and negative-balance reset.
+- Margin checks, single reason-accurate rejection events, Margin Call event, account-wide equity-zero liquidation of all positions and pending orders, and negative-balance reset.
 - Configurable open-position and pending-order limits (defaults follow the recorded 200/200 reference limits).
 - Sequenced trade events and in-process idempotency keys.
 - SQLite snapshots and append-only event writes committed atomically, with event-sequence compare-and-swap protection against stale writers across independent database connections.
@@ -70,7 +71,9 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 - SQLite event-sequence compare-and-swap now rejects stale writes across independent connections; shared account ownership/leases and process-wide coordination remain required before multi-worker deployment.
 - Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
-- General per-request rate limits, audit log and monitoring.
+- [x] Per-source-IP API and stricter admin request limits for the single-worker deployment.
+- [x] Durable admin audit records for account creation, balance adjustments, reactivation, key rotation, revocation and failed admin authentication.
+- [x] Timestamped SQLite backup retention pruning; scheduled/offsite backup execution and hosted restore drill remain operational tasks.
 - Deployment topology, load/soak and crash-injection testing.
 - Review Biquote/upstream data redistribution restrictions.
 
