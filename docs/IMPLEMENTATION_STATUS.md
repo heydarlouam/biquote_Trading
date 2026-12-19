@@ -39,8 +39,8 @@ Milestone: Local engine, durable persistence and multi-account API
 - Decimal-safe instrument, quote and position domain objects, including strict instrument-digit price validation without silent rounding.
 - Instrument metadata catalogue with source provenance and no invented fallback metadata.
 - Explicit FX conversion graph with direct, inverse and triangulated paths plus freshness checks.
-- Account aggregate with balance, leverage, stop-out and margin-call settings, including the documented USD 10,000,000 starting/reset balance cap.
-- Account settings update with open-position re-margining and stop-out guard.
+- Account aggregate with balance, leverage, stop-out and margin-call settings. New AccountRegistry accounts default to balance 0, leverage 300, stop-out 0 and margin-call 0; existing accounts are unchanged. Starting/reset balance cap is USD 10,000,000.
+- Account settings update with open-position re-margining and a settings-validation stop-out guard (not an early liquidation trigger).
 - Market and pending order types, Ask/Bid execution, Limit/Stop triggers, modification and cancellation.
 - Full/partial close, close-all, SL/TP with stop-loss priority, realized P/L and history.
 - Margin checks, single reason-accurate rejection events, Margin Call event, account-wide equity-zero liquidation of all positions and pending orders, and negative-balance reset.
@@ -66,7 +66,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 
 - Live SignalR handshake, subscription, ReceiveTick parsing and history response have been verified for XAUUSD (run 3). The seven target instrument metadata responses have been verified at leverage 100 (run 2).
 - Simultaneous live streaming for all seven symbols, reconnect/backfill soak and feed-latency characterization remain open.
-- Stop-out threshold/tie-break and exact rounding behavior against controlled fixtures.
+- Upstream Biquote stop-out threshold/tie-break and exact rounding behavior remain unverified. Local liquidation policy is fixed at equity <= 0 and closes positions in insertion/opening order; deterministic tests cover it.
 - All optional/null and status-code semantics for the 15 Biquote reference routes.
 
 ## Production hardening still required
