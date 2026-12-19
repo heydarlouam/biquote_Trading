@@ -212,7 +212,10 @@ class EngineTests(unittest.TestCase):
         self.engine.place_order(self.request, {"XAUUSD": self.quote})
         self.engine.update_settings(AccountSettings(1, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
         self.assertEqual(self.account.settings.leverage, 1)
+        self.assertEqual(self.account.settings.stop_out_level, D("50"))
+        self.assertEqual(self.account.status.value, "ACTIVE")
         self.assertEqual(len(self.engine.positions), 1)
+        self.assertFalse(any(event.event_type == "account_liquidated" for event in self.engine.events))
 
     def test_close_all_skips_closed_market(self):
         opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
