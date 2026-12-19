@@ -21,7 +21,7 @@ This document describes the local execution stack currently implemented in the r
 
 AccountRegistry generates a high-entropy account key once. It stores only an HMAC-SHA256 hash keyed by the configured pepper. The pepper must be kept in secret storage and must not be committed. The raw account key is returned only in CreatedAccount and cannot be recovered from the database. The registry enforces 20 account creations per IP per UTC day, expires accounts after 30 days of inactivity, and supports admin rotation/revocation.
 
-Recorded reference defaults are used for account creation: starting balance 10,000, leverage 100, stop-out 50 and margin-call 100. Balance is capped at 10,000,000. Treat these limits as documented reference values pending further live contract tests.
+Local product defaults for newly created accounts are: starting balance 0, leverage 300, stop-out level 0 and margin-call level 0. Existing accounts are not modified. The starting balance cap is 10,000,000. These defaults are enforced by AccountRegistry and covered by tests/test_registry.py.
 
 Example:
 
@@ -64,10 +64,10 @@ SQLite is authoritative when an account engine is resolved. If its cached event 
 - Close-all skips positions without a fresh open-market quote.
 - Margin availability is checked before a market fill.
 - Account leverage changes re-margin existing positions.
-- Stop-out currently activates when margin level is less than or equal to the configured threshold (`margin_level <= stop_out_level`). It closes the largest current loss first; equal-loss positions are ordered by the string value of `position_id`. The threshold comparison and tie-break are implementation behavior only: the behavioral specification still marks the reference boundary, tie-break and event ordering as UNKNOWN. Treat both rules as provisional until the product owner approves them or controlled black-box evidence establishes the reference behavior.
+- Local account liquidation is triggered only when equity <= 0; stop_out_level does not independently close positions. Liquidation closes every open position in insertion/opening order, cancels every pending order and marks the account LIQUIDATED. The order is deliberate and must not be changed to largest-loss-first. Margin call is alert-only: it emits a transition event and does not close positions, cancel pending orders or block new orders. The account-settings update guard still rejects a requested stop-out level above the current margin level; this is a settings-validation guard, not a liquidation trigger.
 - Negative balance is reset only after all positions are closed; the realized loss remains in history/events.
 
-The above follows the behavioral specification where explicitly documented. Any tie-break, event ordering, exact numeric rounding or boundary comparison not covered by captured evidence remains provisional.
+The local liquidation and margin-call rules above are product decisions, not claims about upstream Biquote behavior. Exact numeric rounding and upstream reference boundary behavior remain separate black-box questions.
 
 ## HTTP API
 
