@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from decimal import Decimal
 from pathlib import Path
@@ -543,6 +544,44 @@ class SQLiteStateStore:
             "sequence": row[0], "event_type": row[1], "occurred_at": row[2],
             "aggregate_id": row[3], "payload": json.loads(row[4]),
         } for row in rows)
+
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create an atomic, integrity-checked online backup of the live database."""
+        destination = Path(destination).expanduser().resolve()
+        source = Path(self.path).expanduser().resolve()
+        if destination == source:
+            raise ValueError("Backup destination must differ from the live database")
+        if destination.exists():
+            raise FileExistsError(f"Refusing to overwrite existing backup: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + ".tmp")
+        if temporary.exists():
+            temporary.unlink()
+        target = sqlite3.connect(temporary, timeout=30)
+        try:
+            with self._lock:
+                self._connection.backup(target, pages=256, sleep=0.1)
+            integrity = target.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise RuntimeError(f"SQLite backup integrity check failed: {integrity!r}")
+            tables = {
+                row[0] for row in target.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            required = {"account_snapshots", "trade_events", "account_credentials"}
+            missing = sorted(required - tables)
+            if missing:
+                raise RuntimeError("SQLite backup is missing required tables: " + ", ".join(missing))
+            target.close()
+            target = None
+            os.replace(temporary, destination)
+            return destination
+        finally:
+            if target is not None:
+                target.close()
+            if temporary.exists():
+                temporary.unlink()
 
     def record_admin_audit(
         self, action: str, *, account_id: str | None = None,
