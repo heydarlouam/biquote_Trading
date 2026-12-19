@@ -8,6 +8,8 @@ from the FastAPI origin. Same-origin API and WebSocket URL handling, public
 static-asset access and a service-level static-file regression test are in
 place. The SQLite backup/verify/restore CLI uses the online backup API,
 preserves a pre-restore safety copy and supports timestamped backup retention.
+The service also creates verified backups automatically at startup and on a
+configurable interval.
 The API now applies per-source-IP request limits and stores durable administrator
 audit records for sensitive account operations.
 
@@ -73,7 +75,7 @@ The FastAPI application supports a multi-account mode backed by AccountRegistry.
 - Cross-process WebSocket event fanout, bounded replay retention and delivery guarantees.
 - [x] Per-source-IP API and stricter admin request limits for the single-worker deployment.
 - [x] Durable admin audit records for account creation, balance adjustments, reactivation, key rotation, revocation and failed admin authentication.
-- [x] Timestamped SQLite backup retention pruning; scheduled/offsite backup execution and hosted restore drill remain operational tasks.
+- [x] Automatic integrity-checked SQLite backups at startup and on a configurable interval, with timestamped retention pruning; offsite copy and hosted restore drill remain operational tasks.
 - Deployment topology, load/soak and crash-injection testing.
 - Review Biquote/upstream data redistribution restrictions.
 
