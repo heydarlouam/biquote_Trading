@@ -972,7 +972,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 try:
                     return next(replay)
                 except StopIteration:
-                    return {"type": "http.request", "body": b"", "more_body": False}
+                    return {"type": "http.disconnect"}
 
             await self.application(scope, receive_buffered, send)
 
