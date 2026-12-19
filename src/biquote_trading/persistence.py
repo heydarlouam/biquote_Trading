@@ -82,6 +82,19 @@ class SQLiteStateStore:
             );
             CREATE INDEX IF NOT EXISTS ix_account_creation_ip_day
                 ON account_creation_events(ip_hash, created_at);
+            CREATE TABLE IF NOT EXISTS admin_audit_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action TEXT NOT NULL,
+                account_id TEXT,
+                source_ip TEXT,
+                outcome TEXT NOT NULL,
+                details TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE INDEX IF NOT EXISTS ix_admin_audit_created
+                ON admin_audit_events(created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS ix_admin_audit_account
+                ON admin_audit_events(account_id, id DESC);
         """)
         try:
             self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT")
@@ -529,6 +542,39 @@ class SQLiteStateStore:
         return tuple({
             "sequence": row[0], "event_type": row[1], "occurred_at": row[2],
             "aggregate_id": row[3], "payload": json.loads(row[4]),
+        } for row in rows)
+
+    def record_admin_audit(
+        self, action: str, *, account_id: str | None = None,
+        source_ip: str | None = None, outcome: str = "success",
+        details: Mapping[str, object] | None = None,
+    ) -> int:
+        """Persist an administrator action without storing credentials or secrets."""
+        if not action or outcome not in {"success", "denied", "failure"}:
+            raise ValueError("invalid admin audit action or outcome")
+        encoded = json.dumps(dict(details or {}), separators=(",", ":"), sort_keys=True, default=str)
+        with self._lock:
+            cursor = self._connection.execute(
+                """INSERT INTO admin_audit_events(action, account_id, source_ip, outcome, details)
+                   VALUES(?, ?, ?, ?, ?)""",
+                (action, account_id, source_ip, outcome, encoded),
+            )
+            return int(cursor.lastrowid)
+
+    def load_admin_audit(self, limit: int = 100) -> tuple[dict, ...]:
+        """Return the newest bounded administrator audit records."""
+        if not 1 <= int(limit) <= 1000:
+            raise ValueError("audit limit must be between 1 and 1000")
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT id, action, account_id, source_ip, outcome, details, created_at
+                   FROM admin_audit_events ORDER BY id DESC LIMIT ?""",
+                (int(limit),),
+            ).fetchall()
+        return tuple({
+            "id": row[0], "action": row[1], "account_id": row[2],
+            "source_ip": row[3], "outcome": row[4],
+            "details": json.loads(row[5]), "created_at": row[6],
         } for row in rows)
 
     def close(self) -> None:
