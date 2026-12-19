@@ -85,7 +85,7 @@ Do not put secrets in GitHub files, Docker build arguments, frontend variables, 
 - [ ] Positions can be modified, partially closed and fully closed.
 - [ ] Stop Loss / Take Profit are evaluated with the documented priority.
 - [ ] Balance, floating P/L, equity, used/free margin and margin level update correctly.
-- [ ] Margin Call, Stop Out and negative-balance protection work.
+- [ ] Margin Call is alert-only (no close, cancellation or order blocking); local liquidation occurs only at equity <= 0, closes all positions in insertion/opening order, cancels pending orders and applies negative-balance reset after settlement.
 - [ ] Closed deals and reasons appear in history.
 - [ ] Repeating a mutation with the same idempotency key does not duplicate the trade.
 
