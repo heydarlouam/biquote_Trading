@@ -10,7 +10,7 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Local account aggregate, settings validation and leverage re-margining.
 - Market Buy/Sell at Ask/Bid; pending Limit/Stop triggers use the documented executable side.
 - Full/partial close, SL/TP, close-all, history and sequenced trade events.
-- Margin checks, Margin Call, full-account Stop Out liquidation, negative-balance protection and admin-only account reactivation.
+- Margin checks, alert-only Margin Call (never blocks orders or closes trades), equity-zero full-account liquidation in position insertion order, pending-order cancellation, negative-balance protection and admin-only account reactivation. New accounts default to USD 0 balance, 300 leverage, 0 stop-out and 0 margin-call; existing accounts are unchanged.
 - Last-known Bid/Ask valuation remains available while a market is closed or a quote ages; fresh open-market quotes are still required for normal execution.
 - Idempotency keys and transactional SQLite state/event snapshots with restart recovery.
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
