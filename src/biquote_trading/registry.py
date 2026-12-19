@@ -36,7 +36,7 @@ class AccountRegistry:
     """Create and resolve independent local demo accounts using one-time API keys."""
 
     def __init__(self, store: SQLiteStateStore, *, pepper: str, conversion_rates=None,
-                 default_balance: Decimal | str = "10000", max_balance: Decimal | str = "10000000"):
+                 default_balance: Decimal | str = "0", max_balance: Decimal | str = "10000000"):
         if len(pepper) < 32:
             raise ValueError("pepper must contain at least 32 characters")
         self.store = store
@@ -58,7 +58,7 @@ class AccountRegistry:
     def _key_hash(self, key: str) -> str:
         return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
 
-    def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 100,
+    def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 300,
                        stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
                        name: str | None = None, currency: str = "USD",
                        client_ip: str | None = None) -> CreatedAccount:
