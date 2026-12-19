@@ -330,9 +330,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 supplied_admin_key = request.headers.get("X-Admin-Key", "")
                 if legacy_bootstrap_allowed and supplied_admin_key and hmac.compare_digest(supplied_admin_key, admin_key):
                     return await call_next(request)
+                audit_admin("admin_authentication", request, outcome="denied")
                 return JSONResponse(status_code=401, content={"detail": "unauthorized"})
 
             if identity is not None and identity.get("role") == "admin":
+                if is_user_route:
+                    return JSONResponse(status_code=403, content={"detail": "user_role_required"})
                 request.state.auth_identity = identity
                 return await call_next(request)
             if not is_user_route:
