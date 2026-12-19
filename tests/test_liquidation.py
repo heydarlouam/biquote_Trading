@@ -219,7 +219,7 @@ class LiquidationAdminApiTests(unittest.TestCase):
     def test_percentage_threshold_does_not_liquidate_while_equity_is_positive(self):
         account = TradingAccount(
             D("2500"),
-            settings=AccountSettings(leverage=10, stop_out_level=D("100"), margin_call_level=D("0")),
+            settings=AccountSettings(leverage=10, stop_out_level=D("100"), margin_call_level=D("100")),
             account_id="positive-equity-below-stopout-level",
         )
         engine = TradingEngine(account)
