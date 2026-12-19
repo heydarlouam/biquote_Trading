@@ -110,6 +110,28 @@ def restore_database(backup: Path, destination: Path, *, force: bool = False) ->
     return destination
 
 
+def prune_backups(directory: Path, *, keep_last: int = 14, retention_days: int = 30) -> tuple[Path, ...]:
+    """Remove old timestamped backups while retaining a minimum recent set."""
+    if keep_last < 1 or retention_days < 0:
+        raise ValueError("keep_last must be positive and retention_days cannot be negative")
+    directory = directory.expanduser().resolve()
+    if not directory.is_dir():
+        return ()
+    candidates = sorted(
+        (path for path in directory.glob("trading-*.sqlite3") if path.is_file()),
+        key=lambda path: (path.stat().st_mtime, path.name),
+        reverse=True,
+    )
+    cutoff = datetime.now(timezone.utc).timestamp() - retention_days * 86400
+    removed = []
+    for index, path in enumerate(candidates):
+        if index < keep_last or path.stat().st_mtime >= cutoff:
+            continue
+        path.unlink()
+        removed.append(path)
+    return tuple(removed)
+
+
 def default_database() -> Path:
     return Path(os.environ.get("TRADING_DATABASE_PATH", "data/trading.sqlite3"))
 
@@ -121,6 +143,13 @@ def main(argv: list[str] | None = None) -> int:
     backup_parser = subparsers.add_parser("backup", help="create a consistent SQLite backup")
     backup_parser.add_argument("--database", type=Path, default=default_database())
     backup_parser.add_argument("--output", type=Path)
+    backup_parser.add_argument("--keep-last", type=int, default=14)
+    backup_parser.add_argument("--retention-days", type=int, default=30)
+
+    prune_parser = subparsers.add_parser("prune", help="remove old timestamped backups")
+    prune_parser.add_argument("--directory", type=Path, default=Path("backups"))
+    prune_parser.add_argument("--keep-last", type=int, default=14)
+    prune_parser.add_argument("--retention-days", type=int, default=30)
 
     verify_parser = subparsers.add_parser("verify", help="check a backup's integrity and schema")
     verify_parser.add_argument("--backup", type=Path, required=True)
@@ -135,7 +164,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "backup":
             output = args.output or Path("backups") / f"trading-{timestamp()}.sqlite3"
             result = backup_database(args.database, output)
+            removed = prune_backups(
+                result.parent, keep_last=args.keep_last,
+                retention_days=args.retention_days,
+            )
             print(f"Backup created and verified: {result}")
+            print(f"Old backups pruned: {len(removed)}")
+        elif args.command == "prune":
+            removed = prune_backups(
+                args.directory, keep_last=args.keep_last,
+                retention_days=args.retention_days,
+            )
+            print(f"Old backups pruned: {len(removed)}")
         elif args.command == "verify":
             verify_backup(args.backup)
             print(f"Backup integrity and required tables verified: {args.backup}")
