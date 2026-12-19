@@ -199,5 +199,11 @@ class AuthService:
             (account_id,),
         )
 
+    def has_admins(self) -> bool:
+        row = self.db.execute(
+            "SELECT 1 FROM auth_users WHERE role='admin' LIMIT 1"
+        ).fetchone()
+        return row is not None
+
     def close(self):
         self.db.close()
