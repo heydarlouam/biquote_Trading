@@ -585,7 +585,7 @@ class TradingEngine:
             )
             if metrics.equity <= ZERO:
                 raise ValueError("settings cannot be changed while account equity is at or below zero")
-            self.account.update_settings(settings)
+            self.account.update_settings(settings, current_margin_level=metrics.margin_level)
             for position_id, opened in tuple(self._positions.items()):
                 adjusted_position = Position(opened.position.instrument, opened.position.side,
                                              opened.position.volume, opened.position.entry_price,
