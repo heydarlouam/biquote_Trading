@@ -28,6 +28,7 @@ Set:
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 - `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
 - `TRADING_RATE_LIMIT_REQUESTS`, `TRADING_ADMIN_RATE_LIMIT_REQUESTS` and `TRADING_RATE_LIMIT_WINDOW_SECONDS`: per-source-IP limits for private API and admin requests (defaults 300, 60 and 60 seconds).
+- `TRADING_BACKUP_INTERVAL_SECONDS`, `TRADING_BACKUP_KEEP_LAST`, `TRADING_BACKUP_RETENTION_DAYS` and optional `TRADING_BACKUP_DIR`: automatic verified SQLite backup schedule and retention (defaults 24 hours, 14 copies and 30 days).
 
 Do not commit `.env`, the SQLite database, account keys, admin keys or peppers. Do not use wildcard CORS origins; browser WebSocket Origin headers are checked against the same allowlist.
 
@@ -221,10 +222,15 @@ database, then restores and verifies the selected backup:
 
     python scripts/sqlite_backup.py restore --backup backups/pre-test.sqlite3 --database data/trading.sqlite3 --force
 
-For unattended backups, schedule the backup command on the deployment host (or
-a trusted scheduler) at least daily, using a destination on persistent storage.
-Then copy verified backup files to a separate secure location; a backup stored
-only on the same persistent volume is not protection against volume loss.
-Practice restoring one before the hosted test environment is considered
-recoverable. Never commit backup files or database contents. Stop the trading
-service before restoring so no process can write to the destination database.
+The service now creates an integrity-checked online backup immediately after
+startup and repeats it at the configured interval (default 24 hours). It
+retains at least the newest 14 timestamped backups and all timestamped backups
+younger than 30 days. By default, backups are written beside the database under
+`/app/data/backups/` on the same persistent volume. Set `TRADING_BACKUP_DIR`
+to a separately mounted persistent volume when available.
+
+A same-volume backup does not protect against volume loss. Copy verified backup
+files to a separate secure location and practice restoring one before the
+hosted test environment is considered recoverable. Never commit backup files
+or database contents. Stop the trading service before a manual restore so no
+process can write to the destination database.
