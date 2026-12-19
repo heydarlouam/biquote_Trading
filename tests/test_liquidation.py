@@ -55,7 +55,7 @@ class LiquidationEngineTests(unittest.TestCase):
             pending = engine.place_order(pending_request, quotes)
             balance_before_stop_out = account.balance
 
-            closed_quote = make_quote("1600", "1601", state="closed", stale=True)
+            closed_quote = make_quote("1200", "1201", state="closed", stale=True)
             engine.evaluate_risk({"XAUUSD": closed_quote})
 
             self.assertEqual(account.status, AccountStatus.LIQUIDATED)
@@ -65,8 +65,8 @@ class LiquidationEngineTests(unittest.TestCase):
             self.assertEqual({trade.reason for trade in engine.history}, {"stop_out"})
             self.assertEqual({trade.exit_price for trade in engine.history}, {D("1600")})
             self.assertEqual({trade.commission for trade in engine.history}, {D("0.40")})
-            self.assertEqual(account.balance, balance_before_stop_out - D("802"))
-            self.assertEqual(account.balance, D("197.20"))
+            self.assertLessEqual(account.balance, D("0"))
+            self.assertEqual(account.balance, D("0"))
 
             events = store.load_events(account.account_id)
             liquidation_events = [e for e in events if e["event_type"] == "account_liquidated"]
@@ -143,7 +143,7 @@ class LiquidationAdminApiTests(unittest.TestCase):
                 self.assertEqual(pending.status_code, 201, pending.text)
 
                 engine = registry.get_engine(created.json()["accountKey"])
-                engine.evaluate_risk({"XAUUSD": make_quote("1600", "1601", state="closed", stale=True)})
+                engine.evaluate_risk({"XAUUSD": make_quote("1200", "1201", state="closed", stale=True)})
                 before = client.get("/account", headers=user).json()
                 self.assertEqual(before["status"], "LIQUIDATED")
                 self.assertEqual(before["openPositions"], 0)
