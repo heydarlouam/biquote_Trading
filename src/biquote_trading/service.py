@@ -202,7 +202,8 @@ def create_service(
             current = quotes.snapshot()
             missing_or_stale = [
                 symbol for symbol in feed_symbols
-                if symbol not in current or current[symbol].stale
+                if symbol not in current
+                or (current[symbol].stale and current[symbol].market_state != "closed")
             ]
             catalogue_symbols = {item.instrument.symbol for item in catalogue.list()}
             available_symbols = set(app.state.catalogue_available_symbols)

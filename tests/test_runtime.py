@@ -7,7 +7,7 @@ import unittest
 import tempfile
 from pathlib import Path
 
-from biquote_trading.accounts import TradingAccount
+from biquote_trading.accounts import AccountSettings, TradingAccount
 from biquote_trading.persistence import SQLiteStateStore
 from biquote_trading.registry import AccountRegistry
 from biquote_trading.persistence import SQLiteStateStore
@@ -225,7 +225,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(runtime.is_started)
 
 
-    def test_pending_fill_waits_for_fresh_quotes_for_existing_positions(self):
+    def test_pending_fill_uses_last_known_quote_for_existing_positions(self):
         instrument_a = Instrument("EURUSD", D("100000"), "USD", D("0.01"), D("0.01"), D("1000"), 5)
         instrument_b = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
         engine = TradingEngine(TradingAccount(D("100000")))
@@ -241,22 +241,47 @@ class RuntimeTests(unittest.TestCase):
         )
 
         stale_eur = Quote("EURUSD", D("1.098"), D("1.099"), datetime.now(timezone.utc),
-                          market_state="open", stale=True)
+                          market_state="closed", stale=True)
         engine.process_quote(stale_eur)
         trigger = Quote("XAUUSD", D("1997"), D("1998"), datetime.now(timezone.utc))
         engine.process_quote(trigger)
 
-        self.assertEqual(len(engine.pending_orders), 1)
-        self.assertEqual(engine.pending_orders[0].order_id, pending.order_id)
-        self.assertEqual(len(engine.positions), 1)
-
-        fresh_eur = Quote("EURUSD", D("1.097"), D("1.098"), datetime.now(timezone.utc))
-        engine.process_quote(fresh_eur)
-        next_trigger = Quote("XAUUSD", D("1996"), D("1997"), datetime.now(timezone.utc))
-        engine.process_quote(next_trigger)
-
         self.assertEqual(len(engine.pending_orders), 0)
         self.assertEqual(len(engine.positions), 2)
+        self.assertNotEqual(engine.positions[0].position.instrument.symbol,
+                            engine.positions[1].position.instrument.symbol)
+        self.assertEqual(engine.events[-1].event_type, "order_filled")
+        self.assertEqual(engine.events[-1].aggregate_id, pending.order_id)
+
+    def test_runtime_runs_stop_out_using_last_known_closed_market_quote(self):
+        instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1"), 2)
+        account = TradingAccount(
+            D("1000"),
+            settings=AccountSettings(
+                leverage=10, stop_out_level=D("50"), margin_call_level=D("100")
+            ),
+        )
+        engine = TradingEngine(account)
+        opening = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+        for _ in range(2):
+            engine.place_order(
+                OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.01")),
+                {"XAUUSD": opening},
+            )
+
+        quote_store = QuoteStore()
+        quote_store.update(opening)
+        runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quote_store)
+        closed = Quote(
+            "XAUUSD", D("1600"), D("1601"), datetime.now(timezone.utc),
+            market_state="closed", stale=True,
+        )
+        quote_store.update(closed)
+        runtime._handle_quote(closed)
+
+        self.assertEqual(account.status.value, "LIQUIDATED")
+        self.assertEqual(engine.positions, ())
+        self.assertEqual(len(engine.history), 2)
 
     def test_currency_pair_ticks_update_live_fx_conversion_book(self):
         fx_book = FXRateBook(max_age_seconds="300")

@@ -141,7 +141,7 @@ def opening_price(side: Side, quote: Quote) -> Decimal:
     return quote.ask if side is Side.BUY else quote.bid
 
 
-def close_position(position: OpenPosition, quote: Quote, volume: Decimal | str | None = None) -> tuple[Decimal, Decimal]:
+def close_position(position: OpenPosition, quote: Quote, volume: Decimal | str | None = None, *, allow_stale: bool = False) -> tuple[Decimal, Decimal]:
     """Return (closed volume, executable close price), validating any partial close."""
     instrument = position.position.instrument
     total = position.position.volume
@@ -151,7 +151,7 @@ def close_position(position: OpenPosition, quote: Quote, volume: Decimal | str |
     remaining = total - closed
     if remaining != ZERO:
         instrument.validate_volume(remaining)
-    if quote.symbol != instrument.symbol or quote.stale or quote.market_state != "open":
+    if quote.symbol != instrument.symbol or (not allow_stale and (quote.stale or quote.market_state != "open")):
         raise ValueError("market_closed: matching fresh open-market quote is required")
     return closed, quote.executable_price(position.position.side)
 

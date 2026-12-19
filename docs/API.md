@@ -52,3 +52,17 @@ curl --fail-with-body \
 ```
 
 Do not put account keys in URLs, logs, source control, or support messages.
+
+
+## Account lifecycle status
+
+Authenticated `GET /account` and admin-only `GET /accounts` responses include an account-level `status` field: `ACTIVE` or `LIQUIDATED`. This is separate from the API credential status.
+
+When Stop Out is reached, the local engine closes all open positions using the last accepted executable-side Bid/Ask, cancels all pending orders, and persists the resulting deals and `account_liquidated` event in the same SQLite transaction as the account snapshot. A quote may be stale or belong to a closed market for valuation and forced settlement; normal orders, pending fills, manual closes and SL/TP execution still require a fresh quote and an open market.
+
+Only an admin can reactivate a liquidated account:
+
+- `POST /accounts/{account_id}/reactivate`
+- `POST /api/demo/accounts/{account_id}/reactivate`
+
+The request requires `X-Admin-Key` and no request body. It changes only account status/version and appends `account_reactivated`; balance, trade history, account settings and credentials are preserved. Repeated reactivation of an already active account returns HTTP 409.

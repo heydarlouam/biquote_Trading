@@ -15,7 +15,7 @@ from threading import RLock
 from typing import Mapping
 from uuid import uuid4
 
-from .accounts import TradingAccount
+from .accounts import AccountStatus, TradingAccount
 from .domain import Position, Quote, Side, ZERO, decimal_value
 from .orders import (
     OpenPosition, OrderRequest, OrderStatus, OrderType, PendingOrder,
@@ -180,6 +180,11 @@ class TradingEngine:
         if self._deleted:
             raise RuntimeError("account has been deleted")
 
+    def _ensure_tradable(self):
+        self._ensure_active()
+        if self.account.status is not AccountStatus.ACTIVE:
+            raise RuntimeError("account_liquidated: trading is disabled until an administrator reactivates the account")
+
     def snapshot(self, quotes: Mapping[str, Quote]):
         with self._lock:
             self._ensure_active()
@@ -195,7 +200,7 @@ class TradingEngine:
 
     def place_order(self, request: OrderRequest, quotes: Mapping[str, Quote], *, idempotency_key: str | None = None):
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             fingerprint = None
             if idempotency_key:
                 from .serialization import _request_out
@@ -229,7 +234,7 @@ class TradingEngine:
             return result
 
     def _open(self, request: OrderRequest, quote: Quote, *, reason: str, idempotency_key: str | None = None):
-        self._ensure_active()
+        self._ensure_tradable()
         if not request.instrument.tradable:
             raise ValueError("instrument_not_tradable: profit currency has no USD conversion rate or instrument is disabled")
         if len(self._positions) >= self.max_open_positions:
@@ -270,7 +275,7 @@ class TradingEngine:
 
     def cancel_order(self, order_id: str) -> PendingOrder:
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             order = self._pending.pop(order_id, None)
             if order is None:
                 raise KeyError(order_id)
@@ -299,21 +304,20 @@ class TradingEngine:
         """Evaluate pending entries, SL/TP, margin-call and stop-out for one symbol."""
         with self._lock:
             self._ensure_active()
+            if self.account.status is not AccountStatus.ACTIVE:
+                return
             self._latest_quotes[quote.symbol] = quote
             for order_id, order in tuple(self._pending.items()):
                 if pending_triggered(order.request, quote):
                     # A fill must be valued against every existing position.
-                    # If another instrument has no fresh open-market quote, this
-                    # is a temporary data-readiness condition, not an order reject.
-                    # Keep the order pending until a later tick can price the
-                    # whole account safely.
+                    # A stored last-known quote is sufficient for valuation when
+                    # another market is closed or its feed quote has aged; only
+                    # the triggering order's own quote must be fresh and open.
                     valuation_ready = all(
-                        (current := (
+                        (
                             quote if item.position.instrument.symbol == quote.symbol
                             else self._latest_quotes.get(item.position.instrument.symbol)
-                        )) is not None
-                        and not current.stale
-                        and current.market_state == "open"
+                        ) is not None
                         for item in self._positions.values()
                     )
                     if not valuation_ready:
@@ -335,7 +339,7 @@ class TradingEngine:
 
     def close(self, position_id: str, quote: Quote, volume: Decimal | str | None = None, *, idempotency_key: str | None = None):
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             fingerprint = self.idempotency_fingerprint("close_position", {
                 "position_id": position_id, "volume": str(volume) if volume is not None else None,
             }) if idempotency_key else None
@@ -350,11 +354,11 @@ class TradingEngine:
             return result
 
     def _close(self, position_id: str, quote: Quote, volume, reason: str, *, idempotency_key: str | None = None,
-               idempotency_fingerprint: str | None = None):
+               idempotency_fingerprint: str | None = None, force: bool = False, emit_event: bool = True):
         opened = self._positions.get(position_id)
         if opened is None:
             raise KeyError(position_id)
-        closed_volume, exit_price = close_position(opened, quote, volume)
+        closed_volume, exit_price = close_position(opened, quote, volume, allow_stale=force)
         full = closed_volume == opened.position.volume
         closing_position = Position(opened.position.instrument, opened.position.side, closed_volume,
                                     opened.position.entry_price, opened.position.leverage)
@@ -382,25 +386,101 @@ class TradingEngine:
             })
             self._remember_idempotency(idempotency_key, self._history[-1], fingerprint)
         closed_trade = self._history[-1]
-        self._emit("position_closed", position_id,
-                   symbol=closed_trade.symbol, side=closed_trade.side.value,
-                   volume=str(closed_trade.volume), entry_price=str(closed_trade.entry_price),
-                   price=str(closed_trade.exit_price), profit=str(closed_trade.realized_profit),
-                   commission=str(closed_trade.commission),
-                   net_profit=str(closed_trade.net_profit), reason=closed_trade.reason, full=full,
-                   deal_id=closed_trade.deal_id,
-                   deal={
-                       "position_id": closed_trade.position_id, "symbol": closed_trade.symbol,
-                       "side": closed_trade.side.value, "volume": str(closed_trade.volume),
-                       "entry_price": str(closed_trade.entry_price), "exit_price": str(closed_trade.exit_price),
-                       "realized_profit": str(closed_trade.realized_profit), "reason": closed_trade.reason,
-                       "closed_at": closed_trade.closed_at.isoformat(), "deal_id": closed_trade.deal_id,
-                       "commission": str(closed_trade.commission),
-                   })
-        if reason == "stop_out":
-            self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
-                       volume=str(closed_volume), price=str(exit_price), profit=str(pnl))
+        if emit_event:
+            self._emit("position_closed", position_id,
+                       symbol=closed_trade.symbol, side=closed_trade.side.value,
+                       volume=str(closed_trade.volume), entry_price=str(closed_trade.entry_price),
+                       price=str(closed_trade.exit_price), profit=str(closed_trade.realized_profit),
+                       commission=str(closed_trade.commission),
+                       net_profit=str(closed_trade.net_profit), reason=closed_trade.reason, full=full,
+                       deal_id=closed_trade.deal_id,
+                       deal={
+                           "position_id": closed_trade.position_id, "symbol": closed_trade.symbol,
+                           "side": closed_trade.side.value, "volume": str(closed_trade.volume),
+                           "entry_price": str(closed_trade.entry_price), "exit_price": str(closed_trade.exit_price),
+                           "realized_profit": str(closed_trade.realized_profit), "reason": closed_trade.reason,
+                           "closed_at": closed_trade.closed_at.isoformat(), "deal_id": closed_trade.deal_id,
+                           "commission": str(closed_trade.commission),
+                       })
+            if reason == "stop_out":
+                self._emit("stop_out", position_id, symbol=opened.position.instrument.symbol,
+                           volume=str(closed_volume), price=str(exit_price), profit=str(pnl))
+    
         return self._history[-1]
+
+    def _liquidate(self, quotes: Mapping[str, Quote]) -> bool:
+        """Atomically close every position at its last accepted Bid/Ask and disable trading."""
+        if not self._positions:
+            return False
+        missing = sorted({
+            opened.position.instrument.symbol
+            for opened in self._positions.values()
+            if opened.position.instrument.symbol not in quotes
+        })
+        if missing:
+            logger.error(
+                "Stop-out for account %s is blocked: no stored quote for %s",
+                self.account.account_id, ",".join(missing),
+            )
+            return False
+
+        closed = []
+        for position_id, opened in tuple(self._positions.items()):
+            quote = quotes[opened.position.instrument.symbol]
+            closed.append(self._close(
+                position_id, quote, None, "stop_out", force=True, emit_event=False,
+            ))
+
+        cancelled_order_ids = sorted(self._pending)
+        self._pending.clear()
+        self.account.status = AccountStatus.LIQUIDATED
+        self.account.version += 1
+        self._margin_call_active = False
+
+        negative_balance_loss = None
+        if self.account.balance < ZERO:
+            negative_balance_loss = self.account.balance
+            self.account.balance = ZERO
+            self.account.version += 1
+
+        deal_payloads = [{
+            "position_id": trade.position_id, "symbol": trade.symbol,
+            "side": trade.side.value, "volume": str(trade.volume),
+            "entry_price": str(trade.entry_price), "exit_price": str(trade.exit_price),
+            "realized_profit": str(trade.realized_profit), "reason": trade.reason,
+            "closed_at": trade.closed_at.isoformat(), "deal_id": trade.deal_id,
+            "commission": str(trade.commission),
+        } for trade in closed]
+
+        # One snapshot+event transaction is the durable account transition.
+        # Deal rows are inserted by SQLiteStateStore from this event payload.
+        self._emit(
+            "account_liquidated", self.account.account_id, reason="stop_out",
+            closed_deals=deal_payloads, cancelled_order_ids=cancelled_order_ids,
+            balance=str(self.account.balance),
+            negative_balance_loss=str(negative_balance_loss) if negative_balance_loss is not None else None,
+        )
+        self._emit(
+            "stop_out", self.account.account_id,
+            closed_positions=[trade.position_id for trade in closed],
+            cancelled_orders=cancelled_order_ids,
+        )
+        if negative_balance_loss is not None:
+            self._emit(
+                "negative_balance_reset", self.account.account_id,
+                loss=str(negative_balance_loss),
+            )
+        return True
+
+    def reactivate(self) -> None:
+        """Restore trading access without changing balance, history or account settings."""
+        with self._lock:
+            self._ensure_active()
+            if self.account.status is not AccountStatus.LIQUIDATED:
+                raise ValueError("account_not_liquidated: only liquidated accounts can be reactivated")
+            self.account.status = AccountStatus.ACTIVE
+            self.account.version += 1
+            self._emit("account_reactivated", self.account.account_id)
 
     def evaluate_risk(self, quotes: Mapping[str, Quote]) -> None:
         with self._lock:
@@ -420,36 +500,16 @@ class TradingEngine:
                 self._margin_call_active = False
                 self._persist_snapshot()
             threshold = self.account.settings.stop_out_level
-            while self._positions and level <= threshold:
-                # Largest losing position first; tie-break is deterministic by position id.
-                candidates = []
-                for pid, opened in self._positions.items():
-                    q = self._latest_quotes.get(opened.position.instrument.symbol)
-                    if q is None:
-                        continue
-                    rate = self._rate_for(opened.position.instrument.profit_currency)
-                    pnl = calculate_position_pnl(opened.position, q, conversion_rate=rate)
-                    candidates.append((pnl, pid, q))
-                if not candidates:
-                    break
-                pnl, pid, q = min(candidates, key=lambda x: (x[0], x[1]))
-                if pnl >= ZERO and threshold == ZERO:
-                    break
-                self._close(pid, q, None, "stop_out")
-                metrics = self.snapshot(self._latest_quotes)
-                level = metrics.margin_level if metrics.margin_level is not None else Decimal("Infinity")
-            if not self._positions and self.account.balance < ZERO:
-                loss = self.account.balance
-                self.account.balance = ZERO
-                self.account.version += 1
-                self._emit("negative_balance_reset", self.account.account_id, loss=str(loss))
+            if self._positions and level <= threshold:
+                self._liquidate(self._latest_quotes)
+                return
             # State-changing risk actions above are durably recorded by _emit.
             # No-op risk evaluations must not write snapshots on every market tick.
 
     def close_all(self, quotes: Mapping[str, Quote]):
         """Close all currently quoting positions; skip unavailable/closed markets."""
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             self._latest_quotes.update(quotes)
             closed = []
             for position_id, opened in tuple(self._positions.items()):
@@ -463,7 +523,7 @@ class TradingEngine:
     def modify_order(self, order_id: str, *, price=None, volume=None, stop_loss=None, take_profit=None):
         """Modify pending order. Omitted price/volume preserve; omitted stops clear."""
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             old = self._pending.get(order_id)
             if old is None:
                 raise KeyError(order_id)
@@ -487,7 +547,7 @@ class TradingEngine:
     def modify_position(self, position_id: str, *, stop_loss=None, take_profit=None):
         """Replace stop fields; omitted values clear them, matching the reference contract."""
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             old = self._positions.get(position_id)
             if old is None:
                 raise KeyError(position_id)
@@ -506,7 +566,7 @@ class TradingEngine:
     def update_settings(self, settings, quotes: Mapping[str, Quote]):
         """Apply account settings and re-margin every open position before accepting."""
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             self._latest_quotes.update(quotes)
             rates = {p.position.instrument.profit_currency: self._rate_for(p.position.instrument.profit_currency)
                      for p in self._positions.values()}
@@ -560,7 +620,7 @@ class TradingEngine:
     def reset(self, balance=None):
         """Reset local demo state: clear open/pending/history and set starting balance."""
         with self._lock:
-            self._ensure_active()
+            self._ensure_tradable()
             self._positions.clear()
             self._pending.clear()
             self._history.clear()

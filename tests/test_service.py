@@ -121,6 +121,24 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
 
+    def test_ready_accepts_stale_last_quote_when_market_is_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                app.state.trading_quotes.update(
+                    Quote(
+                        "XAUUSD", D("2000"), D("2001"),
+                        datetime.now(timezone.utc), market_state="closed", stale=True,
+                    )
+                )
+                ready = client.get("/ready")
+                self.assertEqual(ready.status_code, 200, ready.text)
+                self.assertEqual(ready.json()["missing_or_stale_symbols"], [])
+
     def test_serves_built_web_terminal_from_same_origin_when_configured(self):
         with tempfile.TemporaryDirectory() as directory:
             web_dist = Path(directory) / "web" / "dist"

@@ -137,6 +137,20 @@ Implement trading locally. Biquote is the market-data source and reference, not 
 The Python client is a thin requests.Session wrapper with configurable base URL, optional X-API-Key and 10-second default timeout. BiquoteError exposes status, path, code and detail. Account-scoped calls send X-Demo-Key. The JavaScript package uses global fetch, has zero declared runtime dependencies and requires Node >=18. The SDK does not implement a local matching engine or account SignalR consumer.
 
 
+## Local account lifecycle and last-known valuation policy
+
+These are explicit policies of this local demo engine. They do not assert that the upstream Biquote Demo Trading API behaves the same way.
+
+- Account status is persisted as `ACTIVE` or `LIQUIDATED`. Existing snapshots without a status are restored as `ACTIVE`.
+- Stop Out triggers when `margin_level <= stop_out_level`. The engine closes every open position using the latest accepted executable-side Bid/Ask, even if the market is closed or the quote has aged beyond the execution TTL.
+- All pending orders are cancelled as part of the same liquidation transition. The complete account snapshot, `account_liquidated` event and all resulting deal-history rows are committed in one SQLite transaction.
+- If no accepted quote exists for any open position, liquidation fails closed and is deferred; the engine never invents a settlement price.
+- Negative-balance protection is applied after all positions are settled. The real negative amount is retained in the liquidation event and the account balance is reset to zero.
+- A `LIQUIDATED` account cannot place, fill, modify or close trades, change risk settings or reset its trading state. Account reads and trade history remain available.
+- Only an admin-authorized `POST /accounts/{account_id}/reactivate` can change `LIQUIDATED` to `ACTIVE`. Reactivation changes only status/version and appends an event; it does not change balance, positions, pending orders, settings, credentials or history.
+- Last-known quotes remain usable for valuation while stale or when the market is closed. Freshness and open-market checks remain mandatory for new orders, pending fills, manual closes and SL/TP execution.
+- Readiness accepts a stale quote only when its market state is explicitly `closed`; a stale quote for an open or unknown market remains a readiness failure.
+
 ## 14. Local implementation alignment (2026-12-14)
 
 The repository now includes:

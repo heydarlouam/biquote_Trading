@@ -243,7 +243,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             message = str(exc)
             if isinstance(exc, InvalidOperation) or message.startswith(("invalid_price:", "invalid_stops:", "invalid_volume:", "invalid_request:")):
                 status = 400
-            elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:", "idempotency_key_conflict")):
+            elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:", "idempotency_key_conflict", "account_not_liquidated:")):
                 status = 409
             else:
                 status = 422
@@ -318,14 +318,16 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         quote = quote_snapshot().get(p.instrument.symbol)
         current_price = profit = None
         rate = target_engine._rate_for(p.instrument.profit_currency)
-        if quote is not None and not quote.stale and quote.market_state == "open":
+        if quote is not None:
             current_price = quote.executable_price(p.side)
             profit = calculate_position_pnl(p, quote, conversion_rate=rate)
         margin = calculate_margin(p.instrument, p.volume, p.entry_price, p.leverage, conversion_rate=rate)
         return {"id": item.position_id, "symbol": p.instrument.symbol, "side": p.side.value,
                 "volume": str(p.volume), "openPrice": str(p.entry_price), "leverage": p.leverage,
                 "currentPrice": str(current_price) if current_price is not None else None,
-                "profit": str(profit) if profit is not None else None, "margin": str(margin),
+                "profit": str(profit) if profit is not None else None,
+                "quoteStatus": ("last_known" if quote is not None and (quote.stale or quote.market_state == "closed") else "current") if quote is not None else "missing",
+                "margin": str(margin),
                 "stopLoss": str(item.stop_loss) if item.stop_loss is not None else None,
                 "takeProfit": str(item.take_profit) if item.take_profit is not None else None,
                 "openTime": item.opened_at.isoformat(), "commissionRemaining": str(item.commission_remaining), "comment": None}
@@ -343,25 +345,23 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         a = target_engine.account
         positions = target_engine.positions
         unpriced_symbols = sorted({
-            item.position.instrument.symbol
-            for item in positions
-            if (
-                (current := snapshot.get(item.position.instrument.symbol)) is None
-                or current.stale
-                or current.market_state != "open"
-            )
+            item.position.instrument.symbol for item in positions
+            if snapshot.get(item.position.instrument.symbol) is None
+        })
+        last_known_symbols = sorted({
+            item.position.instrument.symbol for item in positions
+            if (current := snapshot.get(item.position.instrument.symbol)) is not None
+            and (current.stale or current.market_state == "closed")
         })
         if unpriced_symbols:
-            # Do not publish a frozen P/L or fail the account stream when a quote
-            # becomes stale. Account balance and position counts remain valid;
-            # equity-dependent metrics are explicitly unavailable until all
-            # open positions have fresh, open-market quotes again.
             return {
                 "id": a.account_id, "name": a.settings.name, "currency": a.currency,
+                "status": a.status.value,
                 "balance": str(a.balance), "equity": None, "margin": None,
                 "freeMargin": None, "marginLevel": None, "floatingProfit": None,
-                "valuationStatus": "stale_quotes",
+                "valuationStatus": "missing_quotes",
                 "unpricedSymbols": unpriced_symbols,
+                "lastKnownSymbols": last_known_symbols,
                 "leverage": a.settings.leverage,
                 "stopOutLevel": str(a.settings.stop_out_level),
                 "marginCallLevel": str(a.settings.margin_call_level),
@@ -373,11 +373,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         metrics = guarded(lambda: target_engine.snapshot(snapshot))
         return {
             "id": a.account_id, "name": a.settings.name, "currency": a.currency,
+            "status": a.status.value,
             "balance": str(metrics.balance), "equity": str(metrics.equity),
             "margin": str(metrics.margin), "freeMargin": str(metrics.free_margin),
             "marginLevel": str(metrics.margin_level) if metrics.margin_level is not None else None,
             "floatingProfit": str(metrics.floating_profit),
-            "valuationStatus": "current", "unpricedSymbols": [],
+            "valuationStatus": "last_known_prices" if last_known_symbols else "current",
+            "unpricedSymbols": [], "lastKnownSymbols": last_known_symbols,
             "leverage": a.settings.leverage,
             "stopOutLevel": str(a.settings.stop_out_level),
             "marginCallLevel": str(a.settings.margin_call_level),
@@ -438,6 +440,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         target_engine = guarded(lambda: registry.adjust_balance(
             account_id, body.amount, body.operation
         ))
+        return account_out(target_engine)
+
+    @app.post("/api/demo/accounts/{account_id}/reactivate", dependencies=[Depends(admin_authenticated)])
+    @app.post("/accounts/{account_id}/reactivate", dependencies=[Depends(admin_authenticated)])
+    def reactivate_account(account_id: str):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        target_engine = guarded(lambda: registry.reactivate_account(account_id))
         return account_out(target_engine)
 
     @app.post("/api/demo/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])

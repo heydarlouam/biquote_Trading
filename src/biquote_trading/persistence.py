@@ -203,16 +203,23 @@ class SQLiteStateStore:
                     VALUES(?, ?, ?, ?, ?, ?)
                 """, (account_id, int(event["sequence"]), str(event["event_type"]),
                       str(event["occurred_at"]), str(event["aggregate_id"]), event_payload))
+                deals_to_store = []
                 if str(event["event_type"]) == "position_closed":
                     deal_id = event["payload"].get("deal_id")
                     deal = event["payload"].get("deal")
                     if deal_id and isinstance(deal, Mapping):
-                        deal_encoded = json.dumps(deal, separators=(",", ":"), sort_keys=True)
-                        cursor.execute(
-                            "INSERT INTO account_deals(account_id, deal_id, payload) VALUES(?, ?, ?) "
-                            "ON CONFLICT(account_id, deal_id) DO NOTHING",
-                            (account_id, str(deal_id), deal_encoded),
-                        )
+                        deals_to_store.append((deal_id, deal))
+                elif str(event["event_type"]) == "account_liquidated":
+                    for deal in event["payload"].get("closed_deals", ()):
+                        if isinstance(deal, Mapping) and deal.get("deal_id"):
+                            deals_to_store.append((deal["deal_id"], deal))
+                for deal_id, deal in deals_to_store:
+                    deal_encoded = json.dumps(deal, separators=(",", ":"), sort_keys=True)
+                    cursor.execute(
+                        "INSERT INTO account_deals(account_id, deal_id, payload) VALUES(?, ?, ?) "
+                        "ON CONFLICT(account_id, deal_id) DO NOTHING",
+                        (account_id, str(deal_id), deal_encoded),
+                    )
                 self._store_idempotency_rows(cursor, account_id, snapshot.get("_idempotency_delta", snapshot.get("idempotency", {})))
                 if str(event["event_type"]) == "account_reset":
                     cursor.execute("DELETE FROM account_deals WHERE account_id=?", (account_id,))

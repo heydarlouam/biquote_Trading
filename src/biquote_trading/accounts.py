@@ -4,11 +4,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
+from enum import StrEnum
 from uuid import uuid4
 
 from .domain import ZERO, decimal_value
 
 MAX_STARTING_BALANCE = Decimal("10000000")
+
+
+class AccountStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    LIQUIDATED = "LIQUIDATED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,9 +48,11 @@ class TradingAccount:
     created_at: str | None = None
     version: int = 0
     initial_balance: Decimal | None = None
+    status: AccountStatus = AccountStatus.ACTIVE
 
     def __post_init__(self):
         self.balance = decimal_value(self.balance, field="balance")
+        self.status = AccountStatus(self.status)
         self.initial_balance = self.balance if self.initial_balance is None else decimal_value(self.initial_balance, field="initial_balance")
         if self.created_at is None:
             self.created_at = datetime.now(timezone.utc).isoformat()

@@ -207,3 +207,11 @@
 ## Unreleased — Synthetic tick-dispatch benchmark
 - Added an offline benchmark harness for registry-wide account fanout across the seven configured symbols.
 - Added a small benchmark smoke to Python engine CI. The smoke checks the harness runs; its synthetic no-position results are not a production capacity claim.
+
+
+## Unreleased — Full-account liquidation and recoverable account status
+- Last-known accepted Bid/Ask values remain available for valuation while markets are closed or quotes age beyond the normal execution TTL; normal execution still requires fresh open-market quotes.
+- Stop Out now liquidates every open position and cancels every pending order in one durable SQLite account transition. All closed deals are written atomically with the `account_liquidated` event and account snapshot.
+- Added persisted `ACTIVE` / `LIQUIDATED` account status. Existing snapshots without status migrate logically to `ACTIVE`.
+- Liquidated accounts are blocked from trading until the admin-only reactivation endpoint is used. Reactivation changes only account status/version and preserves balance, settings and history.
+- Added deterministic engine, persistence/restart and admin API regression coverage.

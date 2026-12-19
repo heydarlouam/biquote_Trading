@@ -88,11 +88,12 @@ class TradingRuntime:
                     account_engine.process_quote(quote)
                     positions = account_engine.positions
                     if positions and all(
-                        (current := snapshot.get(item.position.instrument.symbol)) is not None
-                        and not current.stale
-                        and current.market_state == "open"
+                        snapshot.get(item.position.instrument.symbol) is not None
                         for item in positions
                     ):
+                        # Risk valuation and forced stop-out use the last accepted
+                        # Bid/Ask even for closed/stale markets. Execution remains
+                        # guarded by freshness/open-state checks in orders.py.
                         account_engine.evaluate_risk(snapshot)
                 except Exception:
                     logger.exception(

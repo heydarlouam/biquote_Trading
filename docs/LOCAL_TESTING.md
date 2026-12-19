@@ -31,7 +31,7 @@ curl -i http://127.0.0.1:8000/ready
 ```
 
 Wait until `/ready` returns HTTP 200. It remains HTTP 503 until all configured
-symbols have fresh quotes. On every initial SignalR connection and reconnect, the
+open/unknown-market symbols have fresh quotes. Explicitly closed markets may use a stored last-known quote for valuation. On every initial SignalR connection and reconnect, the
 service also requests recent REST history in the background; live ticks continue
 to be processed while that backfill runs. A history-only quote does not imply the
 market is open: wait for authoritative market-state data before placing orders.

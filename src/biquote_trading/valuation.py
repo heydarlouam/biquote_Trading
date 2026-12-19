@@ -25,8 +25,8 @@ def calculate_margin(instrument: Instrument, volume, price, leverage: int, *, co
 def calculate_position_pnl(position: Position, quote: Quote, *, conversion_rate=Decimal("1")) -> Decimal:
     if quote.symbol != position.instrument.symbol:
         raise ValueError("quote symbol does not match position instrument")
-    if quote.stale or quote.market_state.lower() != "open":
-        raise ValueError("quote is stale or market is not open")
+    # Valuation uses the last accepted Bid/Ask even when a market is closed or
+    # its quote has aged beyond the execution TTL. Execution guards live in orders.py.
     rate = decimal_value(conversion_rate, field="conversion_rate")
     if rate <= ZERO:
         raise ValueError("conversion_rate must be positive")

@@ -290,6 +290,12 @@ class AccountRegistry:
             engine.adjust_balance(value, operation)
         return engine
 
+    def reactivate_account(self, account_id: str):
+        """Reactivate a liquidated account without resetting any account data."""
+        engine = self.get_engine_by_id(account_id)
+        engine.reactivate()
+        return engine
+
     def revoke_account(self, account_id: str) -> None:
         if account_id not in self.store.list_account_ids():
             raise KeyError(account_id)

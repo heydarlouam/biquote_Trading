@@ -10,7 +10,8 @@ A local Python demo-trading system guided by Biquote's documented behavior. Acco
 - Local account aggregate, settings validation and leverage re-margining.
 - Market Buy/Sell at Ask/Bid; pending Limit/Stop triggers use the documented executable side.
 - Full/partial close, SL/TP, close-all, history and sequenced trade events.
-- Margin checks, Margin Call, largest-loss-first Stop Out and negative-balance reset.
+- Margin checks, Margin Call, full-account Stop Out liquidation, negative-balance protection and admin-only account reactivation.
+- Last-known Bid/Ask valuation remains available while a market is closed or a quote ages; fresh open-market quotes are still required for normal execution.
 - Idempotency keys and transactional SQLite state/event snapshots with restart recovery.
 - Multi-account registry that returns API keys once and stores only HMAC hashes.
 - Registry-backed multi-account FastAPI gateway with admin-only account creation and per-account API keys.
@@ -71,7 +72,7 @@ The multi-stage image builds the React terminal with Node 22 and serves it from 
 ## HTTP routes
 
 - GET /health (liveness)
-- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, metadata exists for every configured trade symbol, all configured feed symbols have fresh quotes and every non-USD profit currency has a fresh conversion path to USD)
+- GET /ready (feed readiness; HTTP 503 until the backend transport is connected, symbol subscriptions are confirmed, metadata exists for every configured trade symbol, all open/unknown-market feed symbols have fresh quotes (explicitly closed markets may use a stored last-known quote) and every non-USD profit currency has a fresh conversion path to USD)
 - POST /accounts (admin key)
 - POST /accounts/{accountId}/rotate-key (admin key)
 - DELETE /accounts/{accountId} (admin key)
@@ -93,7 +94,8 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 - Foreign-currency P/L/margin requires a fresh conversion path to USD. Configure actual FX pairs in BIQUOTE_FX_SYMBOLS; runtime ticks refresh the shared FXRateBook and missing/stale paths fail closed.
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
 - Live SignalR was verified for all seven configured symbols on one connection; a controlled client restart also resubscribed the full list and attempted history backfill for every symbol. Unexpected network-drop/automatic-reconnect soak remains unverified.
-- Stop-out boundary/tie-break, exact rounding and several edge cases still need sanitized black-box evidence.
+- Stop-out boundary comparison preserves the existing `margin_level <= stop_out_level` rule; local policy closes all open positions and cancels all pending orders in one durable account transition. This is a deliberate local simulation policy, not a claim about Biquote server behavior.
+- Exact rounding and several reference edge cases still need sanitized black-box evidence.
 - Production deployment still needs cross-process realtime fanout, general per-request rate limits, monitoring and load/concurrency hardening.
 
 ## Documentation
