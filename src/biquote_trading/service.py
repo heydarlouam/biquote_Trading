@@ -186,6 +186,7 @@ def create_service(
             rate_limit_requests=int(env.get("TRADING_RATE_LIMIT_REQUESTS", "300")),
             admin_rate_limit_requests=int(env.get("TRADING_ADMIN_RATE_LIMIT_REQUESTS", "60")),
             rate_limit_window_seconds=int(env.get("TRADING_RATE_LIMIT_WINDOW_SECONDS", "60")),
+            max_request_body_bytes=int(env.get("TRADING_MAX_REQUEST_BODY_BYTES", "1048576")),
         )
         from fastapi.responses import FileResponse, JSONResponse
         from fastapi.staticfiles import StaticFiles
