@@ -25,6 +25,8 @@ class AccountRegistryTests(unittest.TestCase):
             self.assertEqual(created.balance, D("0"))
             self.assertEqual(engine.account.balance, D("0"))
             self.assertEqual(engine.account.settings.leverage, 300)
+            self.assertEqual(engine.account.settings.stop_out_level, D("0"))
+            self.assertEqual(engine.account.settings.margin_call_level, D("0"))
             store.close()
 
     def test_create_resolve_restart_and_revoke_account_key(self):
