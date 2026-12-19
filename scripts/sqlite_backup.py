@@ -162,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
-            output = args.output or Path("backups") / f"trading-{timestamp()}.sqlite3"
+            output = args.output or (
+                args.database.expanduser().resolve().parent
+                / "backups" / f"trading-{timestamp()}.sqlite3"
+            )
             result = backup_database(args.database, output)
             removed = prune_backups(
                 result.parent, keep_last=args.keep_last,
