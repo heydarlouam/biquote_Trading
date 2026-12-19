@@ -158,6 +158,7 @@ class BiquoteTickClient:
         self._backfill_pending: set[str] = set()
         self._backfill_status: dict[str, dict[str, Any]] = {}
         self._backfill_thread: Thread | None = None
+        self._backfill_running = False
         self._connection: Any | None = None
         self._lock = RLock()
         self._market_states: dict[str, str] = {}
@@ -316,8 +317,7 @@ class BiquoteTickClient:
                 self._backfill_status[symbol] = {
                     "state": "pending", "attempts": 0, "last_error": None,
                 }
-            current = getattr(self, "_backfill_thread", None)
-            if current is not None and current.is_alive():
+            if self._backfill_running:
                 logger.debug("Queued symbols for the active Biquote history backfill worker")
                 return
             thread = Thread(
@@ -325,6 +325,7 @@ class BiquoteTickClient:
                 name="biquote-history-backfill",
                 daemon=True,
             )
+            self._backfill_running = True
             self._backfill_thread = thread
         thread.start()
 
@@ -346,12 +347,6 @@ class BiquoteTickClient:
             with self._lock:
                 pending_symbols = [s for s in self.symbols if s in self._backfill_pending]
                 if not pending_symbols:
-                    # Clear the worker reference while holding the same lock
-                    # used by _start_backfill. A reconnect arriving at the end
-                    # of a run can then start a replacement worker instead of
-                    # queuing work onto a thread that is about to exit.
-                    if self._backfill_thread is current_thread():
-                        self._backfill_thread = None
                     break
             for symbol in pending_symbols:
                 if self._backfill_stop.is_set():
@@ -414,14 +409,28 @@ class BiquoteTickClient:
                 if self._backfill_stop.wait(retry_delay):
                     break
                 retry_delay = min(retry_delay * 2, self._backfill_retry_max_seconds)
+        replacement = None
         with self._lock:
             remaining = sorted(self._backfill_pending)
             if self._backfill_thread is current_thread():
-                self._backfill_thread = None
+                if remaining and not self._backfill_stop.is_set():
+                    # A reconnect may have queued symbols after the worker's
+                    # last empty-queue check. Hand them to a new worker rather
+                    # than leaving the recovery state pending indefinitely.
+                    replacement = Thread(
+                        target=self._run_backfill,
+                        name="biquote-history-backfill",
+                        daemon=True,
+                    )
+                    self._backfill_thread = replacement
+                else:
+                    self._backfill_running = False
         logger.info(
             "Biquote history backfill finished: accepted=%d duration=%.2fs pending=%s",
             total, monotonic() - started_at, ",".join(remaining) or "none",
         )
+        if replacement is not None:
+            replacement.start()
 
     def backfill_status(self) -> dict[str, Any]:
         """Return a thread-safe snapshot of history recovery progress."""
