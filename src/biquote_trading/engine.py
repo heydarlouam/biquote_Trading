@@ -229,8 +229,8 @@ class TradingEngine:
                     self._emit("order_rejected", request.instrument.symbol,
                                reason=self._rejection_reason(exc))
                     raise
-            if idempotency_key:
-                self._persist_snapshot()
+            # _emit atomically commits the account snapshot, event and idempotency
+            # descriptor. A second snapshot-only transaction is unnecessary here.
             return result
 
     def _open(self, request: OrderRequest, quote: Quote, *, reason: str, idempotency_key: str | None = None):
@@ -349,8 +349,8 @@ class TradingEngine:
                     return previous
             result = self._close(position_id, quote, volume, "user", idempotency_key=idempotency_key,
                                  idempotency_fingerprint=fingerprint)
-            if idempotency_key:
-                self._persist_snapshot()
+            # _emit atomically commits the account snapshot, event and idempotency
+            # descriptor. A second snapshot-only transaction is unnecessary here.
             return result
 
     def _close(self, position_id: str, quote: Quote, volume, reason: str, *, idempotency_key: str | None = None,
