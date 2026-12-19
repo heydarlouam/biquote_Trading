@@ -68,8 +68,8 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] Currency conversion and rounding boundaries.
 - [ ] Leverage update with open positions.
 - [ ] SL/TP trigger sides and gap execution.
-- [ ] Margin-call behavior.
-- [ ] Stop-out ordering, iterations and tie-break.
+- [x] Margin Call is alert-only: one event per threshold entry, resets after recovery, and does not close positions, cancel pending orders or block new market/pending orders (tests/test_liquidation.py).
+- [x] Local liquidation occurs only at equity <= 0; all positions close in insertion/opening order and all pending orders are cancelled (tests/test_liquidation.py).
 - [ ] Negative balance protection/history.
 
 ## History and realtime
@@ -114,7 +114,7 @@ Check a scenario only after an automated test exists, passes, and its result is 
 - [ ] closeAll skips positions whose markets are not quoting.
 - [ ] Partial close validates both closed volume and remaining volume against instrument constraints.
 - [ ] Profit currency conversion to USD; no conversion path yields instrument_not_tradable.
-- [ ] Stop-out closes largest-loss position first and repeats until recovery; test stopOutLevel zero.
+- [x] Local equity-only account liquidation; configured stopOutLevel does not independently close positions; insertion/opening order is preserved.
 - [ ] Negative balance reset occurs only after no positions remain; deal history retains actual loss.
 - [ ] SignalR suppresses unchanged bid/ask updates; timestamp precision and sampling behavior.
 - [ ] Reconnect resubscription plus history backfill; characterize missing/out-of-order updates.
@@ -166,7 +166,7 @@ Not covered by these deterministic tests:
 - Live SignalR handshake interoperability and raw ReceiveTick payload fixtures; manual workflow: `.github/workflows/biquote-signalr-live-smoke.yml`.
 - Live tick-history response-envelope conformance and reconnect replay against the public hub.
 - Cross-process races, concurrent SQLite writers and crash injection at every transition.
-- Exact reference rounding, stop-out tie-break/boundary and every status/null combination.
+- Upstream Biquote reference stop-out boundary/tie-break and exact rounding remain unverified; local equity-only liquidation and insertion-order behavior are covered.
 - Production load, account-scoped realtime replay and multi-tenant HTTP routing.
 
 
