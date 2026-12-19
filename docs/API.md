@@ -58,7 +58,7 @@ Do not put account keys in URLs, logs, source control, or support messages.
 
 Authenticated `GET /account` and admin-only `GET /accounts` responses include an account-level `status` field: `ACTIVE` or `LIQUIDATED`. This is separate from the API credential status.
 
-When Stop Out is reached, the local engine closes all open positions using the last accepted executable-side Bid/Ask, cancels all pending orders, and persists the resulting deals and `account_liquidated` event in the same SQLite transaction as the account snapshot. A quote may be stale or belong to a closed market for valuation and forced settlement; normal orders, pending fills, manual closes and SL/TP execution still require a fresh quote and an open market.
+When account equity reaches zero or below, the local engine closes all open positions using the last accepted executable-side Bid/Ask, cancels all pending orders, and persists the resulting deals and `account_liquidated` event in the same SQLite transaction as the account snapshot. Pending-only accounts are risk-checked before processing a tick that could trigger a pending fill. A quote may be stale or belong to a closed market for valuation and forced settlement; normal orders, pending fills, manual closes and SL/TP execution still require a fresh quote and an open market.
 
 Only an admin can reactivate a liquidated account:
 
@@ -66,3 +66,15 @@ Only an admin can reactivate a liquidated account:
 - `POST /api/demo/accounts/{account_id}/reactivate`
 
 The request requires `X-Admin-Key` and no request body. It changes only account status/version and appends `account_reactivated`; balance, trade history, account settings and credentials are preserved. Repeated reactivation of an already active account returns HTTP 409.
+
+
+## Administrator audit and request limits
+
+Administrator audit records are available through:
+
+- `GET /admin/audit?limit=100`
+- `GET /api/demo/admin/audit?limit=100`
+
+Both aliases require `X-Admin-Key`. The response contains the newest records with action, account ID, source IP, outcome, safe details and timestamp. Account creation, balance adjustments, reactivation, key rotation, revocation and failed administrator authentication are recorded. API keys and admin credentials are never included in audit payloads.
+
+Private HTTP API requests are limited per source IP. Defaults are 300 requests per 60 seconds for account/API routes and 60 requests per 60 seconds for administrator routes. Configure these with `TRADING_RATE_LIMIT_REQUESTS`, `TRADING_ADMIN_RATE_LIMIT_REQUESTS` and `TRADING_RATE_LIMIT_WINDOW_SECONDS`. A throttled response is HTTP 429 with a `Retry-After` header. The counters are process-local and reset on restart; keep the documented single-worker deployment and use an upstream gateway for distributed protection.
