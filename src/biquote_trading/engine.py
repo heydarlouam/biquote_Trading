@@ -410,7 +410,7 @@ class TradingEngine:
 
     def _liquidate(self, quotes: Mapping[str, Quote]) -> bool:
         """Atomically close every position at its last accepted Bid/Ask and disable trading."""
-        if not self._positions:
+        if not self._positions and not self._pending:
             return False
         missing = sorted({
             opened.position.instrument.symbol
@@ -486,6 +486,9 @@ class TradingEngine:
         with self._lock:
             self._latest_quotes.update(quotes)
             metrics = self.snapshot(self._latest_quotes)
+            if metrics.equity <= ZERO and (self._positions or self._pending):
+                self._liquidate(self._latest_quotes)
+                return
             if metrics.margin_level is None:
                 if self._margin_call_active:
                     self._margin_call_active = False
@@ -499,10 +502,6 @@ class TradingEngine:
             elif level > self.account.settings.margin_call_level and self._margin_call_active:
                 self._margin_call_active = False
                 self._persist_snapshot()
-            threshold = self.account.settings.stop_out_level
-            if self._positions and level <= threshold:
-                self._liquidate(self._latest_quotes)
-                return
             # State-changing risk actions above are durably recorded by _emit.
             # No-op risk evaluations must not write snapshots on every market tick.
 
