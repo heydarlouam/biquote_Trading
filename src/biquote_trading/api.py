@@ -957,6 +957,16 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             body = await request.body()
             if len(body) > max_request_body_bytes:
                 return JSONResponse(status_code=413, content={"detail": "request_body_too_large"})
+            sent = False
+
+            async def replay_body():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            request._receive = replay_body
             return await call_next(request)
 
     app.add_middleware(
