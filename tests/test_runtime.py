@@ -476,7 +476,7 @@ class RuntimeTests(unittest.TestCase):
             )
             initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
             pending = engine.place_order(
-                OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1900")),
+                OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1999")),
                 {"XAUUSD": initial},
             )
             self.assertEqual(len(engine.positions), 0)
