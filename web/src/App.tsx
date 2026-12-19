@@ -11,7 +11,7 @@ const fmt=(v:any)=>v==null?"—":String(v);
 type AuthSession={accessToken:string;refreshToken:string;expiresIn:number;tokenType:"Bearer";user:{id:string;email:string;fullName:string;role:"user"|"admin";accountId:string|null}};
 
 async function authRequest(base:string,path:string,body:any){
- const response=await fetch(base.replace(/\\/$/,"")+path,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(body)});
+ const response=await fetch(base.replace(/\/$/,"")+path,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||response.statusText||"Authentication failed");
  return data;
@@ -30,7 +30,7 @@ export default function App(){
    if(!raw){if(active)setAuthReady(true);return;}
    try{
     const saved=JSON.parse(raw) as AuthSession;
-    const check=await fetch(base.replace(/\\/$/,"")+"/auth/me",{headers:{Authorization:"Bearer "+saved.accessToken}});
+    const check=await fetch(base.replace(/\/$/,"")+"/auth/me",{headers:{Authorization:"Bearer "+saved.accessToken}});
     if(check.ok){const data=await check.json();if(active)setSession({...saved,user:data.user});}
     else{
      const next=await authRequest(base,"/auth/refresh",{refreshToken:saved.refreshToken});
