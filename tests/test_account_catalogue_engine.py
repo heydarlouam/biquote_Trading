@@ -207,12 +207,12 @@ class EngineTests(unittest.TestCase):
         self.engine.update_settings(AccountSettings(300, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
         self.assertEqual(self.engine.positions[0].position.leverage, 300)
 
-    def test_update_settings_rejected_if_it_causes_stopout(self):
+    def test_low_margin_level_does_not_trigger_stopout_while_equity_is_positive(self):
         from biquote_trading.accounts import AccountSettings
         self.engine.place_order(self.request, {"XAUUSD": self.quote})
-        with self.assertRaises(ValueError):
-            self.engine.update_settings(AccountSettings(1, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
-        self.assertEqual(self.account.settings.leverage, 100)
+        self.engine.update_settings(AccountSettings(1, D("50"), D("100"), "Demo"), {"XAUUSD": self.quote})
+        self.assertEqual(self.account.settings.leverage, 1)
+        self.assertEqual(len(self.engine.positions), 1)
 
     def test_close_all_skips_closed_market(self):
         opened = self.engine.place_order(self.request, {"XAUUSD": self.quote})
