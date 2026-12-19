@@ -94,9 +94,9 @@ The original routes and Biquote-compatible `/api/demo` aliases are available. Tr
 - Foreign-currency P/L/margin requires a fresh conversion path to USD. Configure actual FX pairs in BIQUOTE_FX_SYMBOLS; runtime ticks refresh the shared FXRateBook and missing/stale paths fail closed.
 - SQLite snapshots and trade events commit together. Persistence failure makes the in-process engine fail closed so the service must restart from its last committed snapshot.
 - Live SignalR was verified for all seven configured symbols on one connection; a controlled client restart also resubscribed the full list and attempted history backfill for every symbol. Unexpected network-drop/automatic-reconnect soak remains unverified.
-- Stop-out boundary comparison preserves the existing `margin_level <= stop_out_level` rule; local policy closes all open positions and cancels all pending orders in one durable account transition. This is a deliberate local simulation policy, not a claim about Biquote server behavior.
+- Local liquidation is triggered only when account equity is zero or negative. It closes all open positions at their last accepted executable-side Bid/Ask and cancels all pending orders in one durable account transition. Pending-only accounts are evaluated before a tick can trigger a fill, so a zero-equity pending order cannot escape liquidation by being rejected during fill processing. This is a deliberate local simulation policy, not a claim about Biquote server behavior.
 - Exact rounding and several reference edge cases still need sanitized black-box evidence.
-- Production deployment still needs cross-process realtime fanout, general per-request rate limits, monitoring and load/concurrency hardening.
+- General API rate limits and durable admin audit records are implemented for the single-worker deployment. Distributed rate limiting, cross-process realtime fanout, monitoring and load/concurrency hardening remain production-scale work.
 
 ## Documentation
 
