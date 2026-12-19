@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from biquote_trading.catalogue import FXRate, InstrumentMetadata
 from biquote_trading.domain import Instrument, Quote
 from biquote_trading.service import create_service
+from scripts.sqlite_backup import verify_backup
 
 
 class FakeProvider:
@@ -120,6 +121,28 @@ class ServiceFactoryTests(unittest.TestCase):
                 self.assertEqual(ready.status_code, 200)
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
+
+    def test_service_creates_verified_scheduled_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(
+                    directory,
+                    TRADING_BACKUP_INTERVAL_SECONDS="3600",
+                ),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            backup_dir = Path(directory) / "data" / "backups"
+            with TestClient(app):
+                deadline = time.monotonic() + 3
+                backups = ()
+                while time.monotonic() < deadline:
+                    backups = tuple(backup_dir.glob("trading-*.sqlite3"))
+                    if backups:
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(len(backups), 1)
+                verify_backup(backups[0])
 
     def test_ready_accepts_stale_last_quote_when_market_is_closed(self):
         with tempfile.TemporaryDirectory() as directory:
