@@ -216,5 +216,49 @@ class LiquidationAdminApiTests(unittest.TestCase):
         self.assertEqual(len(engine.positions), 3)
         self.assertEqual(len(engine.pending_orders), 1)
         self.assertFalse(any(event.event_type == "account_liquidated" for event in engine.events))
+    def test_percentage_threshold_does_not_liquidate_while_equity_is_positive(self):
+        account = TradingAccount(
+            D("2500"),
+            settings=AccountSettings(leverage=10, stop_out_level=D("100"), margin_call_level=D("0")),
+            account_id="positive-equity-below-stopout-level",
+        )
+        engine = TradingEngine(account)
+        instrument = make_instrument()
+        opening_quote = make_quote()
+        position = engine.place_order(
+            OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
+            {"XAUUSD": opening_quote},
+        )
+        pending = engine.place_order(
+            OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.01"), price=D("1500")),
+            {"XAUUSD": opening_quote},
+        )
+        engine.evaluate_risk({"XAUUSD": make_quote("1950", "1951")})
+        metrics = engine.snapshot(engine._latest_quotes)
+        self.assertGreater(metrics.equity, D("0"))
+        self.assertLess(metrics.margin_level, D("100"))
+        self.assertEqual(account.status, AccountStatus.ACTIVE)
+        self.assertEqual([item.position_id for item in engine.positions], [position.position_id])
+        self.assertEqual([item.order_id for item in engine.pending_orders], [pending.order_id])
+        self.assertFalse(any(event.event_type == "account_liquidated" for event in engine.events))
+
+    def test_positive_cent_equity_does_not_liquidate_pending_only_account(self):
+        account = TradingAccount(
+            D("0.01"),
+            settings=AccountSettings(leverage=300, stop_out_level=D("0"), margin_call_level=D("0")),
+            account_id="one-cent-equity",
+        )
+        engine = TradingEngine(account)
+        instrument = make_instrument()
+        quote = make_quote()
+        pending = engine.place_order(
+            OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.01"), price=D("1500")),
+            {"XAUUSD": quote},
+        )
+        engine.evaluate_risk({"XAUUSD": quote})
+        self.assertEqual(account.status, AccountStatus.ACTIVE)
+        self.assertEqual(account.balance, D("0.01"))
+        self.assertEqual(engine.positions, ())
+        self.assertEqual([item.order_id for item in engine.pending_orders], [pending.order_id])
 if __name__ == "__main__":
     unittest.main()
