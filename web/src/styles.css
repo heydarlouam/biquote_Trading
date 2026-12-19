@@ -192,3 +192,21 @@ input:focus,select:focus,textarea:focus{border-color:#e34f5f;box-shadow:0 0 0 2p
 }
 
 .auth-shell{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:32px 18px;background:radial-gradient(circle at 50% 0%,#1c2b3c 0,#0b111a 55%);color:#eaf0f7}.auth-brand{display:flex;align-items:center;gap:12px}.auth-brand b{display:block;letter-spacing:2px}.auth-brand small{display:block;color:#91a1b4;font-size:10px;letter-spacing:1.6px}.auth-card{width:min(100%,440px);padding:30px;border:1px solid #29394c;border-radius:18px;background:#111b28;box-shadow:0 24px 70px #0005}.auth-heading h1{font-size:27px;margin:9px 0}.auth-heading p,.auth-switch{color:#9aaabd;font-size:13px}.auth-card label{display:grid;gap:7px;margin:15px 0;color:#c5d0dc;font-size:13px}.auth-card input{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #34465b;border-radius:9px;background:#0b1420;color:#fff}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:22px 0;padding:4px;background:#0b1420;border-radius:10px}.auth-tabs button{border:0;border-radius:7px;padding:10px;background:transparent;color:#9aaabd}.auth-tabs button.active{background:#26384d;color:white}.auth-submit{width:100%;justify-content:center;margin-top:8px;padding:12px}.auth-switch{text-align:center;margin-top:20px}.auth-link,.auth-switch a{color:#72b6ff}.auth-config{margin-top:22px;color:#91a1b4;font-size:12px}.auth-footer{color:#718096;font-size:10px;letter-spacing:1.5px}.auth-card .alert{margin:12px 0}
+
+
+/* Ledger history cards follow the supplied balance-transition reference. */
+.balance-history-list{display:grid;gap:9px;margin-top:16px}
+.balance-history-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:14px 15px;border:1px solid #293543;border-radius:11px;background:#1a222d}
+.balance-history-main{min-width:0;flex:1}
+.balance-history-title{display:flex;align-items:center;gap:9px;min-width:0;font-variant-numeric:tabular-nums}
+.balance-history-title strong{font-size:13px;color:#f1f4f7}
+.balance-history-arrow{font-size:16px;font-weight:800;color:#91a0b2}
+.balance-history-row.positive .balance-history-arrow,.balance-history-row.positive .balance-history-amount{color:#22c55e}
+.balance-history-row.negative .balance-history-arrow,.balance-history-row.negative .balance-history-amount{color:#f06b68}
+.balance-history-row.neutral .balance-history-amount{color:#aab6c5}
+.balance-history-amount{margin-left:auto;white-space:nowrap;font-size:13px;font-weight:700}
+.balance-history-to{color:#8391a2;padding:0 3px}
+.balance-history-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;margin:7px 0 0 25px;color:#8997a8;font-size:10px}
+.balance-history-meta small{width:100%;color:#a0adbc}
+.balance-history-ref{max-width:180px;overflow:hidden;text-overflow:ellipsis;color:#77879a;font-size:9px}
+@media(max-width:720px){.balance-history-row{align-items:flex-start;padding:12px;gap:7px}.balance-history-title{flex-wrap:wrap}.balance-history-title strong{font-size:11px}.balance-history-amount{font-size:11px}.balance-history-ref{display:none}.balance-history-meta{margin-left:23px}}
