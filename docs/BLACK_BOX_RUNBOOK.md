@@ -105,8 +105,8 @@ For each selected symbol, derive boundaries from the live instrument response:
 - Capture balance, equity, floating P/L, margin, free margin and margin level before and after each trade.
 - Verify currency conversion, rounding and contract size per instrument.
 - Verify leverage changes re-margin open positions.
-- Verify margin-call event, stop-out ordering and repeated liquidation.
-- Test stopOutLevel zero and negative-balance reset only after positions are gone.
+- For upstream Biquote only, characterize the reported margin-call and largest-loss-first stop-out behavior; do not use those observations as the local engine policy.
+- For the local engine, verify equity-only liquidation, insertion/opening-order settlement, cancellation of all pending orders and negative-balance reset only after positions are settled.
 
 ### Realtime
 - Capture ReceiveTrade and ReceiveAccount payloads alongside REST state.
@@ -150,5 +150,5 @@ Never use a placeholder fixture as a passing test. Replace it only with a real s
 - Every documented operation has at least one successful observed fixture and relevant failure fixture.
 - Destructive operations are tested only on the disposable account.
 - Status-code conflicts (DELETE account and POST orders) are resolved from observed HTTP responses.
-- Decimal precision, currency conversion, volume boundaries, stop-out ordering, event delivery and concurrency have reproducible results.
+- Decimal precision, currency conversion, volume boundaries, upstream Biquote stop-out behavior, event delivery and concurrency have reproducible results. Local engine liquidation ordering is insertion/opening order by product decision.
 - All unresolved behavior is listed as UNKNOWN with a concrete next experiment.
