@@ -6,7 +6,9 @@ import logging
 import os
 import ipaddress
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from threading import Event, Thread
 from typing import Mapping
 from urllib.parse import urlparse
 
@@ -130,6 +132,15 @@ def create_service(
 
     database_path = Path(env.get("TRADING_DATABASE_PATH", "data/trading.sqlite3"))
     database_path.parent.mkdir(parents=True, exist_ok=True)
+    backup_dir = Path(env.get(
+        "TRADING_BACKUP_DIR", str(database_path.parent / "backups")
+    ))
+    backup_interval = float(env.get("TRADING_BACKUP_INTERVAL_SECONDS", "86400"))
+    backup_keep_last = int(env.get("TRADING_BACKUP_KEEP_LAST", "14"))
+    backup_retention_days = int(env.get("TRADING_BACKUP_RETENTION_DAYS", "30"))
+    if backup_interval <= 0 or backup_keep_last < 1 or backup_retention_days < 0:
+        raise ValueError("invalid SQLite backup schedule or retention configuration")
+    backup_stop = Event()
     store = store_factory(database_path)
     try:
         fx_rates = FXRateBook(max_age_seconds=env.get("FX_MAX_AGE_SECONDS", "300"))
@@ -282,6 +293,27 @@ def create_service(
         app.state.trading_store = store
         original_lifespan = app.router.lifespan_context
 
+        def scheduled_backup_loop():
+            while not backup_stop.is_set():
+                try:
+                    backup_dir.mkdir(parents=True, exist_ok=True)
+                    name = datetime.now(timezone.utc).strftime("trading-%Y%m%dT%H%M%SZ.sqlite3")
+                    backup_path = store.backup_to(backup_dir / name)
+                    cutoff = datetime.now(timezone.utc).timestamp() - backup_retention_days * 86400
+                    backups = sorted(
+                        (path for path in backup_dir.glob("trading-*.sqlite3") if path.is_file()),
+                        key=lambda path: (path.stat().st_mtime, path.name),
+                        reverse=True,
+                    )
+                    for index, path in enumerate(backups):
+                        if index >= backup_keep_last and path.stat().st_mtime < cutoff:
+                            path.unlink()
+                    logger.info("Scheduled SQLite backup created and verified: %s", backup_path)
+                except Exception:
+                    logger.exception("Scheduled SQLite backup failed; it will retry at the next interval")
+                if backup_stop.wait(backup_interval):
+                    break
+
         async def refresh_catalogue_until_available():
             delay = max(0.1, float(env.get("BIQUOTE_CATALOGUE_RETRY_SECONDS", "5")))
             maximum_delay = max(delay, float(env.get("BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS", "60")))
@@ -337,6 +369,7 @@ def create_service(
         @asynccontextmanager
         async def service_lifespan(application):
             catalogue_task = None
+            backup_thread = None
             try:
                 async with original_lifespan(application):
                     started = False
@@ -344,6 +377,17 @@ def create_service(
                         logger.info("Starting Biquote trading service")
                         runtime.start()
                         started = True
+                        backup_stop.clear()
+                        backup_thread = Thread(
+                            target=scheduled_backup_loop,
+                            name="sqlite-scheduled-backup",
+                            daemon=True,
+                        )
+                        backup_thread.start()
+                        logger.info(
+                            "Scheduled SQLite backups enabled: interval=%.0fs directory=%s",
+                            backup_interval, backup_dir,
+                        )
                         logger.info("Trading runtime started; waiting for fresh market data and instrument catalogue")
                         catalogue_task = asyncio.create_task(
                             refresh_catalogue_until_available(),
@@ -357,6 +401,9 @@ def create_service(
                                 await catalogue_task
                             except asyncio.CancelledError:
                                 pass
+                        backup_stop.set()
+                        if backup_thread is not None:
+                            backup_thread.join()
                         if started:
                             runtime.stop()
                         logger.info("Biquote trading service shutdown complete")
