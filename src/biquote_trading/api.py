@@ -50,7 +50,10 @@ class _EngineProxy:
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
                api_key: str | None = None, registry=None, admin_key: str | None = None,
                cors_origins: tuple[str, ...] | None = (),
-               trusted_proxy_cidrs: tuple[str, ...] = ()):
+               trusted_proxy_cidrs: tuple[str, ...] = (),
+               rate_limit_requests: int = 300,
+               admin_rate_limit_requests: int = 60,
+               rate_limit_window_seconds: int = 60):
     try:
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.middleware.cors import CORSMiddleware
@@ -144,6 +147,23 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         name: str | None = None
 
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
+    if min(rate_limit_requests, admin_rate_limit_requests, rate_limit_window_seconds) < 1:
+        raise ValueError("rate-limit settings must be positive")
+    rate_buckets: dict[tuple[str, str], list[float]] = {}
+    rate_lock = RLock()
+
+    def audit_admin(action: str, request: Request, *, account_id: str | None = None,
+                    outcome: str = "success", details: dict | None = None) -> None:
+        if registry is None:
+            return
+        try:
+            registry.store.record_admin_audit(
+                action, account_id=account_id, source_ip=resolve_client_ip(request),
+                outcome=outcome, details=details,
+            )
+        except Exception:
+            # Never include credentials in audit details or fallback logs.
+            logger.exception("Could not persist administrator audit event: action=%s", action)
     if cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -159,7 +179,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
-            admin_prefixes = ("/accounts", "/api/demo/accounts")
+            admin_prefixes = ("/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin")
             is_admin_route = any(
                 request.url.path == prefix and request.method in {"GET", "POST"}
                 for prefix in admin_prefixes
@@ -204,6 +224,32 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 or path.startswith("/instruments/")
                 or path.startswith("/api/demo/instruments/")
             )
+            if not is_public_route:
+                source_ip = resolve_client_ip(request) or "unknown"
+                category = "admin" if is_admin_route else "api"
+                limit = admin_rate_limit_requests if is_admin_route else rate_limit_requests
+                now = time.monotonic()
+                bucket_key = (source_ip, category)
+                with rate_lock:
+                    bucket = rate_buckets.setdefault(bucket_key, [])
+                    cutoff = now - rate_limit_window_seconds
+                    while bucket and bucket[0] <= cutoff:
+                        bucket.pop(0)
+                    if len(bucket) >= limit:
+                        retry_after = max(1, int(rate_limit_window_seconds - (now - bucket[0])))
+                        return JSONResponse(
+                            status_code=429,
+                            content={"detail": "rate_limit_exceeded"},
+                            headers={"Retry-After": str(retry_after)},
+                        )
+                    bucket.append(now)
+                    if len(rate_buckets) > 10000:
+                        for stale_key in tuple(rate_buckets):
+                            values = rate_buckets[stale_key]
+                            while values and values[0] <= cutoff:
+                                values.pop(0)
+                            if not values:
+                                rate_buckets.pop(stale_key, None)
             if is_public_route or is_admin_route:
                 return await call_next(request)
             key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
@@ -228,8 +274,12 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         elif not supplied_key or not hmac.compare_digest(supplied_key, api_key):
             raise HTTPException(status_code=401, detail="unauthorized")
 
-    def admin_authenticated(x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")):
+    def admin_authenticated(
+        request: Request,
+        x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+    ):
         if registry is None or not x_admin_key or not hmac.compare_digest(x_admin_key, admin_key):
+            audit_admin("admin_authentication", request, outcome="denied")
             raise HTTPException(status_code=401, detail="unauthorized")
 
     def guarded(call):
@@ -417,6 +467,17 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             })
         return {"count": len(accounts), "accounts": accounts}
 
+    @app.get("/api/demo/admin/audit", dependencies=[Depends(admin_authenticated)])
+    @app.get("/admin/audit", dependencies=[Depends(admin_authenticated)])
+    def list_admin_audit(limit: int = 100):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            records = registry.store.load_admin_audit(limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"count": len(records), "events": list(records)}
+
     @app.post("/api/demo/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts", status_code=201, dependencies=[Depends(admin_authenticated)])
     def create_account(body: CreateAccountBody, request: Request):
@@ -427,6 +488,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             margin_call_level=body.margin_call_level, name=body.name, currency=body.currency,
             client_ip=resolve_client_ip(request),
         ))
+        audit_admin("account_created", request, account_id=created.account_id, details={
+            "balance": str(created.balance), "leverage": body.leverage,
+            "currency": body.currency,
+        })
         created_engine = registry.get_engine(created.account_key)
         return {"accountId": created.account_id, "accountKey": created.account_key,
                 "note": "Send this key in X-API-Key. It is shown once and cannot be recovered.",
@@ -434,36 +499,42 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
 
     @app.post("/api/demo/accounts/{account_id}/balance", dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts/{account_id}/balance", dependencies=[Depends(admin_authenticated)])
-    def adjust_account_balance(account_id: str, body: BalanceAdjustmentBody):
+    def adjust_account_balance(account_id: str, body: BalanceAdjustmentBody, request: Request):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         target_engine = guarded(lambda: registry.adjust_balance(
             account_id, body.amount, body.operation
         ))
+        audit_admin("balance_adjusted", request, account_id=account_id, details={
+            "operation": body.operation, "amount": str(body.amount),
+        })
         return account_out(target_engine)
 
     @app.post("/api/demo/accounts/{account_id}/reactivate", dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts/{account_id}/reactivate", dependencies=[Depends(admin_authenticated)])
-    def reactivate_account(account_id: str):
+    def reactivate_account(account_id: str, request: Request):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         target_engine = guarded(lambda: registry.reactivate_account(account_id))
+        audit_admin("account_reactivated", request, account_id=account_id)
         return account_out(target_engine)
 
     @app.post("/api/demo/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
     @app.post("/accounts/{account_id}/rotate-key", dependencies=[Depends(admin_authenticated)])
-    def rotate_account_key(account_id: str):
+    def rotate_account_key(account_id: str, request: Request):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         new_key = guarded(lambda: registry.rotate_account_key(account_id))
+        audit_admin("account_key_rotated", request, account_id=account_id)
         return {"accountId": account_id, "accountKey": new_key}
 
     @app.delete("/api/demo/accounts/{account_id}", status_code=204, dependencies=[Depends(admin_authenticated)])
     @app.delete("/accounts/{account_id}", status_code=204, dependencies=[Depends(admin_authenticated)])
-    def revoke_account(account_id: str):
+    def revoke_account(account_id: str, request: Request):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         guarded(lambda: registry.revoke_account(account_id))
+        audit_admin("account_revoked", request, account_id=account_id)
         return Response(status_code=204)
 
     @app.get("/api/demo/health")
