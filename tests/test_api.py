@@ -321,9 +321,8 @@ class MultiAccountApiTests(unittest.TestCase):
         })
         self.assertEqual(placed.status_code, 201, placed.text)
         reset = self.client.post("/account/reset", headers=headers, json={})
-        self.assertEqual(reset.status_code, 200, reset.text)
-        self.assertEqual(reset.json()["balance"], "1200")
-        self.assertEqual(self.client.get("/positions", headers=headers).json(), [])
+        self.assertEqual(reset.status_code, 403, reset.text)
+        self.assertEqual(len(self.client.get("/positions", headers=headers).json()), 1)
 
     def test_admin_credit_cannot_exceed_registry_max_balance(self):
         created = self.client.post("/accounts", headers={
@@ -597,7 +596,10 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(len(self.client.get("/positions", headers=headers_a).json()), 1)
         self.assertEqual(self.client.get("/positions", headers=headers_b).json(), [])
         deleted = self.client.delete("/account", headers=headers_a)
-        self.assertEqual(deleted.status_code, 204, deleted.text)
+        self.assertEqual(deleted.status_code, 403, deleted.text)
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        revoked = self.client.delete(f"/accounts/{a['accountId']}", headers=admin)
+        self.assertEqual(revoked.status_code, 204, revoked.text)
         self.assertEqual(self.client.get("/account", headers=headers_a).status_code, 401)
         self.assertEqual(self.client.get("/account", headers=headers_b).status_code, 200)
 
@@ -633,7 +635,7 @@ class EmailPasswordAuthTests(unittest.TestCase):
         self.assertEqual(session["user"]["role"], "user")
         headers = {"Authorization": "Bearer " + session["accessToken"]}
         self.assertEqual(self.client.get("/account", headers=headers).status_code, 200)
-        self.assertEqual(self.client.get("/accounts", headers=headers).status_code, 401)
+        self.assertEqual(self.client.get("/accounts", headers=headers).status_code, 403)
 
         refreshed = self.client.post("/auth/refresh", json={"refreshToken": session["refreshToken"]})
         self.assertEqual(refreshed.status_code, 200, refreshed.text)
