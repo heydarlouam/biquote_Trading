@@ -62,6 +62,11 @@ class LiquidationEngineTests(unittest.TestCase):
             self.assertEqual(engine.positions, ())
             self.assertEqual(engine.pending_orders, ())
             self.assertEqual(len(engine.history), 2)
+            # Product decision: liquidation preserves position insertion/opening order.
+            self.assertEqual(
+                [trade.position_id for trade in engine.history],
+                [first.position_id, second.position_id],
+            )
             self.assertEqual({trade.reason for trade in engine.history}, {"stop_out"})
             self.assertEqual({trade.exit_price for trade in engine.history}, {D("1200")})
             self.assertEqual({trade.commission for trade in engine.history}, {D("0.40")})
@@ -165,5 +170,51 @@ class LiquidationAdminApiTests(unittest.TestCase):
             store.close()
 
 
+    def test_margin_call_is_alert_only_and_rearms_after_recovery(self):
+        account = TradingAccount(
+            D("1000"),
+            settings=AccountSettings(
+                leverage=10, stop_out_level=D("0"), margin_call_level=D("300")
+            ),
+            account_id="margin-call-alert-only",
+        )
+        engine = TradingEngine(account)
+        instrument = make_instrument()
+        opening_quote = make_quote()
+        quotes = {"XAUUSD": opening_quote}
+
+        first = engine.place_order(market_request(instrument), quotes)
+        second = engine.place_order(market_request(instrument), quotes)
+        engine.evaluate_risk(quotes)
+
+        margin_calls = [event for event in engine.events if event.event_type == "margin_call"]
+        self.assertEqual(len(margin_calls), 1)
+        self.assertEqual([p.position_id for p in engine.positions], [first.position_id, second.position_id])
+        self.assertEqual(account.status, AccountStatus.ACTIVE)
+
+        # A margin-call warning must not block market or pending orders.
+        third = engine.place_order(market_request(instrument), quotes)
+        pending = engine.place_order(
+            OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.01"), price=D("1500")),
+            quotes,
+        )
+        self.assertEqual(len(engine.positions), 3)
+        self.assertIn(pending.order_id, [order.order_id for order in engine.pending_orders])
+
+        recovery_quote = make_quote("2500", "2501")
+        engine.evaluate_risk({"XAUUSD": recovery_quote})
+        self.assertGreater(engine.snapshot(engine._latest_quotes).margin_level, D("300"))
+        self.assertEqual(len([event for event in engine.events if event.event_type == "margin_call"]), 1)
+        self.assertEqual(len(engine.positions), 3)
+        self.assertEqual(len(engine.pending_orders), 1)
+
+        # A later drop emits a new alert, without liquidation.
+        renewed_call_quote = make_quote("1900", "1901")
+        engine.evaluate_risk({"XAUUSD": renewed_call_quote})
+        self.assertEqual(len([event for event in engine.events if event.event_type == "margin_call"]), 2)
+        self.assertEqual(account.status, AccountStatus.ACTIVE)
+        self.assertEqual(len(engine.positions), 3)
+        self.assertEqual(len(engine.pending_orders), 1)
+        self.assertFalse(any(event.event_type == "account_liquidated" for event in engine.events))
 if __name__ == "__main__":
     unittest.main()
