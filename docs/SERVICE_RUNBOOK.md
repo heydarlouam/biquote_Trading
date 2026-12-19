@@ -205,11 +205,14 @@ enabled.
 Create and verify a backup. The default rotation keeps at least the newest 14 timestamped backups and all timestamped backups younger than 30 days:
 
     python scripts/sqlite_backup.py backup --database data/trading.sqlite3
-    python scripts/sqlite_backup.py verify --backup backups/trading-YYYYMMDDTHHMMSSZ.sqlite3
+    python scripts/sqlite_backup.py verify --backup data/backups/trading-YYYYMMDDTHHMMSSZ.sqlite3
 
-Run retention cleanup independently when needed:
+The default backup directory is a `backups/` subdirectory beside the database,
+so with the Runflare database at `/app/data/trading.sqlite3`, backups are stored
+under `/app/data/backups/` on the same persistent volume. Run retention cleanup
+independently when needed:
 
-    python scripts/sqlite_backup.py prune --directory backups --keep-last 14 --retention-days 30
+    python scripts/sqlite_backup.py prune --directory /app/data/backups --keep-last 14 --retention-days 30
 
 For restore, stop the trading service first. The utility refuses to overwrite an
 existing database unless `--force` is supplied. With `--force`, it first
