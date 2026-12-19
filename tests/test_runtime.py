@@ -273,7 +273,7 @@ class RuntimeTests(unittest.TestCase):
         quote_store.update(opening)
         runtime = TradingRuntime(engine, ["XAUUSD"], quote_store=quote_store)
         closed = Quote(
-            "XAUUSD", D("1600"), D("1601"), datetime.now(timezone.utc),
+            "XAUUSD", D("1200"), D("1201"), datetime.now(timezone.utc),
             market_state="closed", stale=True,
         )
         quote_store.update(closed)
