@@ -340,7 +340,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         identity = getattr(request.state, "auth_identity", None)
         if identity is not None and identity.get("role") == "admin":
             return
-        if registry is None or not x_admin_key or not hmac.compare_digest(x_admin_key, admin_key):
+        # Keep the legacy bootstrap header only until the first admin identity exists.
+        # After bootstrap, TRADING_ADMIN_KEY is registration-only.
+        legacy_bootstrap_allowed = auth_service is None or not auth_service.has_admins()
+        if (registry is None or not legacy_bootstrap_allowed or not x_admin_key
+                or not hmac.compare_digest(x_admin_key, admin_key)):
             audit_admin("admin_authentication", request, outcome="denied")
             raise HTTPException(status_code=401, detail="unauthorized")
 
