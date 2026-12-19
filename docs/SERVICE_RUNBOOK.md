@@ -26,6 +26,7 @@ Set:
 - `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 - `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
+- `TRADING_RATE_LIMIT_REQUESTS`, `TRADING_ADMIN_RATE_LIMIT_REQUESTS` and `TRADING_RATE_LIMIT_WINDOW_SECONDS`: per-source-IP limits for private API and admin requests (defaults 300, 60 and 60 seconds).
 
 Do not commit `.env`, the SQLite database, account keys, admin keys or peppers. Do not use wildcard CORS origins; browser WebSocket Origin headers are checked against the same allowlist.
 
@@ -83,7 +84,13 @@ Admin account deletion:
     curl -X DELETE http://127.0.0.1:8000/accounts/ACCOUNT_ID \
       -H "X-Admin-Key: $TRADING_ADMIN_KEY"
 
-The registry enforces 20 account creations per source IP per UTC day and expires accounts after 30 days without authenticated use. It periodically sweeps expired accounts.
+The registry enforces 20 account creations per source IP per UTC day and expires accounts after 30 days without authenticated use. It periodically sweeps expired accounts. The API also applies in-process per-source-IP request limits to private routes (default 300 requests per 60 seconds) and a stricter admin limit (default 60 per 60 seconds). These counters reset on restart and are intended for the documented single-worker deployment; use an upstream gateway/WAF for distributed limits.
+
+Successful account creation, balance changes, reactivation, key rotation and revocation are written to the durable `admin_audit_events` table. Failed admin authentication attempts are recorded without storing supplied credentials. Read the newest audit records with:
+
+    curl -H "X-Admin-Key: $TRADING_ADMIN_KEY" "http://127.0.0.1:8000/admin/audit?limit=100"
+
+Audit records include action, account ID, source IP, outcome and safe operation details; raw API keys and admin keys are never stored.
 
 ## 5. Runtime behavior
 
@@ -194,10 +201,14 @@ The repository includes a standard-library backup utility that uses SQLite's
 online backup API, so it captures a consistent database even when WAL mode is
 enabled.
 
-Create and verify a backup:
+Create and verify a backup. The default rotation keeps at least the newest 14 timestamped backups and all timestamped backups younger than 30 days:
 
-    python scripts/sqlite_backup.py backup --database data/trading.sqlite3 --output backups/pre-test.sqlite3
-    python scripts/sqlite_backup.py verify --backup backups/pre-test.sqlite3
+    python scripts/sqlite_backup.py backup --database data/trading.sqlite3
+    python scripts/sqlite_backup.py verify --backup backups/trading-YYYYMMDDTHHMMSSZ.sqlite3
+
+Run retention cleanup independently when needed:
+
+    python scripts/sqlite_backup.py prune --directory backups --keep-last 14 --retention-days 30
 
 For restore, stop the trading service first. The utility refuses to overwrite an
 existing database unless `--force` is supplied. With `--force`, it first
@@ -206,7 +217,10 @@ database, then restores and verifies the selected backup:
 
     python scripts/sqlite_backup.py restore --backup backups/pre-test.sqlite3 --database data/trading.sqlite3 --force
 
-A backup stored only on the same persistent volume is not protection against
-volume loss. Copy verified backup files to a separate secure location and
-practice restoring one before the hosted test environment is considered
-recoverable. Never commit backup files or database contents.
+For unattended backups, schedule the backup command on the deployment host (or
+a trusted scheduler) at least daily, using a destination on persistent storage.
+Then copy verified backup files to a separate secure location; a backup stored
+only on the same persistent volume is not protection against volume loss.
+Practice restoring one before the hosted test environment is considered
+recoverable. Never commit backup files or database contents. Stop the trading
+service before restoring so no process can write to the destination database.
