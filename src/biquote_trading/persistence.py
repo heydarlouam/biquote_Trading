@@ -75,6 +75,7 @@ class SQLiteStateStore:
                 revoked INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                 last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                initial_balance TEXT,
                 FOREIGN KEY (account_id) REFERENCES account_snapshots(account_id) ON DELETE CASCADE
             );
             CREATE TABLE IF NOT EXISTS account_creation_events (
@@ -102,6 +103,10 @@ class SQLiteStateStore:
         except sqlite3.OperationalError:
             pass
         self._connection.execute("UPDATE account_credentials SET last_used_at=created_at WHERE last_used_at IS NULL")
+        try:
+            self._connection.execute("ALTER TABLE account_credentials ADD COLUMN initial_balance TEXT")
+        except sqlite3.OperationalError:
+            pass
         self._backfill_legacy_deals()
         self._backfill_legacy_idempotency()
         for column, definition in (
@@ -303,8 +308,8 @@ class SQLiteStateStore:
                     ).fetchone()[0]
                     if count >= daily_limit:
                         raise ValueError("account_limit: daily account creation limit reached")
-                cursor.execute("INSERT INTO account_credentials(account_id, key_hash) VALUES(?, ?)",
-                               (account_id, key_hash))
+                cursor.execute("INSERT INTO account_credentials(account_id, key_hash, initial_balance) VALUES(?, ?, ?)",
+                               (account_id, key_hash, str(snapshot["account"]["balance"])))
                 if ip_hash is not None:
                     cursor.execute("INSERT INTO account_creation_events(ip_hash) VALUES(?)", (ip_hash,))
                 cursor.execute("COMMIT")
@@ -431,6 +436,15 @@ class SQLiteStateStore:
             "last_used_at": row[2],
             "credential_status": "active",
         } for row in rows)
+
+    def initial_balance(self, account_id: str) -> str | None:
+        """Return the immutable opening balance when captured for this account."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT initial_balance FROM account_credentials WHERE account_id=?",
+                (account_id,),
+            ).fetchone()
+        return row[0] if row else None
 
     def list_account_ids(self) -> tuple[str, ...]:
         with self._lock:
