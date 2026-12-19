@@ -142,8 +142,8 @@ The Python client is a thin requests.Session wrapper with configurable base URL,
 These are explicit policies of this local demo engine. They do not assert that the upstream Biquote Demo Trading API behaves the same way.
 
 - Account status is persisted as `ACTIVE` or `LIQUIDATED`. Existing snapshots without a status are restored as `ACTIVE`.
-- Stop Out triggers when `margin_level <= stop_out_level`. The engine closes every open position using the latest accepted executable-side Bid/Ask, even if the market is closed or the quote has aged beyond the execution TTL.
-- All pending orders are cancelled as part of the same liquidation transition. The complete account snapshot, `account_liquidated` event and all resulting deal-history rows are committed in one SQLite transaction.
+- Local Stop Out is triggered only when account equity is zero or negative; configured Stop-out percentage does not independently force an early liquidation. The engine closes every open position using the latest accepted executable-side Bid/Ask, even if the market is closed or the quote has aged beyond the execution TTL.
+- All pending orders are cancelled as part of the same liquidation transition. For pending-only accounts, risk is evaluated before the current tick can trigger a pending fill. The complete account snapshot, `account_liquidated` event and all resulting deal-history rows are committed in one SQLite transaction.
 - If no accepted quote exists for any open position, liquidation fails closed and is deferred; the engine never invents a settlement price.
 - Negative-balance protection is applied after all positions are settled. The real negative amount is retained in the liquidation event and the account balance is reset to zero.
 - A `LIQUIDATED` account cannot place, fill, modify or close trades, change risk settings or reset its trading state. Account reads and trade history remain available.
@@ -158,7 +158,7 @@ The repository now includes:
 - BiquoteTickClient using the documented single-array Subscribe/Unsubscribe invocation.
 - BiquoteHistoryBackfill calling the official symbol history endpoint after reconnect, limited to 1,000 records and a five-minute replay window.
 - TradingRuntime connecting tick events to pending fills, SL/TP evaluation, risk evaluation and FXRateBook updates from six-character currency/asset pairs.
-- AccountRegistry enforcing USD accounts, default 10,000/max 10,000,000 starting balance, 20 creations per IP per UTC day and 30-day inactivity expiry.
+- AccountRegistry enforcing USD accounts, default zero starting balance, default leverage 300, zero Stop-out and Margin-call levels for new accounts, maximum 10,000,000 starting balance, 20 creations per IP per UTC day and 30-day inactivity expiry.
 - Admin-only account creation, per-account HMAC-key authentication, key rotation/revocation, and an account-scoped WebSocket event/valuation stream.
 - API account/order/position/deal fields use the camelCase names used by the Biquote reference where practical. The local service intentionally keeps admin-protected account creation rather than exposing unauthenticated account creation.
 
