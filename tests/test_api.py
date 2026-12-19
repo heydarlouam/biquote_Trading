@@ -344,6 +344,41 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(account["stopOutLevel"], "0")
         self.assertEqual(account["marginCallLevel"], "0")
 
+    def test_admin_audit_records_successful_actions_and_denied_authentication(self):
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        created = self.client.post("/accounts", headers=admin, json={"balance": "250"})
+        self.assertEqual(created.status_code, 201, created.text)
+
+        denied = self.client.get("/accounts", headers={"X-Admin-Key": "incorrect-admin-key"})
+        self.assertEqual(denied.status_code, 401)
+
+        audit = self.client.get("/admin/audit", headers=admin)
+        self.assertEqual(audit.status_code, 200, audit.text)
+        events = audit.json()["events"]
+        self.assertTrue(any(
+            event["action"] == "account_created"
+            and event["account_id"] == created.json()["accountId"]
+            for event in events
+        ))
+        self.assertTrue(any(
+            event["action"] == "admin_authentication" and event["outcome"] == "denied"
+            for event in events
+        ))
+        self.assertNotIn("accountKey", str(events))
+
+    def test_admin_rate_limit_returns_429_and_retry_after(self):
+        limited = TestClient(create_app(
+            None, self.quotes, self.catalogue, registry=self.registry,
+            admin_key="admin-secret-key-at-least-24-characters",
+            admin_rate_limit_requests=1, rate_limit_window_seconds=60,
+        ))
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        first = limited.post("/accounts", headers=admin, json={})
+        self.assertEqual(first.status_code, 201, first.text)
+        second = limited.get("/accounts", headers=admin)
+        self.assertEqual(second.status_code, 429, second.text)
+        self.assertIn("Retry-After", second.headers)
+
     def test_account_creation_is_admin_only(self):
         denied = self.client.post("/accounts", json={})
         self.assertEqual(denied.status_code, 401)
