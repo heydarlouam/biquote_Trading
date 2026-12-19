@@ -553,11 +553,14 @@ class MultiAccountApiTests(unittest.TestCase):
                 pass
         self.assertEqual(raised.exception.code, 4401)
 
-    def test_instruments_are_public_in_multi_account_mode(self):
-        listing = self.client.get("/instruments")
+    def test_instruments_require_an_authenticated_customer(self):
+        account = self.create_account("Instrument access")
+        headers = {"X-API-Key": account["accountKey"]}
+        self.assertEqual(self.client.get("/instruments").status_code, 401)
+        listing = self.client.get("/instruments", headers=headers)
         self.assertEqual(listing.status_code, 200, listing.text)
         self.assertEqual(listing.json()[0]["symbol"], "XAUUSD")
-        detail = self.client.get("/api/demo/instruments/XAUUSD")
+        detail = self.client.get("/api/demo/instruments/XAUUSD", headers=headers)
         self.assertEqual(detail.status_code, 200, detail.text)
         self.assertEqual(detail.json()["contractSize"], "100")
         self.assertEqual(self.client.get("/account").status_code, 401)
@@ -671,6 +674,42 @@ class EmailPasswordAuthTests(unittest.TestCase):
         })
         self.assertEqual(login.status_code, 200, login.text)
         self.assertEqual(login.json()["user"]["role"], "admin")
+
+    def test_customer_api_is_restricted_and_health_is_admin_only(self):
+        registered = self.client.post("/auth/register", json={
+            "fullName": "Restricted User", "email": "restricted@example.test",
+            "password": "secure-password-123",
+        })
+        self.assertEqual(registered.status_code, 201, registered.text)
+        user_headers = {"Authorization": "Bearer " + registered.json()["accessToken"]}
+
+        # Trading pages and their required read APIs remain available to customers.
+        self.assertEqual(self.client.get("/account", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/quotes", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/instruments", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/instruments/XAUUSD", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/orders", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/positions", headers=user_headers).status_code, 200)
+        self.assertEqual(self.client.get("/history", headers=user_headers).status_code, 200)
+
+        # Account administration, diagnostics and non-page operations are not customer APIs.
+        self.assertEqual(self.client.get("/health").status_code, 401)
+        self.assertEqual(self.client.get("/health", headers=user_headers).status_code, 403)
+        self.assertEqual(self.client.get("/accounts", headers=user_headers).status_code, 403)
+        self.assertEqual(self.client.patch("/account", headers=user_headers, json={"leverage": 100}).status_code, 403)
+        self.assertEqual(self.client.post("/account/reset", headers=user_headers, json={}).status_code, 403)
+        self.assertEqual(self.client.delete("/account", headers=user_headers).status_code, 403)
+
+        admin_created = self.client.post("/auth/admin/register", json={
+            "fullName": "Restricted Admin", "email": "restricted-admin@example.test",
+            "password": "secure-password-123",
+            "adminKey": "admin-registration-test-key-at-least-24-chars",
+        })
+        self.assertEqual(admin_created.status_code, 201, admin_created.text)
+        admin_headers = {"Authorization": "Bearer " + admin_created.json()["accessToken"]}
+        self.assertEqual(self.client.get("/health", headers=admin_headers).status_code, 200)
+        self.assertEqual(self.client.get("/accounts", headers=admin_headers).status_code, 200)
+        self.assertEqual(self.client.get("/ready", headers=admin_headers).status_code, 404)
 
     def test_duplicate_email_and_weak_password_are_rejected(self):
         payload = {"fullName": "User One", "email": "same@example.test", "password": "secure-password-123"}
