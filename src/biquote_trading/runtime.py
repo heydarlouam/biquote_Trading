@@ -5,6 +5,7 @@ import logging
 from threading import Event, RLock, Thread, current_thread
 from typing import Any, Callable, Iterable
 
+from .accounts import AccountStatus
 from .catalogue import FXRate, FXRateBook
 from .engine import TradingEngine
 from .market_data import QuoteStore
@@ -81,26 +82,30 @@ class TradingRuntime:
                         and not self.registry.owns_processing_lease(account_engine.account.account_id)
                     ):
                         continue
-                    # Per-symbol pending fills and SL/TP are evaluated by the
-                    # engine on every accepted tick. Account-wide margin/stop-out
-                    # requires a complete, fresh valuation snapshot: never run it
-                    # with a partial quote map or stale prices from another symbol.
+                    # A zero-equity account with pending-only exposure must
+                    # liquidate before the current tick can trigger a pending
+                    # fill. Otherwise the fill could be rejected and remove the
+                    # pending order before the account-wide liquidation check.
+                    positions = account_engine.positions
+                    pending_orders = account_engine.pending_orders
+                    if not positions and pending_orders:
+                        account_engine.evaluate_risk(snapshot)
+                        if account_engine.account.status is AccountStatus.LIQUIDATED:
+                            continue
+
+                    # Per-symbol pending fills and SL/TP are evaluated on every
+                    # accepted tick. After execution, account-wide risk requires
+                    # a stored quote for every open position so liquidation never
+                    # invents an exit price.
                     account_engine.process_quote(quote)
                     positions = account_engine.positions
                     pending_orders = account_engine.pending_orders
-                    # Pending-only accounts still require an account-wide risk
-                    # evaluation: at zero equity every pending order must be
-                    # cancelled even when there is no open position to value.
-                    # For accounts with positions, wait until every position has
-                    # a stored quote so liquidation never invents an exit price.
                     if (positions or pending_orders) and all(
                         snapshot.get(item.position.instrument.symbol) is not None
                         for item in positions
                     ):
                         # Risk valuation and forced liquidation use the last
                         # accepted Bid/Ask even for closed/stale markets.
-                        # New execution remains guarded by freshness/open-state
-                        # checks in orders.py.
                         account_engine.evaluate_risk(snapshot)
                 except Exception:
                     logger.exception(
