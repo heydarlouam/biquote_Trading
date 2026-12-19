@@ -320,7 +320,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         rate = target_engine._rate_for(p.instrument.profit_currency)
         if quote is not None:
             current_price = quote.executable_price(p.side)
-            profit = calculate_position_pnl(p, quote, conversion_rate=rate)
+            profit = calculate_position_pnl(p, quote, conversion_rate=rate, allow_stale=True)
         margin = calculate_margin(p.instrument, p.volume, p.entry_price, p.leverage, conversion_rate=rate)
         return {"id": item.position_id, "symbol": p.instrument.symbol, "side": p.side.value,
                 "volume": str(p.volume), "openPrice": str(p.entry_price), "leverage": p.leverage,

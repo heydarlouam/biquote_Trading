@@ -22,11 +22,11 @@ def calculate_margin(instrument: Instrument, volume, price, leverage: int, *, co
         raise ValueError("leverage must be between 1 and 1000")
     return lots * instrument.contract_size * market_price / Decimal(leverage) * rate
 
-def calculate_position_pnl(position: Position, quote: Quote, *, conversion_rate=Decimal("1")) -> Decimal:
+def calculate_position_pnl(position: Position, quote: Quote, *, conversion_rate=Decimal("1"), allow_stale: bool = False) -> Decimal:
     if quote.symbol != position.instrument.symbol:
         raise ValueError("quote symbol does not match position instrument")
-    # Valuation uses the last accepted Bid/Ask even when a market is closed or
-    # its quote has aged beyond the execution TTL. Execution guards live in orders.py.
+    if (quote.stale or quote.market_state.lower() != "open") and not allow_stale:
+        raise ValueError("quote is stale or market is not open")
     rate = decimal_value(conversion_rate, field="conversion_rate")
     if rate <= ZERO:
         raise ValueError("conversion_rate must be positive")
@@ -48,7 +48,7 @@ def calculate_account_metrics(*, balance, positions, quotes, conversion_rates=No
             raise ValueError(f"missing quote for {symbol}")
         rate = rates.get(position.instrument.profit_currency, Decimal("1"))
         quote = quotes[symbol]
-        floating += calculate_position_pnl(position, quote, conversion_rate=rate)
+        floating += calculate_position_pnl(position, quote, conversion_rate=rate, allow_stale=True)
         used_margin += calculate_margin(
             position.instrument, position.volume, position.entry_price,
             position.leverage, conversion_rate=rate,

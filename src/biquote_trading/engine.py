@@ -364,7 +364,7 @@ class TradingEngine:
                                     opened.position.entry_price, opened.position.leverage)
         rate = self._rate_for(opened.position.instrument.profit_currency)
         # Reuse the canonical P/L function against the actual close-side quote.
-        pnl = calculate_position_pnl(closing_position, quote, conversion_rate=rate)
+        pnl = calculate_position_pnl(closing_position, quote, conversion_rate=rate, allow_stale=force)
         self.account.apply_realized_profit(pnl)
         commission = (opened.commission_remaining if full else
                       (opened.commission_remaining * closed_volume / opened.position.volume).quantize(self.COMMISSION_QUANTUM))

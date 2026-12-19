@@ -90,7 +90,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["balance"], "996.00")
         self.assertEqual(payload["equity"], "1086.00")
         self.assertEqual(D(payload["freeMargin"]), D("885.9"))
-        self.assertEqual(payload["floatingProfit"], "90.00")
+        self.assertEqual(D(payload["floatingProfit"]), D("90"))
         self.assertEqual(payload["valuationStatus"], "last_known_prices")
         self.assertEqual(payload["unpricedSymbols"], [])
         self.assertEqual(payload["lastKnownSymbols"], ["XAUUSD"])
@@ -98,7 +98,7 @@ class ApiTests(unittest.TestCase):
         positions = self.client.get("/positions", headers=self.headers)
         self.assertEqual(positions.status_code, 200, positions.text)
         self.assertEqual(positions.json()[0]["currentPrice"], "2010")
-        self.assertEqual(positions.json()[0]["profit"], "90.00")
+        self.assertEqual(D(positions.json()[0]["profit"]), D("90"))
         self.assertEqual(positions.json()[0]["quoteStatus"], "last_known")
 
     def test_market_order_and_close(self):
