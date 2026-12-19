@@ -152,5 +152,55 @@ class AdminBalanceApiTests(unittest.TestCase):
         self.assertEqual(alias.json()["count"], 1)
 
 
+    def test_balance_history_keeps_multiple_liquidations_and_balance_transitions(self):
+        created = self.create_account()
+        account_id = created["accountId"]
+        engine = self.registry.get_engine_by_id(account_id)
+
+        # Two liquidation cycles with a deposit between them. Liquidation deals
+        # are carried by account_liquidated, not individual position_closed events.
+        engine.account.balance = D("0")
+        engine._emit(
+            "account_liquidated", account_id, reason="stop_out",
+            closed_deals=[{
+                "position_id": "p1", "symbol": "BTCUSD",
+                "realized_profit": "-4.25", "commission": "0.40",
+            }],
+            cancelled_order_ids=[], balance="0",
+            negative_balance_loss="-1.25",
+        )
+        engine._emit("negative_balance_reset", account_id, loss="-1.25")
+        engine.account.balance = D("6")
+        engine._emit("balance_adjusted", account_id, amount="6", operation="credit",
+                     balance="6")
+        engine.account.balance = D("0")
+        engine._emit(
+            "account_liquidated", account_id, reason="stop_out",
+            closed_deals=[{
+                "position_id": "p2", "symbol": "BTCUSD",
+                "realized_profit": "-6.00", "commission": "0.40",
+            }],
+            cancelled_order_ids=[], balance="0",
+            negative_balance_loss="-2.00",
+        )
+        engine._emit("negative_balance_reset", account_id, loss="-2.00")
+
+        response = self.client.get(
+            f"/api/demo/accounts/{account_id}/balance-history",
+            headers=self.admin_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["deposits"], "6")
+        self.assertEqual(payload["realizedProfit"], "-10.25")
+        self.assertEqual(payload["liquidationDeficit"], "3.25")
+        liquidations = [r for r in payload["records"] if r["type"] == "account_liquidated"]
+        self.assertEqual(len(liquidations), 2)
+        self.assertEqual(liquidations[0]["amount"], "-6.00")
+        self.assertEqual(liquidations[0]["balanceAfter"], "0")
+        self.assertEqual(liquidations[1]["amount"], "-4.25")
+        self.assertEqual(payload["currentBalance"], "0")
+
+
 if __name__ == "__main__":
     unittest.main()
