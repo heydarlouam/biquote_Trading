@@ -299,5 +299,31 @@ class SQLitePersistenceTests(unittest.TestCase):
             reopened.close()
 
 
+    def test_admin_audit_events_are_durable_and_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "admin-audit.sqlite3"
+            store = SQLiteStateStore(path)
+            store.record_admin_audit(
+                "account_created", account_id="audit-account", source_ip="192.0.2.10",
+                details={"balance": "0", "leverage": 300},
+            )
+            store.record_admin_audit(
+                "admin_authentication", source_ip="192.0.2.11", outcome="denied",
+            )
+            store.close()
+
+            reopened = SQLiteStateStore(path)
+            events = reopened.load_admin_audit(limit=1)
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["action"], "admin_authentication")
+            self.assertEqual(events[0]["outcome"], "denied")
+            all_events = reopened.load_admin_audit(limit=10)
+            self.assertEqual(all_events[1]["account_id"], "audit-account")
+            self.assertEqual(all_events[1]["details"]["leverage"], 300)
+            with self.assertRaises(ValueError):
+                reopened.load_admin_audit(limit=0)
+            reopened.close()
+
+
 if __name__ == "__main__":
     unittest.main()
