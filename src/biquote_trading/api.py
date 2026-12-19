@@ -61,6 +61,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         from fastapi.middleware.cors import CORSMiddleware
         from fastapi.responses import JSONResponse, Response
         from starlette.routing import Match
+        from starlette.middleware.base import BaseHTTPMiddleware
         from pydantic import BaseModel, ConfigDict, Field, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
@@ -932,53 +933,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 # The peer may have disconnected while the failure was handled.
                 pass
 
-    class RequestBodyLimitMiddleware:
-        """Bound HTTP request bodies, including chunked bodies without Content-Length."""
+    class RequestBodyLimitMiddleware(BaseHTTPMiddleware):
+        """Bound HTTP request bodies, including chunked requests."""
 
-        def __init__(self, app, *, max_body_bytes: int):
-            self.application = app
-            self.max_body_bytes = max_body_bytes
-
-        async def __call__(self, scope, receive, send):
-            if scope["type"] != "http":
-                await self.application(scope, receive, send)
-                return
-
-            chunks = []
-            total = 0
-            while True:
-                message = await receive()
-                if message["type"] == "http.disconnect":
-                    return
-                if message["type"] != "http.request":
-                    continue
-                chunk = message.get("body", b"")
-                total += len(chunk)
-                if total > self.max_body_bytes:
-                    body = b'{"detail":"request_body_too_large"}'
-                    await send({
-                        "type": "http.response.start",
-                        "status": 413,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(body)).encode("ascii")),
-                        ],
-                    })
-                    await send({"type": "http.response.body", "body": body})
-                    return
-                chunks.append(message)
-                if not message.get("more_body", False):
-                    break
-
-            replay = iter(chunks)
-
-            async def receive_buffered():
+        async def dispatch(self, request, call_next):
+            raw_length = request.headers.get("content-length")
+            if raw_length:
                 try:
-                    return next(replay)
-                except StopIteration:
-                    return {"type": "http.disconnect"}
-
-            await self.application(scope, receive_buffered, send)
+                    if int(raw_length) > max_request_body_bytes:
+                        return JSONResponse(status_code=413, content={"detail": "request_body_too_large"})
+                except ValueError:
+                    return JSONResponse(status_code=400, content={"detail": "invalid_content_length"})
+            body = await request.body()
+            if len(body) > max_request_body_bytes:
+                return JSONResponse(status_code=413, content={"detail": "request_body_too_large"})
+            return await call_next(request)
 
     app.add_middleware(
         RequestBodyLimitMiddleware,
