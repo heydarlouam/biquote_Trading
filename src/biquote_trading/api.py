@@ -660,6 +660,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         guarded(lambda: registry.revoke_account(account_id))
+        if auth_service is not None:
+            auth_service.disable_account(account_id)
         audit_admin("account_revoked", request, account_id=account_id)
         return Response(status_code=204)
 
@@ -721,6 +723,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             current_engine = engine.current
             if current_engine is not None:
                 guarded(lambda: registry.revoke_account(current_engine.account.account_id))
+                if auth_service is not None:
+                    auth_service.disable_account(current_engine.account.account_id)
             else:
                 guarded(lambda: registry.delete_account(x_api_key or x_demo_key or ""))
         else:
