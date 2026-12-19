@@ -208,12 +208,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             route_matches = any(
                 route.matches(request.scope)[0] is Match.FULL for route in app.router.routes
             )
-            admin_prefixes = ("/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin")
-            is_admin_route = any(
-                request.url.path == prefix and request.method in {"GET", "POST"}
-                for prefix in admin_prefixes
+            admin_prefixes = (
+                "/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin",
+                "/health", "/api/demo/health", "/ready",
             )
-            is_admin_route = is_admin_route or any(
+            is_admin_route = any(
+                request.url.path == prefix and request.method in {"GET", "POST", "PATCH", "DELETE"}
+                for prefix in admin_prefixes
+            ) or any(
                 request.url.path.startswith(prefix + "/") and request.method in {"GET", "POST", "PATCH", "DELETE"}
                 for prefix in admin_prefixes
             )
@@ -246,17 +248,35 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     "Vary": "Origin",
                 })
             path = request.url.path
+            # Only the web shell and its static assets are unauthenticated.
+            # Every business/API endpoint requires a user or administrator identity.
             is_public_route = (
-                path in {"/", "/assets", "/health", "/api/demo/health", "/ready",
-                         "/instruments", "/api/demo/instruments"}
-                or path.startswith("/assets/")
-                or path.startswith("/instruments/")
-                or path.startswith("/api/demo/instruments/")
+                path in {"/", "/assets"} or path.startswith("/assets/")
             )
             is_auth_route = path in {
                 "/auth/register", "/auth/admin/register", "/auth/login",
-                "/auth/refresh", "/auth/logout", "/auth/me",
+                "/auth/refresh", "/auth/logout",
             }
+            is_identity_route = path == "/auth/me"
+            user_routes = {
+                ("GET", "/quotes"), ("GET", "/api/demo/quotes"),
+                ("GET", "/account"), ("GET", "/api/demo/account"),
+                ("GET", "/instruments"), ("GET", "/api/demo/instruments"),
+                ("GET", "/orders"), ("GET", "/api/demo/orders"),
+                ("POST", "/orders"), ("POST", "/api/demo/orders"),
+                ("GET", "/positions"), ("GET", "/api/demo/positions"),
+                ("POST", "/positions/close-all"), ("POST", "/api/demo/positions/close-all"),
+                ("GET", "/history"), ("GET", "/api/demo/history"),
+                ("POST", "/ws/ticket"), ("POST", "/api/demo/ws/ticket"),
+            }
+            is_user_route = (request.method, path) in user_routes or (
+                request.method in {"GET", "PATCH", "DELETE"}
+                and (path.startswith("/orders/") or path.startswith("/api/demo/orders/"))
+            ) or (
+                request.method in {"PATCH", "POST"}
+                and (path.startswith("/positions/") or path.startswith("/api/demo/positions/"))
+                and not path.endswith("/close-all")
+            )
             if not is_public_route:
                 source_ip = resolve_client_ip(request) or "unknown"
                 category = "auth" if is_auth_route else ("admin" if is_admin_route else "api")
@@ -291,10 +311,30 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             authorization = request.headers.get("authorization", "")
             bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
             identity = auth_service.resolve_access(bearer) if auth_service and bearer else None
-            if is_admin_route:
-                if identity is not None:
-                    request.state.auth_identity = identity
+            if is_identity_route:
+                if identity is None:
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+                request.state.auth_identity = identity
                 return await call_next(request)
+
+            if is_admin_route:
+                if identity is not None and identity.get("role") == "admin":
+                    request.state.auth_identity = identity
+                    return await call_next(request)
+                if identity is not None:
+                    return JSONResponse(status_code=403, content={"detail": "admin_role_required"})
+                legacy_bootstrap_allowed = auth_service is None or not auth_service.has_admins()
+                supplied_admin_key = request.headers.get("X-Admin-Key", "")
+                if legacy_bootstrap_allowed and supplied_admin_key and hmac.compare_digest(supplied_admin_key, admin_key):
+                    return await call_next(request)
+                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+
+            if identity is not None and identity.get("role") == "admin":
+                request.state.auth_identity = identity
+                return await call_next(request)
+            if not is_user_route:
+                status = 403 if identity is not None else 401
+                return JSONResponse(status_code=status, content={"detail": "user_route_not_allowed" if identity else "unauthorized"})
 
             if identity is not None:
                 if identity["role"] != "user" or not identity["accountId"]:
