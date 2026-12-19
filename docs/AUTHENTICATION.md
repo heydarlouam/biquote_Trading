@@ -64,12 +64,25 @@ The same endpoint serves both roles. The returned `user.role` identifies the por
 - Protected API calls use `Authorization: Bearer <accessToken>`.
 - The browser stores the session in `sessionStorage` and refreshes the access token before expiry.
 
+## API access policy
+
+There are no anonymous business/API endpoints. The only unauthenticated API operations are the minimum required to establish or renew a session: customer/admin registration, login, refresh, and logout. `GET /auth/me` requires a valid access token. The web shell and its static assets remain publicly served so the login screen can load; they do not expose trading data.
+
+Customer identities are restricted to the APIs required by the three customer pages:
+
+- Trade: authenticated account summary, quotes, instrument catalogue, and order placement.
+- Positions: authenticated positions/orders reads, order edit/cancel, position SL/TP edit, close-position, and close-all.
+- Trade history: authenticated history reads.
+
+Customer identities cannot call account maintenance, account creation/deletion, balance adjustment, settings, reset/reactivation, admin audit, health, readiness, or other non-customer routes. These operations and diagnostic endpoints require an administrator identity. Role enforcement is performed in backend middleware, not only by hiding frontend navigation. Legacy account API keys are also restricted to the customer route allowlist.
+
+The administrator workspace retains the Admin console, Account settings, Test center, and API explorer. Administrator identities cannot use customer account-bound routes.
+
 ## Other endpoints
 
-- `GET /auth/me`: return the current identity.
+- `GET /auth/me`: return the current identity; requires a valid access token.
 - `POST /auth/logout`: revoke the refresh session.
-- Customer trading routes resolve the customer identity to its linked account.
-- Administrator routes require an administrator identity.
+- `GET /health` and `GET /ready`: administrator-only diagnostics.
 
 Authentication endpoints are rate-limited to 10 requests per source IP per minute using the existing process-local limiter.
 
