@@ -463,5 +463,53 @@ class RuntimeTests(unittest.TestCase):
             store.close()
 
 
+    def test_zero_equity_pending_only_account_is_liquidated_by_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "pending-only-liquidation.sqlite3")
+            registry = AccountRegistry(
+                store, pepper="pending-only-runtime-pepper-32-characters"
+            )
+            created = registry.create_account(balance="0")
+            engine = registry.get_engine(created.account_key)
+            instrument = Instrument(
+                "XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2
+            )
+            initial = Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
+            pending = engine.place_order(
+                OrderRequest(instrument, Side.BUY, OrderType.LIMIT, D("0.1"), D("1900")),
+                {"XAUUSD": initial},
+            )
+            self.assertEqual(len(engine.positions), 0)
+            self.assertEqual(len(engine.pending_orders), 1)
+
+            quote_store = QuoteStore()
+            quote_store.update(initial)
+            connection = FakeConnection()
+            runtime = TradingRuntime(
+                registry, ["XAUUSD"], quote_store=quote_store,
+                connection_factory=lambda _url: connection,
+                backfill=lambda _symbol, _since: (),
+            )
+            runtime.start()
+            connection.emit("ReceiveTick", [{
+                "symbol": "XAUUSD", "bid": "2000", "ask": "2001", "mid": "2000.5",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "marketState": "open", "stale": False,
+            }])
+
+            self.assertEqual(engine.account.status.value, "LIQUIDATED")
+            self.assertEqual(engine.pending_orders, ())
+            self.assertEqual(engine.positions, ())
+            liquidation_events = [
+                event for event in engine.events if event.event_type == "account_liquidated"
+            ]
+            self.assertEqual(len(liquidation_events), 1)
+            self.assertEqual(
+                liquidation_events[0].payload["cancelled_order_ids"], [pending.order_id]
+            )
+            runtime.stop()
+            store.close()
+
+
 if __name__ == "__main__":
     unittest.main()
