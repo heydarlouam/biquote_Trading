@@ -214,7 +214,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 for prefix in admin_prefixes
             )
             is_admin_route = is_admin_route or any(
-                request.url.path.startswith(prefix + "/") and request.method in {"GET", "POST", "DELETE"}
+                request.url.path.startswith(prefix + "/") and request.method in {"GET", "POST", "PATCH", "DELETE"}
                 for prefix in admin_prefixes
             )
             if request.method == "OPTIONS":
@@ -635,6 +635,28 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         ))
         audit_admin("balance_adjusted", request, account_id=account_id, details={
             "operation": body.operation, "amount": str(body.amount),
+        })
+        return account_out(target_engine)
+
+    @app.patch("/api/demo/accounts/{account_id}/settings", dependencies=[Depends(admin_authenticated)])
+    @app.patch("/accounts/{account_id}/settings", dependencies=[Depends(admin_authenticated)])
+    def update_admin_account_settings(account_id: str, body: UpdateAccountBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        target_engine = guarded(lambda: registry.get_engine_by_id(account_id))
+        current = target_engine.account.settings
+        settings = guarded(lambda: AccountSettings(
+            current.leverage if body.leverage is None else body.leverage,
+            current.stop_out_level if body.stop_out_level is None else decimal_value(body.stop_out_level, field="stop_out_level"),
+            current.margin_call_level if body.margin_call_level is None else decimal_value(body.margin_call_level, field="margin_call_level"),
+            body.name if "name" in body.model_fields_set else current.name,
+        ))
+        guarded(lambda: target_engine.update_settings(settings, quote_snapshot()))
+        audit_admin("account_settings_updated", request, account_id=account_id, details={
+            "leverage": settings.leverage,
+            "stopOutLevel": str(settings.stop_out_level),
+            "marginCallLevel": str(settings.margin_call_level),
+            "nameChanged": "name" in body.model_fields_set,
         })
         return account_out(target_engine)
 
