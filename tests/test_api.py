@@ -39,6 +39,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/account").status_code, 401)
         self.assertEqual(self.client.get("/account", headers=self.headers).status_code, 200)
 
+    def test_unknown_routes_return_404_without_account_authentication(self):
+        for path in ("/this-route-does-not-exist", "/accounts/not-an-account/extra", "/admin/not-a-real-endpoint"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404, response.text)
+
+    def test_known_route_with_unsupported_method_returns_405_without_authentication(self):
+        response = self.client.put("/account")
+        self.assertEqual(response.status_code, 405, response.text)
+
     def test_quotes_endpoint_requires_auth_and_returns_quote_snapshot(self):
         denied = self.client.get("/quotes")
         self.assertEqual(denied.status_code, 401)
