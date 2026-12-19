@@ -188,5 +188,16 @@ class AuthService:
             self.db.execute("UPDATE auth_sessions SET revoked=1 WHERE refresh_hash=?",
                             (self._token_hash(refresh_token),))
 
+    def disable_account(self, account_id: str):
+        self.db.execute(
+            "UPDATE auth_users SET disabled=1 WHERE account_id=?",
+            (account_id,),
+        )
+        self.db.execute(
+            "UPDATE auth_sessions SET revoked=1 WHERE user_id IN "
+            "(SELECT id FROM auth_users WHERE account_id=?)",
+            (account_id,),
+        )
+
     def close(self):
         self.db.close()
