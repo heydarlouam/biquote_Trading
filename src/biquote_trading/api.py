@@ -947,7 +947,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             self.max_body_bytes = max_body_bytes
 
         async def __call__(self, scope, receive, send):
-            if scope["type"] != "http":
+            if scope["type"] != "http" or scope.get("method") in {"GET", "HEAD", "OPTIONS"}:
                 await self.application(scope, receive, send)
                 return
 
@@ -983,8 +983,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 try:
                     return next(replay)
                 except StopIteration:
-                    # Preserve the server's real disconnect lifecycle for streaming responses.
-                    return await receive()
+                    return {"type": "http.request", "body": b"", "more_body": False}
 
             await self.application(scope, receive_buffered, send)
 
