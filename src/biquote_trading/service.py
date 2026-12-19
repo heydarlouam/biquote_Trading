@@ -137,7 +137,7 @@ def create_service(
             store,
             pepper=pepper,
             conversion_rates=fx_rates,
-            default_balance=env.get("TRADING_DEFAULT_BALANCE", "10000"),
+            default_balance=env.get("TRADING_DEFAULT_BALANCE", "0"),
             max_balance=env.get("TRADING_MAX_BALANCE", "10000000"),
         )
         quotes = QuoteStore(
