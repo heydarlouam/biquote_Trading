@@ -419,6 +419,34 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(created["account"]["balance"], "1200")
 
 
+    def test_admin_can_update_settings_for_selected_account_only(self):
+        selected = self.create_account("Selected settings")
+        other = self.create_account("Other settings")
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        selected_user = {"X-API-Key": selected["accountKey"]}
+        other_user = {"X-API-Key": other["accountKey"]}
+
+        denied = self.client.patch(
+            f"/accounts/{selected['accountId']}/settings",
+            headers=selected_user,
+            json={"leverage": 150},
+        )
+        self.assertEqual(denied.status_code, 401)
+
+        updated = self.client.patch(
+            f"/accounts/{selected['accountId']}/settings",
+            headers=admin,
+            json={"leverage": 150, "stopOutLevel": "25", "marginCallLevel": "40", "name": "Selected updated"},
+        )
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(updated.json()["leverage"], 150)
+        self.assertEqual(updated.json()["stopOutLevel"], "25")
+        self.assertEqual(updated.json()["marginCallLevel"], "40")
+        self.assertEqual(updated.json()["name"], "Selected updated")
+        self.assertEqual(self.client.get("/account", headers=selected_user).json()["leverage"], 150)
+        self.assertEqual(self.client.get("/account", headers=other_user).json()["leverage"], 300)
+        self.assertEqual(self.client.get("/account", headers=other_user).json()["name"], "Other settings")
+
     def test_admin_can_credit_and_debit_balance_by_account_id(self):
         account = self.create_account("Balance adjustment")
         admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
