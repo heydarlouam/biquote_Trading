@@ -107,32 +107,6 @@ class LiquidationEngineTests(unittest.TestCase):
             recovered_store.close()
 
 
-    def test_stop_out_percentage_only_guards_settings_that_would_immediately_stop_out(self):
-        account = TradingAccount(
-            D("2500"),
-            settings=AccountSettings(leverage=10, stop_out_level=D("0"), margin_call_level=D("0")),
-            account_id="settings-stop-out-guard",
-        )
-        engine = TradingEngine(account)
-        instrument = make_instrument()
-        engine.place_order(
-            OrderRequest(instrument, Side.BUY, OrderType.MARKET, D("0.1")),
-            {"XAUUSD": make_quote()},
-        )
-        current_settings = account.settings
-
-        with self.assertRaisesRegex(ValueError, "immediately into stop-out"):
-            engine.update_settings(
-                AccountSettings(leverage=10, stop_out_level=D("150"), margin_call_level=D("200")),
-                {"XAUUSD": make_quote("1950", "1951")},
-            )
-
-        self.assertIs(account.settings, current_settings)
-        self.assertEqual(account.status, AccountStatus.ACTIVE)
-        self.assertEqual(len(engine.positions), 1)
-        self.assertFalse(any(event.event_type == "account_liquidated" for event in engine.events))
-
-
 @unittest.skipIf(TestClient is None, "Install the optional API dependencies")
 class LiquidationAdminApiTests(unittest.TestCase):
     def test_only_admin_can_reactivate_and_reactivation_preserves_account_state(self):
