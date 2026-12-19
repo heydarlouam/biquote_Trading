@@ -667,7 +667,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         withdrawals = Decimal("0")
         commissions = Decimal("0")
         realized_profit = Decimal("0")
-        running_balance = None
+        running_balance = initial_balance
         for event in target.events:
             payload = dict(event.payload)
             kind = event.event_type
