@@ -666,33 +666,44 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         withdrawals = Decimal("0")
         commissions = Decimal("0")
         realized_profit = Decimal("0")
+        running_balance = None
         for event in target.events:
             payload = dict(event.payload)
             kind = event.event_type
             if kind == "account_created":
                 initial_balance = Decimal(str(payload.get("initial_balance", payload.get("balance", "0"))))
+                running_balance = initial_balance
             elif kind == "account_reset":
                 initial_balance = Decimal(str(payload.get("balance", "0")))
                 deposits = withdrawals = commissions = realized_profit = Decimal("0")
+                running_balance = initial_balance
             elif kind == "balance_adjusted":
                 amount = Decimal(str(payload.get("amount", "0")))
                 if payload.get("operation") == "credit":
                     deposits += amount
+                    running_balance = (running_balance + amount) if running_balance is not None else None
                 elif payload.get("operation") == "debit":
                     withdrawals += amount
+                    running_balance = (running_balance - amount) if running_balance is not None else None
             elif kind == "position_opened":
-                commissions += Decimal(str(payload.get("commission", "0")))
+                commission = Decimal(str(payload.get("commission", "0")))
+                commissions += commission
+                running_balance = (running_balance - commission) if running_balance is not None else None
             elif kind == "position_closed":
-                realized_profit += Decimal(str(payload.get("profit", "0")))
+                profit = Decimal(str(payload.get("profit", "0")))
+                realized_profit += profit
+                running_balance = (running_balance + profit) if running_balance is not None else None
+            if payload.get("balance") is not None:
+                running_balance = Decimal(str(payload["balance"]))
             records.append({
                 "sequence": event.sequence,
                 "type": kind,
                 "occurredAt": event.occurred_at.isoformat(),
                 "aggregateId": event.aggregate_id,
-                "amount": payload.get("amount", payload.get("commission", payload.get("profit"))),
+                "amount": payload.get("amount", payload.get("initial_balance", payload.get("commission", payload.get("profit")))),
                 "operation": payload.get("operation"),
                 "symbol": payload.get("symbol"),
-                "balance": payload.get("balance"),
+                "balance": str(running_balance) if running_balance is not None else None,
                 "payload": payload,
             })
         return {
