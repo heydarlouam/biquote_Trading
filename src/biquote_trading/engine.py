@@ -486,10 +486,10 @@ class TradingEngine:
         with self._lock:
             self._latest_quotes.update(quotes)
             metrics = self.snapshot(self._latest_quotes)
-            if metrics.equity <= ZERO and (self._positions or self._pending):
-                self._liquidate(self._latest_quotes)
-                return
             if metrics.margin_level is None:
+                if metrics.equity <= ZERO and (self._positions or self._pending):
+                    self._liquidate(self._latest_quotes)
+                    return
                 if self._margin_call_active:
                     self._margin_call_active = False
                     self._persist_snapshot()
@@ -502,6 +502,11 @@ class TradingEngine:
             elif level > self.account.settings.margin_call_level and self._margin_call_active:
                 self._margin_call_active = False
                 self._persist_snapshot()
+            # Margin-call notification is evaluated first; equity is the only
+            # liquidation boundary. Stop-out percentages never close early.
+            if metrics.equity <= ZERO and (self._positions or self._pending):
+                self._liquidate(self._latest_quotes)
+                return
             # State-changing risk actions above are durably recorded by _emit.
             # No-op risk evaluations must not write snapshots on every market tick.
 
@@ -578,8 +583,8 @@ class TradingEngine:
                 balance=self.account.balance, positions=adjusted, quotes=quotes,
                 conversion_rates=rates,
             )
-            if metrics.margin_level is not None and metrics.margin_level <= settings.stop_out_level:
-                raise ValueError("settings would place the account immediately into stop-out")
+            if metrics.equity <= ZERO:
+                raise ValueError("settings cannot be changed while account equity is at or below zero")
             self.account.update_settings(settings)
             for position_id, opened in tuple(self._positions.items()):
                 adjusted_position = Position(opened.position.instrument, opened.position.side,
