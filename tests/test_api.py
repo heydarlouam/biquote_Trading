@@ -570,5 +570,86 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/account", headers=headers_b).status_code, 200)
 
 
+
+@unittest.skipIf(TestClient is None, "Install the optional API dependencies")
+class EmailPasswordAuthTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = SQLiteStateStore(Path(self.temp.name) / "auth.sqlite3")
+        self.registry = AccountRegistry(
+            self.store, pepper="email-auth-test-pepper-at-least-32-characters",
+        )
+        instrument = Instrument("XAUUSD", D("100"), "USD", D("0.01"), D("0.01"), D("1000"), 2)
+        catalogue = InstrumentCatalogue([InstrumentMetadata(instrument, "broker", True, 300)])
+        quotes = QuoteStore()
+        quotes.update(Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)))
+        self.client = TestClient(create_app(
+            None, quotes, catalogue, registry=self.registry,
+            admin_key="admin-registration-test-key-at-least-24-chars",
+        ))
+
+    def tearDown(self):
+        self.store.close()
+        self.temp.cleanup()
+
+    def test_user_register_login_refresh_and_role_isolation(self):
+        registered = self.client.post("/auth/register", json={
+            "fullName": "Test User", "email": "user@example.test", "password": "secure-password-123",
+        })
+        self.assertEqual(registered.status_code, 201, registered.text)
+        session = registered.json()
+        self.assertEqual(session["user"]["role"], "user")
+        headers = {"Authorization": "Bearer " + session["accessToken"]}
+        self.assertEqual(self.client.get("/account", headers=headers).status_code, 200)
+        self.assertEqual(self.client.get("/accounts", headers=headers).status_code, 401)
+
+        refreshed = self.client.post("/auth/refresh", json={"refreshToken": session["refreshToken"]})
+        self.assertEqual(refreshed.status_code, 200, refreshed.text)
+        self.assertNotEqual(refreshed.json()["refreshToken"], session["refreshToken"])
+        self.assertEqual(self.client.post("/auth/refresh", json={
+            "refreshToken": session["refreshToken"],
+        }).status_code, 401)
+        self.assertEqual(self.client.get("/account", headers=headers).status_code, 401)
+        login = self.client.post("/auth/login", json={
+            "email": "USER@example.test", "password": "secure-password-123",
+        })
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertEqual(login.json()["user"]["accountId"], session["user"]["accountId"])
+
+    def test_admin_registration_requires_master_key_and_login_does_not(self):
+        denied = self.client.post("/auth/admin/register", json={
+            "fullName": "Test Admin", "email": "admin@example.test",
+            "password": "secure-password-123", "adminKey": "wrong-key",
+        })
+        self.assertEqual(denied.status_code, 401)
+        created = self.client.post("/auth/admin/register", json={
+            "fullName": "Test Admin", "email": "admin@example.test",
+            "password": "secure-password-123",
+            "adminKey": "admin-registration-test-key-at-least-24-chars",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        session = created.json()
+        self.assertEqual(session["user"]["role"], "admin")
+        admin_headers = {"Authorization": "Bearer " + session["accessToken"]}
+        self.assertEqual(self.client.get("/accounts", headers=admin_headers).status_code, 200)
+        self.assertEqual(self.client.get("/account", headers=admin_headers).status_code, 403)
+
+        login = self.client.post("/auth/login", json={
+            "email": "admin@example.test", "password": "secure-password-123",
+        })
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertEqual(login.json()["user"]["role"], "admin")
+
+    def test_duplicate_email_and_weak_password_are_rejected(self):
+        payload = {"fullName": "User One", "email": "same@example.test", "password": "secure-password-123"}
+        self.assertEqual(self.client.post("/auth/register", json=payload).status_code, 201)
+        duplicate = self.client.post("/auth/register", json=payload)
+        self.assertEqual(duplicate.status_code, 409)
+        weak = self.client.post("/auth/register", json={
+            "fullName": "Weak User", "email": "weak@example.test", "password": "short",
+        })
+        self.assertEqual(weak.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()
