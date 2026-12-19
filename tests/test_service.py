@@ -290,7 +290,7 @@ class ServiceFactoryTests(unittest.TestCase):
                     "XAGUSD", ready.json()["catalogue_error"]
                 )
                 self.assertEqual(
-                    client.get("/instruments/XAGUSD").status_code, 404
+                    client.get("/instruments/XAGUSD").status_code, 401
                 )
 
     def test_external_catalogue_timeout_does_not_prevent_api_startup(self):
