@@ -201,6 +201,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         )
 
     auth_service = AuthService(registry.store.path, admin_key) if registry is not None else None
+    if auth_service is not None:
+        app.add_event_handler("shutdown", auth_service.close)
 
     if registry is not None:
         @app.middleware("http")
