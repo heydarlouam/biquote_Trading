@@ -23,7 +23,8 @@ Set:
 - `BIQUOTE_HISTORY_RETRY_SECONDS` and `BIQUOTE_HISTORY_RETRY_MAX_SECONDS`: initial and capped delay for retrying failed history backfills (defaults 5 and 60 seconds).
 - `BIQUOTE_CONNECT_RETRY_SECONDS`: delay between retries when the initial SignalR connection attempt fails (default 5 seconds).
 - `BIQUOTE_CATALOGUE_RETRY_SECONDS` and `BIQUOTE_CATALOGUE_MAX_RETRY_SECONDS`: initial and capped exponential retry delay for instrument metadata refresh (defaults 5 and 60 seconds).
-- `QUOTE_STALE_AFTER_SECONDS`: quote freshness limit and maximum history replay age.
+- `QUOTE_STALE_AFTER_SECONDS`: live quote freshness limit.
+- `BIQUOTE_HISTORY_MAX_AGE_SECONDS`: maximum age accepted from REST history backfill (default 300 seconds); this does not relax the live quote freshness limit.
 - `BIQUOTE_FX_SYMBOLS`: actual additional symbols needed to convert non-USD profit currencies to USD. Direct, inverse and triangulated paths are supported. A tradeable symbol can itself supply an FX edge.
 - `TRADING_CORS_ORIGINS`: exact browser origins, comma-separated, without paths or trailing slashes. Leave empty to disable cross-origin browser API access and reject all browser-origin WebSocket connections; browser clients need their exact origin allowlisted even when the terminal is same-origin.
 - `TRADING_RATE_LIMIT_REQUESTS`, `TRADING_ADMIN_RATE_LIMIT_REQUESTS` and `TRADING_RATE_LIMIT_WINDOW_SECONDS`: per-source-IP limits for private API and admin requests (defaults 300, 60 and 60 seconds).
