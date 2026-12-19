@@ -152,6 +152,51 @@ class AdminBalanceApiTests(unittest.TestCase):
         self.assertEqual(alias.json()["count"], 1)
 
 
+    def test_balance_history_reconciles_real_trade_and_entry_commission_once(self):
+        created = self.create_account()
+        account_id = created["accountId"]
+        user_headers = {"X-Demo-Key": created["accountKey"]}
+
+        opened = self.client.post(
+            "/api/demo/orders",
+            headers=user_headers,
+            json={"symbol": "XAUUSD", "side": "buy", "volume": "0.01"},
+        )
+        self.assertEqual(opened.status_code, 201, opened.text)
+        position_id = opened.json()["position"]["id"]
+        # 0.01 lot × $40/lot = $0.40, deducted on entry.
+        self.assertEqual(opened.json()["account"]["balance"], "999.60")
+
+        self.quotes.update(Quote(
+            "XAUUSD", D("2010"), D("2011"), datetime.now(timezone.utc)
+        ))
+        closed = self.client.post(
+            f"/api/demo/positions/{position_id}/close",
+            headers=user_headers,
+            json={},
+        )
+        self.assertEqual(closed.status_code, 200, closed.text)
+        self.assertEqual(closed.json()["account"]["balance"], "1008.60")
+
+        response = self.client.get(
+            f"/api/demo/accounts/{account_id}/balance-history",
+            headers=self.admin_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        ledger = response.json()
+        self.assertEqual(ledger["initialBalance"], "1000")
+        self.assertEqual(ledger["commissions"], "0.40")
+        self.assertEqual(ledger["realizedProfit"], "9.00")
+        self.assertEqual(ledger["currentBalance"], "1008.60")
+        self.assertEqual(len(ledger["records"]), 2)
+
+        close_record = next(item for item in ledger["records"] if item["type"] == "position_closed")
+        self.assertEqual(close_record["amount"], "9.00")
+        self.assertEqual(close_record["netProfit"], "8.60")
+        self.assertEqual(close_record["commission"], "0.40")
+        self.assertEqual(close_record["balanceBefore"], "999.60")
+        self.assertEqual(close_record["balanceAfter"], "1008.60")
+
     def test_balance_history_keeps_multiple_liquidations_and_balance_transitions(self):
         created = self.create_account()
         account_id = created["accountId"]
