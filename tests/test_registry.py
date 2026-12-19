@@ -16,6 +16,17 @@ PEPPER = "local-registry-test-pepper-with-at-least-32-bytes"
 
 
 class AccountRegistryTests(unittest.TestCase):
+    def test_new_account_defaults_to_zero_balance_and_300_leverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStateStore(Path(directory) / "defaults.sqlite3")
+            registry = AccountRegistry(store, pepper=PEPPER)
+            created = registry.create_account()
+            engine = registry.get_engine(created.account_key)
+            self.assertEqual(created.balance, D("0"))
+            self.assertEqual(engine.account.balance, D("0"))
+            self.assertEqual(engine.account.settings.leverage, 300)
+            store.close()
+
     def test_create_resolve_restart_and_revoke_account_key(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "registry.sqlite3"
