@@ -299,6 +299,20 @@ class SQLitePersistenceTests(unittest.TestCase):
             reopened.close()
 
 
+    def test_live_store_can_create_integrity_checked_online_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = SQLiteStateStore(root / "live.sqlite3")
+            engine = TradingEngine(TradingAccount(D("1000"), account_id="backup-account"), store=store)
+            engine.place_order(request(), {"XAUUSD": quote()})
+            destination = store.backup_to(root / "backups" / "snapshot.sqlite3")
+            self.assertTrue(destination.is_file())
+            backup = SQLiteStateStore(destination)
+            self.assertEqual(len(backup.list_account_ids()), 1)
+            self.assertEqual(backup.latest_event_sequence("backup-account"), 1)
+            backup.close()
+            store.close()
+
     def test_admin_audit_events_are_durable_and_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "admin-audit.sqlite3"
