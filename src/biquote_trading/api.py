@@ -251,7 +251,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 path in {"/", "/assets", "/health", "/api/demo/health", "/ready",
                          "/instruments", "/api/demo/instruments",
                          "/auth/register", "/auth/admin/register", "/auth/login",
-                         "/auth/refresh", "/auth/logout"}
+                         "/auth/refresh", "/auth/logout", "/auth/me"}
                 or path.startswith("/assets/")
                 or path.startswith("/instruments/")
                 or path.startswith("/api/demo/instruments/")
