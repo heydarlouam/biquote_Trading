@@ -81,6 +81,8 @@ class AccountRegistry:
                 raise AccountLimitError(str(exc)) from exc
             raise
         self._engines[account.account_id] = engine
+        # Persist the original funding amount as the first immutable financial event.
+        engine._emit("account_created", account.account_id, initial_balance=str(initial), balance=str(initial), currency=currency)
         return CreatedAccount(account.account_id, raw_key, name, currency, initial)
 
     def touch_account(self, account_id: str) -> None:
