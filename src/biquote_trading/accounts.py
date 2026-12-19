@@ -65,9 +65,7 @@ class TradingAccount:
         if not self.account_id:
             raise ValueError("account_id is required")
 
-    def update_settings(self, settings: AccountSettings, *, current_margin_level: Decimal | None = None) -> None:
-        if current_margin_level is not None and current_margin_level < settings.stop_out_level:
-            raise ValueError("settings would place the account immediately into stop-out")
+    def update_settings(self, settings: AccountSettings) -> None:
         self.settings = settings
         self.version += 1
 
