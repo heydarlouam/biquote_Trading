@@ -111,13 +111,13 @@ class ServiceFactoryTests(unittest.TestCase):
             self.assertEqual(runtime.kwargs["backfill"].timeout, 3.5)
             self.assertEqual(runtime.kwargs["backfill"].max_age_seconds, 300)
             with TestClient(app) as client:
-                self.assertEqual(client.get("/health").status_code, 200)
+                self.assertEqual(client.get("/health", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"}).status_code, 200)
                 self.assertTrue(runtime.started)
-                self.assertEqual(client.get("/ready").status_code, 503)
+                self.assertEqual(client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"}).status_code, 503)
                 app.state.trading_quotes.update(
                     Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
                 )
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 200)
                 self.assertEqual(ready.json()["status"], "ready")
             self.assertTrue(runtime.stopped)
@@ -158,7 +158,7 @@ class ServiceFactoryTests(unittest.TestCase):
                         datetime.now(timezone.utc), market_state="closed", stale=True,
                     )
                 )
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 200, ready.text)
                 self.assertEqual(ready.json()["missing_or_stale_symbols"], [])
 
@@ -200,7 +200,7 @@ class ServiceFactoryTests(unittest.TestCase):
                 app.state.trading_quotes.update(
                     Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc))
                 )
-                waiting = client.get("/ready")
+                waiting = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(waiting.status_code, 503)
                 self.assertTrue(waiting.json()["feed_connected"])
                 self.assertFalse(waiting.json()["subscription_confirmed"])
@@ -209,7 +209,7 @@ class ServiceFactoryTests(unittest.TestCase):
                 )
 
                 runtime.client.subscription_confirmed = True
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 200)
                 self.assertTrue(ready.json()["subscription_confirmed"])
                 self.assertEqual(
@@ -246,7 +246,7 @@ class ServiceFactoryTests(unittest.TestCase):
                 app.state.trading_runtime.kwargs["backfill_retry_max_seconds"], 12
             )
             with TestClient(app) as client:
-                self.assertEqual(client.get("/health").status_code, 200)
+                self.assertEqual(client.get("/health", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"}).status_code, 200)
 
     def test_ready_rejects_incomplete_configured_instrument_catalogue(self):
         class IncompleteProvider:
@@ -270,13 +270,13 @@ class ServiceFactoryTests(unittest.TestCase):
                 )
 
                 deadline = time.monotonic() + 2
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 while (
                     ready.json().get("catalogue_error") is None
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.01)
-                    ready = client.get("/ready")
+                    ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
 
                 self.assertEqual(ready.status_code, 503)
                 self.assertFalse(ready.json()["catalogue_loaded"])
@@ -305,8 +305,8 @@ class ServiceFactoryTests(unittest.TestCase):
                 runtime_factory=RuntimeStub,
             )
             with TestClient(app) as client:
-                self.assertEqual(client.get("/health").status_code, 200)
-                ready = client.get("/ready")
+                self.assertEqual(client.get("/health", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"}).status_code, 200)
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 503)
                 self.assertFalse(ready.json()["catalogue_loaded"])
             self.assertEqual(app.state.trading_catalogue.list(), ())
@@ -400,14 +400,14 @@ class ServiceFactoryTests(unittest.TestCase):
                     Quote("USDJPY", D("150"), D("150.01"), now)
                 )
 
-                waiting = client.get("/ready")
+                waiting = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(waiting.status_code, 503)
                 self.assertEqual(waiting.json()["missing_fx_currencies"], ["JPY"])
 
                 app.state.trading_registry.conversion_rates.update(
                     FXRate("USD", "JPY", D("150"), now)
                 )
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 200)
                 self.assertEqual(ready.json()["missing_fx_currencies"], [])
 
@@ -431,13 +431,13 @@ class ServiceFactoryTests(unittest.TestCase):
             )
             with TestClient(app) as client:
                 deadline = time.monotonic() + 2
-                ready = client.get("/ready")
+                ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 while (
                     ready.json().get("catalogue_error") is None
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.01)
-                    ready = client.get("/ready")
+                    ready = client.get("/ready", headers={"X-Admin-Key": "admin-secret-key-at-least-24-characters"})
                 self.assertEqual(ready.status_code, 503)
                 self.assertFalse(ready.json()["catalogue_loaded"])
                 self.assertIn("BIQUOTE_FX_SYMBOLS", ready.json()["catalogue_error"])
