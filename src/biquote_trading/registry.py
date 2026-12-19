@@ -59,7 +59,7 @@ class AccountRegistry:
         return hmac.new(self._pepper, key.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def create_account(self, *, balance: Decimal | str | None = None, leverage: int = 300,
-                       stop_out_level: Decimal | str = "50", margin_call_level: Decimal | str = "100",
+                       stop_out_level: Decimal | str = "0", margin_call_level: Decimal | str = "0",
                        name: str | None = None, currency: str = "USD",
                        client_ip: str | None = None) -> CreatedAccount:
         initial = self.default_balance if balance is None else decimal_value(balance, field="balance")
