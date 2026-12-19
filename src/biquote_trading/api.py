@@ -15,6 +15,7 @@ from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
+from .auth import AuthError, AuthService
 from .accounts import AccountSettings
 from .catalogue import InstrumentCatalogue
 from .domain import Side, decimal_value
@@ -104,6 +105,24 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class StrictBody(BaseModel):
         model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
+    class AuthRegisterBody(StrictBody):
+        email: StrictStr
+        full_name: StrictStr = Field(alias="fullName")
+        password: StrictStr
+
+    class AdminRegisterBody(AuthRegisterBody):
+        admin_key: StrictStr = Field(alias="adminKey")
+
+    class AuthLoginBody(StrictBody):
+        email: StrictStr
+        password: StrictStr
+
+    class AuthRefreshBody(StrictBody):
+        refresh_token: StrictStr = Field(alias="refreshToken")
+
+    class AuthLogoutBody(StrictBody):
+        refresh_token: StrictStr | None = Field(default=None, alias="refreshToken")
+
     class CreateAccountBody(StrictBody):
         balance: StrictStr | Decimal | None = None
         leverage: int = 300
@@ -180,6 +199,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             ],
         )
 
+    auth_service = AuthService(registry.store.path, admin_key) if registry is not None else None
+
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
@@ -228,7 +249,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             path = request.url.path
             is_public_route = (
                 path in {"/", "/assets", "/health", "/api/demo/health", "/ready",
-                         "/instruments", "/api/demo/instruments"}
+                         "/instruments", "/api/demo/instruments",
+                         "/auth/register", "/auth/admin/register", "/auth/login",
+                         "/auth/refresh", "/auth/logout"}
                 or path.startswith("/assets/")
                 or path.startswith("/instruments/")
                 or path.startswith("/api/demo/instruments/")
@@ -259,13 +282,33 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                                 values.pop(0)
                             if not values:
                                 rate_buckets.pop(stale_key, None)
-            if not route_matches or is_public_route or is_admin_route:
+            if not route_matches or is_public_route:
                 return await call_next(request)
-            key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
-            try:
-                current_engine = registry.get_engine(key or "")
-            except (KeyError, RuntimeError):
-                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+
+            authorization = request.headers.get("authorization", "")
+            bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+            identity = auth_service.resolve_access(bearer) if auth_service and bearer else None
+            if is_admin_route:
+                if identity is not None:
+                    request.state.auth_identity = identity
+                return await call_next(request)
+
+            if identity is not None:
+                if identity["role"] != "user" or not identity["accountId"]:
+                    return JSONResponse(status_code=403, content={"detail": "user_role_required"})
+                try:
+                    current_engine = registry.get_engine_by_id(identity["accountId"])
+                except (KeyError, RuntimeError):
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+            else:
+                if bearer:
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+                key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
+                try:
+                    current_engine = registry.get_engine(key or "")
+                except (KeyError, RuntimeError):
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+            request.state.auth_identity = identity
             token = engine.bind_token(current_engine)
             try:
                 return await call_next(request)
@@ -287,6 +330,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         request: Request,
         x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
     ):
+        identity = getattr(request.state, "auth_identity", None)
+        if identity is not None and identity.get("role") == "admin":
+            return
         if registry is None or not x_admin_key or not hmac.compare_digest(x_admin_key, admin_key):
             audit_admin("admin_authentication", request, outcome="denied")
             raise HTTPException(status_code=401, detail="unauthorized")
@@ -446,6 +492,72 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             "pendingOrders": len(target_engine.pending_orders),
             "createdAt": a.created_at,
         }
+
+    @app.post("/auth/register", status_code=201)
+    def register_user(body: AuthRegisterBody, request: Request):
+        if registry is None or auth_service is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        created = guarded(lambda: registry.create_account(
+            name=body.full_name, client_ip=resolve_client_ip(request),
+        ))
+        try:
+            session = auth_service.register_user(body.email, body.full_name, body.password, created.account_id)
+        except AuthError as exc:
+            registry.revoke_account(created.account_id)
+            status = 409 if str(exc) == "email_already_registered" else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        audit_admin("user_registered", request, account_id=created.account_id)
+        return session
+
+    @app.post("/auth/admin/register", status_code=201)
+    def register_admin(body: AdminRegisterBody, request: Request):
+        if auth_service is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            session = auth_service.register_admin(body.email, body.full_name, body.password, body.admin_key)
+        except AuthError as exc:
+            status = 409 if str(exc) == "email_already_registered" else 400
+            if str(exc) == "invalid_admin_registration_key":
+                status = 401
+            audit_admin("admin_registration", request, outcome="denied")
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        audit_admin("admin_registered", request)
+        return session
+
+    @app.post("/auth/login")
+    def login(body: AuthLoginBody):
+        if auth_service is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            return auth_service.login(body.email, body.password)
+        except AuthError as exc:
+            raise HTTPException(status_code=401, detail="invalid_email_or_password") from exc
+
+    @app.post("/auth/refresh")
+    def refresh_session(body: AuthRefreshBody):
+        if auth_service is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            return auth_service.refresh(body.refresh_token)
+        except AuthError as exc:
+            raise HTTPException(status_code=401, detail="invalid_or_expired_refresh_token") from exc
+
+    @app.post("/auth/logout")
+    def logout_session(body: AuthLogoutBody):
+        if auth_service is not None:
+            auth_service.logout(body.refresh_token)
+        return Response(status_code=204)
+
+    @app.get("/auth/me")
+    def current_identity(request: Request):
+        identity = getattr(request.state, "auth_identity", None)
+        if identity is None:
+            authorization = request.headers.get("authorization", "")
+            bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+            identity = auth_service.resolve_access(bearer) if auth_service and bearer else None
+        if identity is None:
+            raise HTTPException(status_code=401, detail="unauthorized")
+        return {"user": identity}
 
     @app.get("/api/demo/accounts", dependencies=[Depends(admin_authenticated)])
     @app.get("/accounts", dependencies=[Depends(admin_authenticated)])
