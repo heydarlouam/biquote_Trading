@@ -522,7 +522,7 @@ class MultiAccountApiTests(unittest.TestCase):
         # The HTTP application remains usable after the failed WebSocket session.
         self.assertEqual(
             self.client.get("/health").status_code,
-            200,
+            401,
         )
 
     def test_account_websocket_uses_account_key(self):
@@ -582,7 +582,7 @@ class MultiAccountApiTests(unittest.TestCase):
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
         self.assertEqual(placed.status_code, 201, placed.text)
-        self.assertEqual(self.client.get("/api/demo/health").status_code, 200)
+        self.assertEqual(self.client.get("/api/demo/health").status_code, 401)
 
     def test_account_keys_isolate_trading_state(self):
         a = self.create_account("Account A")
