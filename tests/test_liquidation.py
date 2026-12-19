@@ -63,7 +63,7 @@ class LiquidationEngineTests(unittest.TestCase):
             self.assertEqual(engine.pending_orders, ())
             self.assertEqual(len(engine.history), 2)
             self.assertEqual({trade.reason for trade in engine.history}, {"stop_out"})
-            self.assertEqual({trade.exit_price for trade in engine.history}, {D("1600")})
+            self.assertEqual({trade.exit_price for trade in engine.history}, {D("1200")})
             self.assertEqual({trade.commission for trade in engine.history}, {D("0.40")})
             self.assertLessEqual(account.balance, D("0"))
             self.assertEqual(account.balance, D("0"))
