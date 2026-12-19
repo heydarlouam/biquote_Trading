@@ -87,13 +87,20 @@ class TradingRuntime:
                     # with a partial quote map or stale prices from another symbol.
                     account_engine.process_quote(quote)
                     positions = account_engine.positions
-                    if positions and all(
+                    pending_orders = account_engine.pending_orders
+                    # Pending-only accounts still require an account-wide risk
+                    # evaluation: at zero equity every pending order must be
+                    # cancelled even when there is no open position to value.
+                    # For accounts with positions, wait until every position has
+                    # a stored quote so liquidation never invents an exit price.
+                    if (positions or pending_orders) and all(
                         snapshot.get(item.position.instrument.symbol) is not None
                         for item in positions
                     ):
-                        # Risk valuation and forced stop-out use the last accepted
-                        # Bid/Ask even for closed/stale markets. Execution remains
-                        # guarded by freshness/open-state checks in orders.py.
+                        # Risk valuation and forced liquidation use the last
+                        # accepted Bid/Ask even for closed/stale markets.
+                        # New execution remains guarded by freshness/open-state
+                        # checks in orders.py.
                         account_engine.evaluate_risk(snapshot)
                 except Exception:
                     logger.exception(
