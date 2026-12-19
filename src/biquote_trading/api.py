@@ -339,8 +339,19 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.state.auth_identity = identity
                 return await call_next(request)
             if not is_user_route:
-                status = 403 if identity is not None else 401
-                return JSONResponse(status_code=status, content={"detail": "user_route_not_allowed" if identity else "unauthorized"})
+                if identity is not None:
+                    return JSONResponse(status_code=403, content={"detail": "user_route_not_allowed"})
+                if bearer:
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+                key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
+                if key:
+                    try:
+                        registry.get_engine(key)
+                    except (KeyError, RuntimeError):
+                        pass
+                    else:
+                        return JSONResponse(status_code=403, content={"detail": "user_route_not_allowed"})
+                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
 
             if identity is not None:
                 if identity["role"] != "user" or not identity["accountId"]:
