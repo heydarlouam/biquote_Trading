@@ -667,40 +667,91 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         withdrawals = Decimal("0")
         commissions = Decimal("0")
         realized_profit = Decimal("0")
+        liquidation_deficit = Decimal("0")
         running_balance = initial_balance
+
         for event in target.events:
             payload = dict(event.payload)
             kind = event.event_type
+            before = running_balance
+            amount = None
+            label = kind.replace("_", " ").title()
+            direction = "neutral"
+            details = None
+
             if kind == "account_reset":
                 initial_balance = Decimal(str(payload.get("balance", "0")))
                 deposits = withdrawals = commissions = realized_profit = Decimal("0")
+                liquidation_deficit = Decimal("0")
+                before = running_balance
                 running_balance = initial_balance
+                amount = initial_balance
+                label = "Account reset / opening balance"
+                direction = "positive" if amount >= 0 else "negative"
             elif kind == "balance_adjusted":
                 amount = Decimal(str(payload.get("amount", "0")))
                 if payload.get("operation") == "credit":
                     deposits += amount
                     running_balance = (running_balance + amount) if running_balance is not None else None
+                    label, direction = "Deposit", "positive"
                 elif payload.get("operation") == "debit":
                     withdrawals += amount
                     running_balance = (running_balance - amount) if running_balance is not None else None
+                    label, direction = "Withdrawal", "negative"
             elif kind == "position_opened":
-                commission = Decimal(str(payload.get("commission", "0")))
-                commissions += commission
-                running_balance = (running_balance - commission) if running_balance is not None else None
+                amount = Decimal(str(payload.get("commission", "0")))
+                commissions += amount
+                running_balance = (running_balance - amount) if running_balance is not None else None
+                label, direction = "Entry commission", "negative"
+                details = payload.get("symbol")
             elif kind == "position_closed":
-                profit = Decimal(str(payload.get("profit", "0")))
-                realized_profit += profit
-                running_balance = (running_balance + profit) if running_balance is not None else None
-            if payload.get("balance") is not None:
+                amount = Decimal(str(payload.get("profit", "0")))
+                realized_profit += amount
+                running_balance = (running_balance + amount) if running_balance is not None else None
+                label = "Trade closed · " + str(payload.get("symbol") or "Position")
+                direction = "positive" if amount >= 0 else "negative"
+                details = payload.get("reason")
+            elif kind == "account_liquidated":
+                # Liquidation closes positions with emit_event=False. Their gross
+                # realized P/L is therefore recorded here exactly once.
+                closed_deals = payload.get("closed_deals") or []
+                amount = sum(
+                    (Decimal(str(deal.get("realized_profit", "0"))) for deal in closed_deals),
+                    Decimal("0"),
+                )
+                realized_profit += amount
+                direction = "positive" if amount >= 0 else "negative"
+                label = "Account liquidated"
+                details = f"{len(closed_deals)} position(s) closed · stop-out"
+                if payload.get("balance") is not None:
+                    running_balance = Decimal(str(payload["balance"]))
+            elif kind == "negative_balance_reset":
+                loss = Decimal(str(payload.get("loss", "0")))
+                liquidation_deficit += abs(loss)
+                amount = abs(loss)
+                label, direction = "Negative balance absorbed"
+                details = "Deficit reset after liquidation; not a withdrawal"
+                running_balance = Decimal("0")
+            elif kind == "account_reactivated":
+                label = "Account reactivated"
+                details = "Trading access restored; balance unchanged"
+
+            # Event snapshots are authoritative when present. Do not let unrelated
+            # events overwrite the tracked balance.
+            if payload.get("balance") is not None and kind not in {"account_liquidated"}:
                 running_balance = Decimal(str(payload["balance"]))
+
             records.append({
                 "sequence": event.sequence,
                 "type": kind,
+                "label": label,
+                "direction": direction,
                 "occurredAt": event.occurred_at.isoformat(),
                 "aggregateId": event.aggregate_id,
-                "amount": payload.get("amount", payload.get("initial_balance", payload.get("commission", payload.get("profit")))),
-                "operation": payload.get("operation"),
-                "symbol": payload.get("symbol"),
+                "amount": str(amount) if amount is not None else None,
+                "details": details,
+                "balanceBefore": str(before) if before is not None else None,
+                "balanceAfter": str(running_balance) if running_balance is not None else None,
                 "balance": str(running_balance) if running_balance is not None else None,
                 "payload": payload,
             })
@@ -712,6 +763,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             "withdrawals": str(withdrawals),
             "commissions": str(commissions),
             "realizedProfit": str(realized_profit),
+            "liquidationDeficit": str(liquidation_deficit),
             "currentBalance": str(target.account.balance),
             "records": list(reversed(records)),
             "initialBalanceAvailable": initial_balance is not None,
