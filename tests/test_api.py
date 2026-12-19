@@ -383,8 +383,9 @@ class MultiAccountApiTests(unittest.TestCase):
 
     def test_unknown_routes_are_rate_limited_without_authentication(self):
         limited = TestClient(create_app(
-            self.engine, self.quotes, self.catalogue,
-            api_key="local-test-secret-key-at-least-24",
+            None, self.quotes, self.catalogue,
+            registry=self.registry,
+            admin_key="admin-secret-key-at-least-24-characters",
             rate_limit_requests=1,
             rate_limit_window_seconds=60,
         ))
