@@ -634,6 +634,9 @@ class EmailPasswordAuthTests(unittest.TestCase):
         admin_headers = {"Authorization": "Bearer " + session["accessToken"]}
         self.assertEqual(self.client.get("/accounts", headers=admin_headers).status_code, 200)
         self.assertEqual(self.client.get("/account", headers=admin_headers).status_code, 403)
+        self.assertEqual(self.client.get("/accounts", headers={
+            "X-Admin-Key": "admin-registration-test-key-at-least-24-chars",
+        }).status_code, 401)
 
         login = self.client.post("/auth/login", json={
             "email": "admin@example.test", "password": "secure-password-123",
