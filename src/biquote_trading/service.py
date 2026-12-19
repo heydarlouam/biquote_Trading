@@ -204,6 +204,10 @@ def create_service(
             def web_terminal_index():
                 return FileResponse(web_index)
 
+            @app.get("/admin", include_in_schema=False)
+            def web_admin_index():
+                return FileResponse(web_index)
+
             web_assets = web_dist / "assets"
             if web_assets.is_dir():
                 app.mount(
