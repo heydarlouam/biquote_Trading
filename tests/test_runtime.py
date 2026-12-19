@@ -491,8 +491,10 @@ class RuntimeTests(unittest.TestCase):
                 backfill=lambda _symbol, _since: (),
             )
             runtime.start()
+            # This tick would trigger the Buy Limit if risk evaluation ran
+            # after fill processing; zero equity must cancel it first.
             connection.emit("ReceiveTick", [{
-                "symbol": "XAUUSD", "bid": "2000", "ask": "2001", "mid": "2000.5",
+                "symbol": "XAUUSD", "bid": "1997", "ask": "1998", "mid": "1997.5",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "marketState": "open", "stale": False,
             }])
