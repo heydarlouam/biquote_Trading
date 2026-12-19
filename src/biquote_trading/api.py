@@ -250,8 +250,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             path = request.url.path
             # Only the web shell and its static assets are unauthenticated.
             # Every business/API endpoint requires a user or administrator identity.
+            # Serve the admin SPA shell publicly; the admin API beneath
+            # /admin/* remains protected by the administrator role check.
             is_public_route = (
-                path in {"/", "/assets"} or path.startswith("/assets/")
+                path in {"/", "/admin", "/assets"} or path.startswith("/assets/")
             )
             is_auth_route = path in {
                 "/auth/register", "/auth/admin/register", "/auth/login",
