@@ -58,6 +58,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
         from fastapi.middleware.cors import CORSMiddleware
         from fastapi.responses import JSONResponse, Response
+        from starlette.routing import Match
         from pydantic import BaseModel, ConfigDict, Field, StrictStr
     except ImportError as exc:
         raise RuntimeError("Install the optional API dependencies with pip install -e '.[api]'") from exc
@@ -179,6 +180,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     if registry is not None:
         @app.middleware("http")
         async def bind_account(request, call_next):
+            # Do not authenticate requests that cannot match any registered HTTP route.
+            # FastAPI should return its normal 404 (or 405 for a method mismatch),
+            # rather than the account middleware masking it as an authentication failure.
+            if not any(route.matches(request.scope)[0] is Match.FULL for route in app.router.routes):
+                return await call_next(request)
             admin_prefixes = ("/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin")
             is_admin_route = any(
                 request.url.path == prefix and request.method in {"GET", "POST"}
