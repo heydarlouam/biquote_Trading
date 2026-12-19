@@ -334,6 +334,16 @@ class MultiAccountApiTests(unittest.TestCase):
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(self.client.get("/account", headers={"X-API-Key": new_key}).status_code, 401)
 
+    def test_new_account_api_defaults_include_zero_equity_risk_levels(self):
+        admin = {"X-Admin-Key": "admin-secret-key-at-least-24-characters"}
+        response = self.client.post("/accounts", headers=admin, json={})
+        self.assertEqual(response.status_code, 201, response.text)
+        account = response.json()["account"]
+        self.assertEqual(account["balance"], "0")
+        self.assertEqual(account["leverage"], 300)
+        self.assertEqual(account["stopOutLevel"], "0")
+        self.assertEqual(account["marginCallLevel"], "0")
+
     def test_account_creation_is_admin_only(self):
         denied = self.client.post("/accounts", json={})
         self.assertEqual(denied.status_code, 401)
