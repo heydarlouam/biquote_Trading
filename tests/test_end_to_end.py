@@ -141,7 +141,7 @@ class EndToEndTradingFlowTests(unittest.TestCase):
                 bid, ask = ("2000", "2001") if symbol == "XAUUSD" else ("100", "101")
                 sequence = 1 if symbol == "XAUUSD" else index + 1
                 connection.emit_tick(symbol, bid, ask, sequence)
-            ready = client.get("/ready")
+            ready = client.get("/ready", headers={"X-Admin-Key": ADMIN_KEY})
             self.assertEqual(ready.status_code, 200, ready.text)
             self.assertEqual(ready.json()["missing_or_stale_symbols"], [])
             pending = client.post("/api/demo/orders", headers=auth, json={
