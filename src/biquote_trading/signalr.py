@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from threading import Event, RLock, Thread
+from threading import Event, RLock, Thread, current_thread
 from time import monotonic
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import quote, urlparse
@@ -157,6 +157,7 @@ class BiquoteTickClient:
         self._backfill_stop = Event()
         self._backfill_pending: set[str] = set()
         self._backfill_status: dict[str, dict[str, Any]] = {}
+        self._backfill_thread: Thread | None = None
         self._connection: Any | None = None
         self._lock = RLock()
         self._market_states: dict[str, str] = {}
@@ -344,8 +345,14 @@ class BiquoteTickClient:
         while not self._backfill_stop.is_set():
             with self._lock:
                 pending_symbols = [s for s in self.symbols if s in self._backfill_pending]
-            if not pending_symbols:
-                break
+                if not pending_symbols:
+                    # Clear the worker reference while holding the same lock
+                    # used by _start_backfill. A reconnect arriving at the end
+                    # of a run can then start a replacement worker instead of
+                    # queuing work onto a thread that is about to exit.
+                    if self._backfill_thread is current_thread():
+                        self._backfill_thread = None
+                    break
             for symbol in pending_symbols:
                 if self._backfill_stop.is_set():
                     break
@@ -409,6 +416,8 @@ class BiquoteTickClient:
                 retry_delay = min(retry_delay * 2, self._backfill_retry_max_seconds)
         with self._lock:
             remaining = sorted(self._backfill_pending)
+            if self._backfill_thread is current_thread():
+                self._backfill_thread = None
         logger.info(
             "Biquote history backfill finished: accepted=%d duration=%.2fs pending=%s",
             total, monotonic() - started_at, ",".join(remaining) or "none",
