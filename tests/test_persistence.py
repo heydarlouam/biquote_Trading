@@ -308,7 +308,7 @@ class SQLitePersistenceTests(unittest.TestCase):
             destination = store.backup_to(root / "backups" / "snapshot.sqlite3")
             self.assertTrue(destination.is_file())
             backup = SQLiteStateStore(destination)
-            self.assertEqual(len(backup.list_account_ids()), 1)
+            self.assertIsNotNone(backup.load_snapshot("backup-account"))
             self.assertEqual(backup.latest_event_sequence("backup-account"), 1)
             backup.close()
             store.close()
