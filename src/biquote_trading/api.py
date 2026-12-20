@@ -226,6 +226,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             route_matches = any(
                 route.matches(request.scope)[0] is Match.FULL for route in app.router.routes
             )
+            # Resolve the path before classifying wallet/admin routes below.
+            path = request.url.path
             admin_prefixes = (
                 "/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin",
                 "/health", "/api/demo/health", "/ready",
@@ -272,7 +274,6 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     "Access-Control-Max-Age": "600",
                     "Vary": "Origin",
                 })
-            path = request.url.path
             # Only the web shell and its static assets are unauthenticated.
             # Every business/API endpoint requires a user or administrator identity.
             # Serve the admin SPA shell publicly; the admin API beneath
