@@ -877,7 +877,6 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="active_wallet_not_found")
         target = engine.current
         with target._lock:
-            ensure_no_open_positions(target, include_pending=True)
             if amount > target.account.balance:
                 raise HTTPException(status_code=409, detail="insufficient_balance")
             target.adjust_balance(amount, "debit", event_type="withdrawal_reserved")
@@ -936,7 +935,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         target = guarded(lambda: registry.get_engine_by_id(item["account_id"]))
         with target._lock:
             if body.status == "completed":
-                ensure_no_open_positions(target, include_pending=item["type"] == "withdrawal")
+                ensure_no_open_positions(target)
             if body.status == "rejected" and item["type"] == "withdrawal":
                 ensure_no_open_positions(target, include_pending=True)
             changed = registry.store.transition_transaction(transaction_id, body.status)
