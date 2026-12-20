@@ -979,6 +979,31 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if item is None: raise HTTPException(status_code=409, detail='ticket_closed')
         return ticket_message_out(item)
 
+    @app.get('/admin/tickets', dependencies=[Depends(admin_authenticated)])
+    @app.get('/api/demo/admin/tickets', dependencies=[Depends(admin_authenticated)])
+    def list_admin_tickets(status: Literal['open','in_progress','closed'] | None = None, limit: int = 200):
+        if not 1 <= limit <= 500: raise HTTPException(status_code=422, detail='invalid_ticket_limit')
+        items = registry.store.list_tickets(status=status, limit=limit)
+        return {'count':len(items),'tickets':[ticket_out(item) for item in items]}
+
+    @app.get('/admin/tickets/{ticket_id}/messages', dependencies=[Depends(admin_authenticated)])
+    @app.get('/api/demo/admin/tickets/{ticket_id}/messages', dependencies=[Depends(admin_authenticated)])
+    def get_admin_ticket_messages(ticket_id: str, request: Request):
+        ticket = registry.store.get_ticket(ticket_id)
+        if ticket is None: raise HTTPException(status_code=404, detail='ticket_not_found')
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        messages = registry.store.list_ticket_messages(ticket_id, mark_user_read_by=identity.get('id'))
+        return {'ticket':ticket_out(ticket),'messages':[ticket_message_out(item) for item in messages]}
+
+    @app.post('/admin/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(admin_authenticated)])
+    @app.post('/api/demo/admin/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(admin_authenticated)])
+    def admin_reply_ticket(ticket_id: str, body: TicketMessageBody, request: Request):
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        message = body.message.strip()
+        if not 1 <= len(message) <= 10000: raise HTTPException(status_code=422, detail='message_must_be_1_to_10000_characters')
+        item = registry.store.create_ticket_message(ticket_id, sender_id=identity['id'], sender_role='admin', message=message)
+        if item is None: raise HTTPException(status_code=409, detail='ticket_closed_or_not_found')
+        return ticket_message_out(item)
     @app.patch('/admin/tickets/{ticket_id}', dependencies=[Depends(admin_authenticated)])
     @app.patch('/api/demo/admin/tickets/{ticket_id}', dependencies=[Depends(admin_authenticated)])
     def set_ticket_status(ticket_id: str, body: TicketStatusBody, request: Request):
