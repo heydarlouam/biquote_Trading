@@ -185,6 +185,16 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         is_active: bool | None = None
         display_order: int | None = None
 
+    class CreateTicketBody(StrictBody):
+        subject: StrictStr
+        category: Literal['general','deposit','withdrawal','verification','security','other']
+        message: StrictStr
+
+    class TicketMessageBody(StrictBody):
+        message: StrictStr
+
+    class TicketStatusBody(StrictBody):
+        status: Literal['in_progress','closed']
     class DepositTransactionBody(StrictBody):
         wallet_id: StrictStr
         amount: StrictStr | Decimal
@@ -313,6 +323,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 ("GET", "/positions"), ("GET", "/api/demo/positions"),
                 ("POST", "/positions/close-all"), ("POST", "/api/demo/positions/close-all"),
                 ("GET", "/history"), ("GET", "/api/demo/history"),
+                ("GET", "/tickets"), ("GET", "/api/demo/tickets"),
+                ("POST", "/tickets"), ("POST", "/api/demo/tickets"),
+                ("GET", "/tickets/{ticket_id}/messages"),
+                ("POST", "/tickets/{ticket_id}/messages"),
                 ("GET", "/transactions"), ("GET", "/api/demo/transactions"),
                 ("POST", "/transactions/deposit"), ("POST", "/api/demo/transactions/deposit"),
                 ("POST", "/transactions/withdrawal"), ("POST", "/api/demo/transactions/withdrawal"),
@@ -325,6 +339,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             ) or (
                 request.method == "GET"
                 and (path.startswith("/instruments/") or path.startswith("/api/demo/instruments/"))
+            ) or (
+                request.method in {"GET", "POST"}
+                and (path.startswith("/tickets/") or path.startswith("/api/demo/tickets/"))
+                and path.endswith("/messages")
             ) or (
                 request.method == "PATCH"
                 and (path.startswith("/transactions/") or path.startswith("/api/demo/transactions/"))
@@ -910,6 +928,65 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=409, detail="deposit_hash_not_editable")
         return transaction_out(item)
 
+    def ticket_out(item: dict) -> dict:
+        return {'id':item['id'],'userId':item['user_id'],'userEmail':item['user_email'],'subject':item['subject'],'category':item['category'],'status':item['status'],'priority':item['priority'],'createdAt':item['created_at'],'updatedAt':item['updated_at'],'closedAt':item['closed_at'],'closedBy':item['closed_by']}
+
+    def ticket_message_out(item: dict) -> dict:
+        return {'id':item['id'],'ticketId':item['ticket_id'],'senderId':item['sender_id'],'senderRole':item['sender_role'],'message':item['message'],'createdAt':item['created_at'],'readAt':item['read_at']}
+
+    @app.get('/tickets', dependencies=[Depends(authenticated)])
+    @app.get('/api/demo/tickets', dependencies=[Depends(authenticated)])
+    def list_tickets(request: Request, status: Literal['open','in_progress','closed'] | None = None, limit: int = 200):
+        if registry is None: raise HTTPException(status_code=404, detail='not_found')
+        if not 1 <= limit <= 500: raise HTTPException(status_code=422, detail='invalid_ticket_limit')
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        is_admin = identity.get('role') == 'admin'
+        items = registry.store.list_tickets(user_id=None if is_admin else identity.get('id'), status=status, limit=limit)
+        return {'count':len(items),'tickets':[ticket_out(item) for item in items]}
+
+    @app.post('/tickets', status_code=201, dependencies=[Depends(authenticated)])
+    @app.post('/api/demo/tickets', status_code=201, dependencies=[Depends(authenticated)])
+    def create_ticket(body: CreateTicketBody, request: Request):
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        if identity.get('role') != 'user': raise HTTPException(status_code=403, detail='user_role_required')
+        subject, message = body.subject.strip(), body.message.strip()
+        if not 1 <= len(subject) <= 120: raise HTTPException(status_code=422, detail='subject_must_be_1_to_120_characters')
+        if not 1 <= len(message) <= 10000: raise HTTPException(status_code=422, detail='message_must_be_1_to_10000_characters')
+        item = registry.store.create_ticket(user_id=identity['id'], user_email=identity['email'], subject=subject, category=body.category, message=message)
+        return ticket_out(item)
+
+    @app.get('/tickets/{ticket_id}/messages', dependencies=[Depends(authenticated)])
+    @app.get('/api/demo/tickets/{ticket_id}/messages', dependencies=[Depends(authenticated)])
+    def get_ticket_messages(ticket_id: str, request: Request):
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        ticket = registry.store.get_ticket(ticket_id)
+        if ticket is None: raise HTTPException(status_code=404, detail='ticket_not_found')
+        is_admin = identity.get('role') == 'admin'
+        if not is_admin and ticket['user_id'] != identity.get('id'): raise HTTPException(status_code=404, detail='ticket_not_found')
+        messages = registry.store.list_ticket_messages(ticket_id, mark_user_read_by=identity['id'] if is_admin else None)
+        return {'ticket':ticket_out(ticket),'messages':[ticket_message_out(item) for item in messages]}
+
+    @app.post('/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(authenticated)])
+    @app.post('/api/demo/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(authenticated)])
+    def reply_ticket(ticket_id: str, body: TicketMessageBody, request: Request):
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        ticket = registry.store.get_ticket(ticket_id)
+        if ticket is None: raise HTTPException(status_code=404, detail='ticket_not_found')
+        if identity.get('role') != 'admin' and ticket['user_id'] != identity.get('id'): raise HTTPException(status_code=404, detail='ticket_not_found')
+        message = body.message.strip()
+        if not 1 <= len(message) <= 10000: raise HTTPException(status_code=422, detail='message_must_be_1_to_10000_characters')
+        item = registry.store.create_ticket_message(ticket_id, sender_id=identity['id'], sender_role=identity['role'], message=message)
+        if item is None: raise HTTPException(status_code=409, detail='ticket_closed')
+        return ticket_message_out(item)
+
+    @app.patch('/admin/tickets/{ticket_id}', dependencies=[Depends(admin_authenticated)])
+    @app.patch('/api/demo/admin/tickets/{ticket_id}', dependencies=[Depends(admin_authenticated)])
+    def set_ticket_status(ticket_id: str, body: TicketStatusBody, request: Request):
+        identity = getattr(request.state, 'auth_identity', None) or {}
+        item = registry.store.update_ticket_status(ticket_id, status=body.status, admin_id=identity.get('id',''))
+        if item is None: raise HTTPException(status_code=409, detail='ticket_not_found_or_closed')
+        audit_admin('ticket_status_changed', request, details={'ticketId':ticket_id,'status':body.status})
+        return ticket_out(item)
     @app.get("/api/demo/admin/transactions", dependencies=[Depends(admin_authenticated)])
     @app.get("/admin/transactions", dependencies=[Depends(admin_authenticated)])
     def list_admin_transactions(type: Literal["deposit", "withdrawal"] | None = None,
