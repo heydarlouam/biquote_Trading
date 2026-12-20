@@ -99,6 +99,9 @@ class TransactionApiTests(unittest.TestCase):
 
         closed = self.client.post("/positions/close-all", headers=self.user_headers, json={})
         self.assertEqual(closed.status_code, 200, closed.text)
+        balance_before_deposit_credit = D(
+            self.client.get("/account", headers=self.user_headers).json()["balance"]
+        )
         completed = self.client.patch(
             f"/admin/transactions/{item['id']}", headers=self.admin_headers,
             json={"status": "completed"},
@@ -106,7 +109,7 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(completed.status_code, 200, completed.text)
         self.assertEqual(completed.json()["status"], "completed")
         balance = D(self.client.get("/account", headers=self.user_headers).json()["balance"])
-        self.assertEqual(balance, D(initial) + D("10"))
+        self.assertEqual(balance, balance_before_deposit_credit + D("10"))
         self.assertEqual(self.client.patch(
             f"/transactions/{item['id']}/tx-hash", headers=self.user_headers,
             json={"tx_hash": "0xchanged"},
