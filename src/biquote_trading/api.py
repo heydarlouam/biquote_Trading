@@ -228,8 +228,13 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             )
             admin_prefixes = (
                 "/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin",
-                "/wallets", "/api/demo/wallets",
                 "/health", "/api/demo/health", "/ready",
+            )
+            wallet_admin_write = (
+                path in {"/wallets", "/api/demo/wallets"}
+                and request.method in {"POST", "PATCH", "DELETE"}
+            ) or (
+                path.startswith("/wallets/") or path.startswith("/api/demo/wallets/")
             )
             is_admin_route = any(
                 request.url.path == prefix and request.method in {"GET", "POST", "PATCH", "DELETE"}
@@ -238,6 +243,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 request.url.path.startswith(prefix + "/") and request.method in {"GET", "POST", "PATCH", "DELETE"}
                 for prefix in admin_prefixes
             )
+            is_admin_route = is_admin_route or wallet_admin_write
             if request.method == "OPTIONS":
                 origin = request.headers.get("origin")
                 if not origin:
