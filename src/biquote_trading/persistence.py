@@ -826,8 +826,14 @@ class SQLiteStateStore:
         return tuple(self._transaction_out(row) for row in rows)
 
     def get_transaction(self, transaction_id: str) -> dict | None:
-        items = self.list_transactions(limit=5000)
-        return next((item for item in items if item["id"] == transaction_id), None)
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT id, account_id, user_id, user_name, user_email, type, status, amount, "
+                "wallet_id, wallet_name, wallet_currency, wallet_network, wallet_address, "
+                "destination_address, tx_hash, created_at, updated_at, completed_at, rejected_at "
+                "FROM transactions WHERE id=?", (transaction_id,),
+            ).fetchone()
+        return self._transaction_out(row) if row is not None else None
 
     def update_transaction_hash(self, transaction_id: str, account_id: str, tx_hash: str) -> dict | None:
         with self._lock:
