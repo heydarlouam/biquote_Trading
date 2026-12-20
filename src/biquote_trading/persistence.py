@@ -97,6 +97,20 @@ class SQLiteStateStore:
                 ON admin_audit_events(created_at DESC, id DESC);
             CREATE INDEX IF NOT EXISTS ix_admin_audit_account
                 ON admin_audit_events(account_id, id DESC);
+            CREATE TABLE IF NOT EXISTS wallets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 120),
+                currency TEXT NOT NULL CHECK(length(trim(currency)) BETWEEN 2 AND 12),
+                network TEXT NOT NULL CHECK(length(trim(network)) BETWEEN 1 AND 80),
+                wallet_address TEXT NOT NULL CHECK(length(trim(wallet_address)) BETWEEN 1 AND 512),
+                image_url TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                display_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE INDEX IF NOT EXISTS ix_wallets_active_order
+                ON wallets(is_active, display_order, created_at);
         """)
         try:
             self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT")
@@ -629,6 +643,100 @@ class SQLiteStateStore:
             "source_ip": row[3], "outcome": row[4],
             "details": json.loads(row[5]), "created_at": row[6],
         } for row in rows)
+
+
+    def list_wallets(self, *, active_only: bool = False) -> tuple[dict, ...]:
+        """Return persisted wallet destinations in configured display order."""
+        query = (
+            "SELECT id, name, currency, network, wallet_address, image_url, "
+            "is_active, display_order, created_at, updated_at FROM wallets"
+        )
+        if active_only:
+            query += " WHERE is_active=1"
+        query += " ORDER BY display_order ASC, created_at ASC, id ASC"
+        with self._lock:
+            rows = self._connection.execute(query).fetchall()
+        return tuple({
+            "id": row[0],
+            "name": row[1],
+            "currency": row[2],
+            "network": row[3],
+            "wallet_address": row[4],
+            "image_url": row[5],
+            "is_active": bool(row[6]),
+            "display_order": row[7],
+            "created_at": row[8],
+            "updated_at": row[9],
+        } for row in rows)
+
+    def create_wallet(self, wallet: Mapping[str, object]) -> dict:
+        from uuid import uuid4
+
+        wallet_id = str(wallet.get("id") or uuid4())
+        values = (
+            wallet_id,
+            str(wallet["name"]).strip(),
+            str(wallet["currency"]).strip().upper(),
+            str(wallet["network"]).strip(),
+            str(wallet["wallet_address"]).strip(),
+            str(wallet["image_url"]).strip() if wallet.get("image_url") else None,
+            int(bool(wallet.get("is_active", True))),
+            int(wallet.get("display_order", 0)),
+        )
+        with self._lock:
+            self._connection.execute(
+                """INSERT INTO wallets(
+                       id, name, currency, network, wallet_address, image_url,
+                       is_active, display_order
+                   ) VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
+                values,
+            )
+        return next(item for item in self.list_wallets() if item["id"] == wallet_id)
+
+    def update_wallet(self, wallet_id: str, wallet: Mapping[str, object]) -> dict | None:
+        allowed = {
+            "name", "currency", "network", "wallet_address",
+            "image_url", "is_active", "display_order",
+        }
+        if not set(wallet).issubset(allowed):
+            raise ValueError("unsupported wallet fields")
+        current = next(
+            (item for item in self.list_wallets() if item["id"] == wallet_id),
+            None,
+        )
+        if current is None:
+            return None
+        merged = {**current, **dict(wallet)}
+        values = (
+            str(merged["name"]).strip(),
+            str(merged["currency"]).strip().upper(),
+            str(merged["network"]).strip(),
+            str(merged["wallet_address"]).strip(),
+            str(merged["image_url"]).strip() if merged.get("image_url") else None,
+            int(bool(merged["is_active"])),
+            int(merged["display_order"]),
+            wallet_id,
+        )
+        with self._lock:
+            cursor = self._connection.execute(
+                """UPDATE wallets SET
+                       name=?, currency=?, network=?, wallet_address=?, image_url=?,
+                       is_active=?, display_order=?,
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE id=?""",
+                values,
+            )
+            if cursor.rowcount != 1:
+                return None
+        return next(item for item in self.list_wallets() if item["id"] == wallet_id)
+
+    def delete_wallet(self, wallet_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM wallets WHERE id=?",
+                (wallet_id,),
+            )
+            return cursor.rowcount == 1
 
     def close(self) -> None:
         with self._lock:
