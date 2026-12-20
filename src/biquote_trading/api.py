@@ -891,7 +891,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     "destination_address": destination,
                 })
             except Exception:
-                target.adjust_balance(amount, "credit", event_type="withdrawal_refunded")
+                target.adjust_balance(amount, "credit", event_type="withdrawal_reservation_rolled_back")
                 raise
         return transaction_out(item)
 
@@ -946,7 +946,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 if body.status == "completed" and item["type"] == "deposit":
                     registry.adjust_balance(item["account_id"], item["amount"], "credit", event_type="deposit_completed", event_details={"transaction_id": transaction_id})
                 elif body.status == "rejected" and item["type"] == "withdrawal":
-                    registry.adjust_balance(item["account_id"], item["amount"], "credit")
+                    registry.adjust_balance(item["account_id"], item["amount"], "credit", event_type="withdrawal_refunded", event_details={"transaction_id": transaction_id})
             except Exception:
                 registry.store.restore_transaction_status(transaction_id, item["status"])
                 raise
