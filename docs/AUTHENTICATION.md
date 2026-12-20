@@ -101,3 +101,6 @@ Authentication endpoints are rate-limited to 10 requests per source IP per minut
 - Administrator identities can read all wallet destinations, including inactive records, through the same GET endpoint.
 - Creating, editing and deleting wallet destinations are administrator-only: `POST /wallets`, `PATCH /wallets/{wallet_id}`, and `DELETE /wallets/{wallet_id}`. The equivalent `/api/demo/wallets` aliases are also supported.
 - These operations use the existing admin bearer session. Wallet records are stored in the project's SQLite database; no Supabase dependency is used.
+
+
+Wallets are read-only reference information for customer accounts. Customers cannot create, edit, activate/deactivate or delete wallet records, and the platform does not provide customer deposit, withdrawal or transaction operations through this feature. Only administrator accounts can manage wallet records.
