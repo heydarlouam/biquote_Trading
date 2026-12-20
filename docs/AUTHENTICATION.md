@@ -93,3 +93,11 @@ Authentication endpoints are rate-limited to 10 requests per source IP per minut
 3. Existing demo accounts created before this feature do not automatically receive email/password identities. Since the current database is test data, new customer registrations can be used after deployment.
 4. Email ownership verification and password-reset email flows are not implemented in this iteration.
 5. The frontend keeps tokens in `sessionStorage`; a same-origin HTTPS deployment is recommended.
+
+
+## Wallet destinations
+
+- Signed-in customers can read active wallet destinations through `GET /wallets` (or `GET /api/demo/wallets`). Inactive destinations are never returned to customer identities.
+- Administrator identities can read all wallet destinations, including inactive records, through the same GET endpoint.
+- Creating, editing and deleting wallet destinations are administrator-only: `POST /wallets`, `PATCH /wallets/{wallet_id}`, and `DELETE /wallets/{wallet_id}`. The equivalent `/api/demo/wallets` aliases are also supported.
+- These operations use the existing admin bearer session. Wallet records are stored in the project's SQLite database; no Supabase dependency is used.
