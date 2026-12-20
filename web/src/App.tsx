@@ -143,7 +143,7 @@ function TradingWorkspace({initialBase,accessToken,role,user,onLogout}:{initialB
  useEffect(()=>{
   if(!accessToken||!["deposit","withdrawal","admin"].includes(tab))return;
   let active=true;
-  api.get("/wallets",role==="admin"?"admin":"user").then((result:any)=>{if(active){setWallets(result.wallets||[]);setSelectedWalletId(current=>current||result.wallets?.[0]?.id||"");}}).catch(()=>{if(active)setWallets([]);});
+  api.get("/wallets",role==="admin"?"admin":"user").then((result:any)=>{if(active){setWallets(result.wallets||[]);setSelectedWalletId(current=>result.wallets?.some((wallet:any)=>wallet.id===current)?current:(result.wallets?.[0]?.id||""));}}).catch(()=>{if(active)setWallets([]);});
   return()=>{active=false;};
  },[accessToken,base,api,role,tab]);
  useEffect(()=>{if(!accessToken||tab!=="transactions")return;void loadTransactions();},[accessToken,base,api,role,tab,transactionTypeFilter,transactionStatusFilter]);
