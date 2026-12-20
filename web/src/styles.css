@@ -210,3 +210,22 @@ input:focus,select:focus,textarea:focus{border-color:#e34f5f;box-shadow:0 0 0 2p
 .balance-history-meta small{width:100%;color:#a0adbc}
 .balance-history-ref{max-width:180px;overflow:hidden;text-overflow:ellipsis;color:#77879a;font-size:9px}
 @media(max-width:720px){.balance-history-row{align-items:flex-start;padding:12px;gap:7px}.balance-history-title{flex-wrap:wrap}.balance-history-title strong{font-size:11px}.balance-history-amount{font-size:11px}.balance-history-ref{display:none}.balance-history-meta{margin-left:23px}}
+
+
+.support-ticket-layout{display:grid;grid-template-columns:minmax(230px,320px) minmax(0,1fr);gap:16px;margin-top:18px;min-height:420px}
+.support-ticket-list,.support-ticket-thread{min-width:0;border:1px solid #263446;border-radius:12px;padding:14px;background:#101824}
+.support-ticket-list h4{margin:0 0 12px}
+.support-ticket-item{display:flex;width:100%;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;background:#141f2d;border:1px solid #263446;border-radius:10px;padding:12px;margin:8px 0;color:inherit}
+.support-ticket-item.selected{border-color:#d94b55;background:#1a2533}
+.support-ticket-item small{color:#8796a9;font-size:11px}
+.support-ticket-thread{display:flex;flex-direction:column;gap:14px}
+.support-message-list{display:flex;flex-direction:column;gap:12px;max-height:520px;overflow:auto;padding:4px}
+.support-message{border:1px solid #2a394b;border-radius:12px;padding:12px;max-width:92%;background:#151f2c}
+.support-message p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+.support-message.admin-message{align-self:flex-end;border-color:#34546a;background:#142633}
+.support-message.user-message{align-self:flex-start}
+.support-message .sectionhead{margin:0}
+.support-reply{display:grid;gap:10px}
+.support-reply textarea{width:100%;resize:vertical;min-height:76px}
+.support-ticket-thread .alert{margin:0}
+@media(max-width:850px){.support-ticket-layout{grid-template-columns:1fr}.support-ticket-list{max-height:280px;overflow:auto}.support-message{max-width:100%}}
