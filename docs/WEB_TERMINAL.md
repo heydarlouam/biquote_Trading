@@ -120,3 +120,8 @@ Profit and loss use green for positive values and orange for negative values. Ba
 - The full opening commission is deducted from Balance at entry. For partial closes, the original entry commission is allocated proportionally across each closed deal; it is not charged a second time. The final close receives any remaining rounding amount.
 - Trade History shows each close as a separate deal row, including gross realized Profit, allocated Commission and Net P/L (gross Profit minus allocated Commission). Partial closes therefore create separate rows.
 - Account credits/deposits have no commission: a credit of USD 100.00 adds exactly USD 100.00 to Balance. Funding adjustments remain recorded as account events, separate from closed-trade history.
+
+
+## Wallet destinations
+
+The Wallets workspace is available to both signed-in roles. Customer accounts can only view active payment destinations and copy their wallet address; no mutation controls are rendered for customers. Administrator accounts can create, edit, activate/deactivate, reorder and delete destinations. The API independently enforces this policy, so hiding UI controls is not the security boundary. Wallet records are persisted in SQLite with UUID identifiers, timestamps and the configured currency/network/address metadata.
