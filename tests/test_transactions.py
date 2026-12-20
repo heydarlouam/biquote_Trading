@@ -152,6 +152,38 @@ class TransactionApiTests(unittest.TestCase):
             f"/admin/transactions/{item['id']}", headers=self.admin_headers
         ).status_code, 405)
 
+    def test_withdrawal_cannot_be_completed_or_rejected_while_positions_are_open(self):
+        opened = self.client.post("/orders", headers=self.user_headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.01",
+        })
+        self.assertEqual(opened.status_code, 201, opened.text)
+        created = self.client.post("/transactions/withdrawal", headers=self.user_headers, json={
+            "wallet_id": self.wallet_id, "amount": "25",
+            "destination_address": "TMyPersonalWalletAddress",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        transaction_id = created.json()["id"]
+
+        completed = self.client.patch(
+            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
+            json={"status": "completed"},
+        )
+        self.assertEqual(completed.status_code, 409, completed.text)
+        rejected = self.client.patch(
+            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
+            json={"status": "rejected"},
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+
+        closed = self.client.post("/positions/close-all", headers=self.user_headers, json={})
+        self.assertEqual(closed.status_code, 200, closed.text)
+        rejected = self.client.patch(
+            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
+            json={"status": "rejected"},
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.text)
+        self.assertEqual(rejected.json()["status"], "rejected")
+
     def test_customer_cannot_change_transaction_status_or_other_fields(self):
         created = self.client.post("/transactions/deposit", headers=self.user_headers, json={
             "wallet_id": self.wallet_id, "amount": "5",
