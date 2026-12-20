@@ -939,6 +939,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 else "withdrawal_refunded" if body.status == "rejected" and item["type"] == "withdrawal"
                 else None
             )
+
             def funding_event_exists() -> bool:
                 return event_type is not None and any(
                     event.event_type == event_type
@@ -946,42 +947,34 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     for event in target.events
                 )
 
-            if body.status == "completed":
-                ensure_no_open_positions(target)
-            if body.status == "rejected" and item["type"] == "withdrawal":
-                ensure_no_open_positions(target, include_pending=True)
-
-            # A terminal status may have been committed immediately before a
-            # process restart interrupted its balance event. Replaying the same
-            # status repairs that gap without ever applying the balance twice.
-            if item["status"] in {"completed", "rejected"}:
+            terminal = item["status"] in {"completed", "rejected"}
+            if terminal:
                 if item["status"] != body.status:
                     raise HTTPException(status_code=409, detail="transaction_already_finalized")
-                if event_type is not None and not funding_event_exists():
-                    if event_type == "deposit_completed":
-                        registry.adjust_balance(
-                            item["account_id"], item["amount"], "credit",
-                            event_type=event_type, event_details={"transaction_id": transaction_id},
-                        )
-                    else:
-                        registry.adjust_balance(
-                            item["account_id"], item["amount"], "credit",
-                            event_type=event_type, event_details={"transaction_id": transaction_id},
-                        )
+                if event_type is None or funding_event_exists():
+                    return transaction_out(item)
             else:
+                if body.status == "completed":
+                    ensure_no_open_positions(target)
+                if body.status == "rejected" and item["type"] == "withdrawal":
+                    ensure_no_open_positions(target, include_pending=True)
                 changed = registry.store.transition_transaction(transaction_id, body.status)
                 if changed is None:
                     raise HTTPException(status_code=409, detail="transaction_already_finalized")
+
+            # A terminal status may have been committed immediately before a
+            # process restart interrupted its balance event. Replaying the same
+            # status repairs that gap without applying the balance twice.
+            if event_type is not None and not funding_event_exists():
                 try:
-                    if event_type is not None and not funding_event_exists():
-                        registry.adjust_balance(
-                            item["account_id"], item["amount"], "credit",
-                            event_type=event_type, event_details={"transaction_id": transaction_id},
-                        )
+                    registry.adjust_balance(
+                        item["account_id"], item["amount"], "credit",
+                        event_type=event_type, event_details={"transaction_id": transaction_id},
+                    )
                 except Exception:
-                    # Roll back only if the corresponding balance event did not
-                    # commit. If it did, leave the terminal row for safe replay.
-                    if not funding_event_exists():
+                    # Roll back a newly claimed status only when the corresponding
+                    # balance event definitely did not commit.
+                    if not terminal and not funding_event_exists():
                         registry.store.restore_transaction_status(transaction_id, item["status"])
                     raise
         audit_admin("transaction_status_updated", request, account_id=item["account_id"],
