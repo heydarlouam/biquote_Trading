@@ -185,6 +185,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         is_active: bool | None = None
         display_order: int | None = None
 
+    class DepositTransactionBody(StrictBody):
+        wallet_id: StrictStr
+        amount: StrictStr | Decimal
+
+    class WithdrawalTransactionBody(StrictBody):
+        wallet_id: StrictStr
+        amount: StrictStr | Decimal
+        destination_address: StrictStr
+
+    class DepositHashBody(StrictBody):
+        tx_hash: StrictStr
+
+    class AdminTransactionStatusBody(StrictBody):
+        status: Literal["processing", "completed", "rejected"]
+
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
     if min(rate_limit_requests, admin_rate_limit_requests, rate_limit_window_seconds) < 1:
         raise ValueError("rate-limit settings must be positive")
@@ -298,6 +313,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 ("GET", "/positions"), ("GET", "/api/demo/positions"),
                 ("POST", "/positions/close-all"), ("POST", "/api/demo/positions/close-all"),
                 ("GET", "/history"), ("GET", "/api/demo/history"),
+                ("GET", "/transactions"), ("GET", "/api/demo/transactions"),
+                ("POST", "/transactions/deposit"), ("POST", "/api/demo/transactions/deposit"),
+                ("POST", "/transactions/withdrawal"), ("POST", "/api/demo/transactions/withdrawal"),
+                ("PATCH", "/transactions/{transaction_id}/tx-hash"),
                 ("POST", "/ws/ticket"), ("POST", "/api/demo/ws/ticket"),
             }
             is_user_route = (request.method, path) in user_routes or (
@@ -306,6 +325,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             ) or (
                 request.method == "GET"
                 and (path.startswith("/instruments/") or path.startswith("/api/demo/instruments/"))
+            ) or (
+                request.method == "PATCH"
+                and (path.startswith("/transactions/") or path.startswith("/api/demo/transactions/"))
+                and path.endswith("/tx-hash")
             ) or (
                 request.method in {"PATCH", "POST"}
                 and (path.startswith("/positions/") or path.startswith("/api/demo/positions/"))
@@ -768,6 +791,168 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="wallet_not_found")
         audit_admin("wallet_deleted", request, details={"walletId": wallet_id})
         return Response(status_code=204)
+
+    def transaction_out(item: dict) -> dict:
+        return {
+            "id": item["id"], "accountId": item["account_id"],
+            "userId": item["user_id"], "userName": item["user_name"],
+            "userEmail": item["user_email"], "type": item["type"],
+            "status": item["status"], "amount": item["amount"],
+            "walletId": item["wallet_id"], "walletName": item["wallet_name"],
+            "walletCurrency": item["wallet_currency"], "walletNetwork": item["wallet_network"],
+            "walletAddress": item["wallet_address"],
+            "destinationAddress": item["destination_address"],
+            "txHash": item["tx_hash"], "createdAt": item["created_at"],
+            "updatedAt": item["updated_at"], "completedAt": item["completed_at"],
+            "rejectedAt": item["rejected_at"],
+        }
+
+    def transaction_amount(raw) -> Decimal:
+        amount = guarded(lambda: decimal_value(raw, field="amount"))
+        if not amount.is_finite() or amount <= 0 or amount > registry.max_balance:
+            raise HTTPException(status_code=400, detail="invalid_transaction_amount")
+        return amount
+
+    def ensure_no_open_positions(target_engine, *, include_pending: bool = False):
+        with target_engine._lock:
+            if target_engine.positions:
+                raise HTTPException(status_code=409, detail="open_positions_must_be_closed")
+            if include_pending and target_engine.pending_orders:
+                raise HTTPException(status_code=409, detail="pending_orders_must_be_cancelled")
+
+    @app.get("/api/demo/transactions", dependencies=[Depends(authenticated)])
+    @app.get("/transactions", dependencies=[Depends(authenticated)])
+    def list_user_transactions(request: Request, type: Literal["deposit", "withdrawal"] | None = None,
+                               limit: int = 100):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        if not 1 <= limit <= 500:
+            raise HTTPException(status_code=422, detail="limit_must_be_between_1_and_500")
+        identity = getattr(request.state, "auth_identity", None) or {}
+        account_id = engine.current.account.account_id if registry is not None else None
+        items = registry.store.list_transactions(
+            account_id=account_id, transaction_type=type, limit=limit,
+        )
+        return {"count": len(items), "transactions": [transaction_out(item) for item in items]}
+
+    @app.post("/api/demo/transactions/deposit", status_code=201, dependencies=[Depends(authenticated)])
+    @app.post("/transactions/deposit", status_code=201, dependencies=[Depends(authenticated)])
+    def create_deposit_transaction(body: DepositTransactionBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user" or not identity.get("accountId"):
+            raise HTTPException(status_code=403, detail="user_role_required")
+        amount = transaction_amount(body.amount)
+        wallet = next((w for w in registry.store.list_wallets(active_only=True)
+                       if w["id"] == body.wallet_id), None)
+        if wallet is None:
+            raise HTTPException(status_code=404, detail="active_wallet_not_found")
+        target = engine.current
+        record = {
+            "account_id": target.account.account_id, "user_id": identity["id"],
+            "user_name": identity["fullName"], "user_email": identity["email"],
+            "type": "deposit", "amount": str(amount), "wallet_id": wallet["id"],
+            "wallet_name": wallet["name"], "wallet_currency": wallet["currency"],
+            "wallet_network": wallet["network"], "wallet_address": wallet["wallet_address"],
+        }
+        item = registry.store.create_transaction(record)
+        return transaction_out(item)
+
+    @app.post("/api/demo/transactions/withdrawal", status_code=201, dependencies=[Depends(authenticated)])
+    @app.post("/transactions/withdrawal", status_code=201, dependencies=[Depends(authenticated)])
+    def create_withdrawal_transaction(body: WithdrawalTransactionBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user" or not identity.get("accountId"):
+            raise HTTPException(status_code=403, detail="user_role_required")
+        destination = body.destination_address.strip()
+        if not destination or len(destination) > 512:
+            raise HTTPException(status_code=422, detail="invalid_destination_address")
+        amount = transaction_amount(body.amount)
+        wallet = next((w for w in registry.store.list_wallets(active_only=True)
+                       if w["id"] == body.wallet_id), None)
+        if wallet is None:
+            raise HTTPException(status_code=404, detail="active_wallet_not_found")
+        target = engine.current
+        with target._lock:
+            ensure_no_open_positions(target, include_pending=True)
+            if amount > target.account.balance:
+                raise HTTPException(status_code=409, detail="insufficient_balance")
+            target.adjust_balance(amount, "debit")
+            try:
+                item = registry.store.create_transaction({
+                    "account_id": target.account.account_id, "user_id": identity["id"],
+                    "user_name": identity["fullName"], "user_email": identity["email"],
+                    "type": "withdrawal", "amount": str(amount), "wallet_id": wallet["id"],
+                    "wallet_name": wallet["name"], "wallet_currency": wallet["currency"],
+                    "wallet_network": wallet["network"], "wallet_address": wallet["wallet_address"],
+                    "destination_address": destination,
+                })
+            except Exception:
+                target.adjust_balance(amount, "credit")
+                raise
+        return transaction_out(item)
+
+    @app.patch("/api/demo/transactions/{transaction_id}/tx-hash", dependencies=[Depends(authenticated)])
+    @app.patch("/transactions/{transaction_id}/tx-hash", dependencies=[Depends(authenticated)])
+    def update_deposit_hash(transaction_id: str, body: DepositHashBody, request: Request):
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user" or not identity.get("accountId"):
+            raise HTTPException(status_code=403, detail="user_role_required")
+        tx_hash = body.tx_hash.strip()
+        if not tx_hash or len(tx_hash) > 256:
+            raise HTTPException(status_code=422, detail="invalid_transaction_hash")
+        item = registry.store.update_transaction_hash(
+            transaction_id, identity["accountId"], tx_hash,
+        )
+        if item is None:
+            raise HTTPException(status_code=409, detail="deposit_hash_not_editable")
+        return transaction_out(item)
+
+    @app.get("/api/demo/admin/transactions", dependencies=[Depends(admin_authenticated)])
+    @app.get("/admin/transactions", dependencies=[Depends(admin_authenticated)])
+    def list_admin_transactions(type: Literal["deposit", "withdrawal"] | None = None,
+                                status: Literal["pending", "processing", "completed", "rejected"] | None = None,
+                                limit: int = 500):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        if not 1 <= limit <= 1000:
+            raise HTTPException(status_code=422, detail="limit_must_be_between_1_and_1000")
+        items = registry.store.list_transactions(
+            transaction_type=type, status=status, limit=limit,
+        )
+        return {"count": len(items), "transactions": [transaction_out(item) for item in items]}
+
+    @app.patch("/api/demo/admin/transactions/{transaction_id}", dependencies=[Depends(admin_authenticated)])
+    @app.patch("/admin/transactions/{transaction_id}", dependencies=[Depends(admin_authenticated)])
+    def update_admin_transaction(transaction_id: str, body: AdminTransactionStatusBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        item = registry.store.get_transaction(transaction_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="transaction_not_found")
+        target = guarded(lambda: registry.get_engine_by_id(item["account_id"]))
+        with target._lock:
+            if body.status == "completed":
+                ensure_no_open_positions(target, include_pending=item["type"] == "withdrawal")
+            if body.status == "rejected" and item["type"] == "withdrawal":
+                ensure_no_open_positions(target, include_pending=True)
+            changed = registry.store.transition_transaction(transaction_id, body.status)
+            if changed is None:
+                raise HTTPException(status_code=409, detail="transaction_already_finalized")
+            try:
+                if body.status == "completed" and item["type"] == "deposit":
+                    registry.adjust_balance(item["account_id"], item["amount"], "credit")
+                elif body.status == "rejected" and item["type"] == "withdrawal":
+                    registry.adjust_balance(item["account_id"], item["amount"], "credit")
+            except Exception:
+                registry.store.restore_transaction_status(transaction_id, item["status"])
+                raise
+        audit_admin("transaction_status_updated", request, account_id=item["account_id"],
+                    details={"transactionId": transaction_id, "type": item["type"], "status": body.status})
+        return transaction_out(registry.store.get_transaction(transaction_id))
 
     @app.get("/api/demo/accounts", dependencies=[Depends(admin_authenticated)])
     @app.get("/accounts", dependencies=[Depends(admin_authenticated)])
