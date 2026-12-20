@@ -279,7 +279,9 @@ class AccountRegistry:
         self.store.replace_account_key(account_id, self._key_hash(raw_key))
         return raw_key
 
-    def adjust_balance(self, account_id: str, amount, operation: str):
+    def adjust_balance(self, account_id: str, amount, operation: str, *,
+                       event_type: str = "balance_adjusted",
+                       event_details: dict | None = None):
         """Credit or debit an existing account without clearing positions/history."""
         engine = self.get_engine_by_id(account_id)
         # Enforce the account cap atomically with the balance mutation.
@@ -287,7 +289,8 @@ class AccountRegistry:
             value = decimal_value(amount, field="amount")
             if operation == "credit" and engine.account.balance + value > self.max_balance:
                 raise ValueError(f"invalid_request: balance cannot exceed {self.max_balance}")
-            engine.adjust_balance(value, operation)
+            engine.adjust_balance(value, operation, event_type=event_type,
+                                  event_details=event_details)
         return engine
 
     def reactivate_account(self, account_id: str):
