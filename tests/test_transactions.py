@@ -108,6 +108,11 @@ class TransactionApiTests(unittest.TestCase):
         )
         self.assertEqual(completed.status_code, 200, completed.text)
         self.assertEqual(completed.json()["status"], "completed")
+        replay = self.client.patch(
+            f"/admin/transactions/{item['id']}", headers=self.admin_headers,
+            json={"status": "completed"},
+        )
+        self.assertEqual(replay.status_code, 200, replay.text)
         balance = D(self.client.get("/account", headers=self.user_headers).json()["balance"])
         self.assertEqual(balance, balance_before_deposit_credit + D("10"))
         self.assertEqual(self.client.patch(
@@ -140,6 +145,11 @@ class TransactionApiTests(unittest.TestCase):
         )
         self.assertEqual(rejected.status_code, 200, rejected.text)
         self.assertEqual(rejected.json()["status"], "rejected")
+        replay = self.client.patch(
+            f"/admin/transactions/{item['id']}", headers=self.admin_headers,
+            json={"status": "rejected"},
+        )
+        self.assertEqual(replay.status_code, 200, replay.text)
         refunded = D(self.client.get("/account", headers=self.user_headers).json()["balance"])
         self.assertEqual(refunded, initial)
 
