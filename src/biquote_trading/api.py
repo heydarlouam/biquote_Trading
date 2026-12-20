@@ -934,21 +934,56 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="transaction_not_found")
         target = guarded(lambda: registry.get_engine_by_id(item["account_id"]))
         with target._lock:
+            event_type = (
+                "deposit_completed" if body.status == "completed" and item["type"] == "deposit"
+                else "withdrawal_refunded" if body.status == "rejected" and item["type"] == "withdrawal"
+                else None
+            )
+            def funding_event_exists() -> bool:
+                return event_type is not None and any(
+                    event.event_type == event_type
+                    and event.payload.get("transaction_id") == transaction_id
+                    for event in target.events
+                )
+
             if body.status == "completed":
                 ensure_no_open_positions(target)
             if body.status == "rejected" and item["type"] == "withdrawal":
                 ensure_no_open_positions(target, include_pending=True)
-            changed = registry.store.transition_transaction(transaction_id, body.status)
-            if changed is None:
-                raise HTTPException(status_code=409, detail="transaction_already_finalized")
-            try:
-                if body.status == "completed" and item["type"] == "deposit":
-                    registry.adjust_balance(item["account_id"], item["amount"], "credit", event_type="deposit_completed", event_details={"transaction_id": transaction_id})
-                elif body.status == "rejected" and item["type"] == "withdrawal":
-                    registry.adjust_balance(item["account_id"], item["amount"], "credit", event_type="withdrawal_refunded", event_details={"transaction_id": transaction_id})
-            except Exception:
-                registry.store.restore_transaction_status(transaction_id, item["status"])
-                raise
+
+            # A terminal status may have been committed immediately before a
+            # process restart interrupted its balance event. Replaying the same
+            # status repairs that gap without ever applying the balance twice.
+            if item["status"] in {"completed", "rejected"}:
+                if item["status"] != body.status:
+                    raise HTTPException(status_code=409, detail="transaction_already_finalized")
+                if event_type is not None and not funding_event_exists():
+                    if event_type == "deposit_completed":
+                        registry.adjust_balance(
+                            item["account_id"], item["amount"], "credit",
+                            event_type=event_type, event_details={"transaction_id": transaction_id},
+                        )
+                    else:
+                        registry.adjust_balance(
+                            item["account_id"], item["amount"], "credit",
+                            event_type=event_type, event_details={"transaction_id": transaction_id},
+                        )
+            else:
+                changed = registry.store.transition_transaction(transaction_id, body.status)
+                if changed is None:
+                    raise HTTPException(status_code=409, detail="transaction_already_finalized")
+                try:
+                    if event_type is not None and not funding_event_exists():
+                        registry.adjust_balance(
+                            item["account_id"], item["amount"], "credit",
+                            event_type=event_type, event_details={"transaction_id": transaction_id},
+                        )
+                except Exception:
+                    # Roll back only if the corresponding balance event did not
+                    # commit. If it did, leave the terminal row for safe replay.
+                    if not funding_event_exists():
+                        registry.store.restore_transaction_status(transaction_id, item["status"])
+                    raise
         audit_admin("transaction_status_updated", request, account_id=item["account_id"],
                     details={"transactionId": transaction_id, "type": item["type"], "status": body.status})
         return transaction_out(registry.store.get_transaction(transaction_id))
