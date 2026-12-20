@@ -158,6 +158,15 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(customer_records[0]["status"], "rejected")
         admin_records = self.client.get("/admin/transactions", headers=self.admin_headers).json()["transactions"]
         self.assertEqual(len(admin_records), 1)
+        account_records = self.client.get(
+            f"/admin/transactions?account_id={self.account_id}", headers=self.admin_headers
+        ).json()["transactions"]
+        self.assertEqual([record["id"] for record in account_records], [item["id"]])
+        other_account_records = self.client.get(
+            "/admin/transactions?account_id=account-with-no-transactions",
+            headers=self.admin_headers,
+        ).json()["transactions"]
+        self.assertEqual(other_account_records, [])
         self.assertEqual(self.client.delete(
             f"/admin/transactions/{item['id']}", headers=self.admin_headers
         ).status_code, 405)
