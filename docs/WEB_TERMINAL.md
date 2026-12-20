@@ -125,3 +125,6 @@ Profit and loss use green for positive values and orange for negative values. Ba
 ## Wallet destinations
 
 The Wallets workspace is available to both signed-in roles. Customer accounts can only view active payment destinations and copy their wallet address; no mutation controls are rendered for customers. Administrator accounts can create, edit, activate/deactivate, reorder and delete destinations. The API independently enforces this policy, so hiding UI controls is not the security boundary. Wallet records are persisted in SQLite with UUID identifiers, timestamps and the configured currency/network/address metadata.
+
+
+Customer Wallets is a display-only page. It shows active wallet details as read-only text; there are no copy, deposit, withdrawal, payment or transaction actions. All wallet record management remains exclusively in the administrator workspace and is enforced by the API.
