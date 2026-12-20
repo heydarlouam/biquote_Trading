@@ -55,6 +55,12 @@ The terminal uses the backend's short local route aliases; the equivalent `/api/
 | `PATCH /positions/{position_id}` | Position stop-loss / take-profit edit |
 | `POST /positions/{position_id}/close`, `POST /positions/close-all` | Position close actions |
 | `GET /history` | Closed trade history |
+| `GET /transactions` | Customer's own deposit and withdrawal history |
+| `POST /transactions/deposit` | Submit a pending deposit request |
+| `POST /transactions/withdrawal` | Deduct balance and submit a withdrawal request |
+| `PATCH /transactions/{transaction_id}/tx-hash` | Update a pending deposit transaction hash |
+| `GET /admin/transactions` | Admin transaction queue with type and status filters |
+| `PATCH /admin/transactions/{transaction_id}` | Admin processing, completion or rejection |
 | `POST /ws/ticket`, `WS /ws/events` | Secure account event stream (single-use ticket) |
 | `GET /accounts` | Admin-only full demo account directory, account valuation, credential activity metadata, positions, pending orders, trade history and recent events (never returns raw API keys) |\n| `POST /accounts` | Admin account creation |
 | `POST /accounts/{account_id}/balance` | Admin credit / debit |
@@ -122,9 +128,14 @@ Profit and loss use green for positive values and orange for negative values. Ba
 - Account credits/deposits have no commission: a credit of USD 100.00 adds exactly USD 100.00 to Balance. Funding adjustments remain recorded as account events, separate from closed-trade history.
 
 
-## Wallet destinations
+## Deposits, withdrawals and transaction history
 
-The Wallets workspace is available to both signed-in roles. Customer accounts can only view active payment destinations and copy their wallet address; no mutation controls are rendered for customers. Administrator accounts can create, edit, activate/deactivate, reorder and delete destinations. The API independently enforces this policy, so hiding UI controls is not the security boundary. Wallet records are persisted in SQLite with UUID identifiers, timestamps and the configured currency/network/address metadata.
+- Customer navigation has separate Deposit, Withdrawal and Transaction history sections; there is no standalone customer Wallets page.
+- Active wallet destinations are fetched only when Deposit or Withdrawal is opened. Customers select an active destination as part of the relevant request and cannot edit wallet records.
+- Deposit submission creates a permanent deposit transaction in pending status and does not change Balance. The customer may add or update only the transaction hash while it remains pending. An administrator completion credits Balance only after confirming there are no open positions.
+- Withdrawal submission stores the selected payout network and the customer's destination address, deducts the amount from Balance immediately, and creates a pending withdrawal transaction. Rejection refunds the amount. Completing a withdrawal requires no open positions; rejecting it requires no open positions or pending orders.
+- Transaction status is pending, processing, completed or rejected. The API exposes no delete operation; transaction history is retained.
+- Administrators review all transactions in the Admin Console and may process, complete or reject them. The API enforces customer ownership, admin-only status changes, amount validation, active wallet selection and balance sufficiency.
+- Wallet destinations remain manageable by administrators inside the Admin Console. Funding-specific balance events keep the financial ledger accurate.
 
 
-Customer Wallets is a display-only page. It shows active wallet details as read-only text; there are no copy, deposit, withdrawal, payment or transaction actions. All wallet record management remains exclusively in the administrator workspace and is enforced by the API.
