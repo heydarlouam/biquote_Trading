@@ -111,6 +111,33 @@ class SQLiteStateStore:
             );
             CREATE INDEX IF NOT EXISTS ix_wallets_active_order
                 ON wallets(is_active, display_order, created_at);
+            CREATE TABLE IF NOT EXISTS transactions (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                user_name TEXT NOT NULL,
+                user_email TEXT NOT NULL,
+                type TEXT NOT NULL CHECK(type IN ('deposit','withdrawal')),
+                status TEXT NOT NULL CHECK(status IN ('pending','processing','completed','rejected')),
+                amount TEXT NOT NULL,
+                wallet_id TEXT,
+                wallet_name TEXT NOT NULL,
+                wallet_currency TEXT NOT NULL,
+                wallet_network TEXT NOT NULL,
+                wallet_address TEXT NOT NULL,
+                destination_address TEXT,
+                tx_hash TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                completed_at TEXT,
+                rejected_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS ix_transactions_account_created
+                ON transactions(account_id, created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS ix_transactions_status_created
+                ON transactions(status, created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS ix_transactions_type_created
+                ON transactions(type, created_at DESC, id DESC);
         """)
         try:
             self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT")
@@ -737,6 +764,112 @@ class SQLiteStateStore:
                 (wallet_id,),
             )
             return cursor.rowcount == 1
+
+    @staticmethod
+    def _transaction_out(row) -> dict:
+        keys = (
+            "id", "account_id", "user_id", "user_name", "user_email", "type",
+            "status", "amount", "wallet_id", "wallet_name", "wallet_currency",
+            "wallet_network", "wallet_address", "destination_address", "tx_hash",
+            "created_at", "updated_at", "completed_at", "rejected_at",
+        )
+        return dict(zip(keys, row))
+
+    def create_transaction(self, record: Mapping[str, object]) -> dict:
+        from uuid import uuid4
+        transaction_id = str(record.get("id") or uuid4())
+        with self._lock:
+            self._connection.execute(
+                """INSERT INTO transactions(
+                    id, account_id, user_id, user_name, user_email, type, status,
+                    amount, wallet_id, wallet_name, wallet_currency, wallet_network,
+                    wallet_address, destination_address, tx_hash
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    transaction_id, str(record["account_id"]), str(record["user_id"]),
+                    str(record["user_name"]), str(record["user_email"]),
+                    str(record["type"]), "pending", str(record["amount"]),
+                    record.get("wallet_id"), str(record["wallet_name"]),
+                    str(record["wallet_currency"]), str(record["wallet_network"]),
+                    str(record["wallet_address"]), record.get("destination_address"),
+                    record.get("tx_hash"),
+                ),
+            )
+            row = self._connection.execute(
+                "SELECT id, account_id, user_id, user_name, user_email, type, status, amount, "
+                "wallet_id, wallet_name, wallet_currency, wallet_network, wallet_address, "
+                "destination_address, tx_hash, created_at, updated_at, completed_at, rejected_at "
+                "FROM transactions WHERE id=?", (transaction_id,),
+            ).fetchone()
+        return self._transaction_out(row)
+
+    def list_transactions(self, *, account_id: str | None = None,
+                          transaction_type: str | None = None,
+                          status: str | None = None, limit: int = 500) -> tuple[dict, ...]:
+        clauses, values = [], []
+        if account_id is not None:
+            clauses.append("account_id=?"); values.append(account_id)
+        if transaction_type is not None:
+            clauses.append("type=?"); values.append(transaction_type)
+        if status is not None:
+            clauses.append("status=?"); values.append(status)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        query = (
+            "SELECT id, account_id, user_id, user_name, user_email, type, status, amount, "
+            "wallet_id, wallet_name, wallet_currency, wallet_network, wallet_address, "
+            "destination_address, tx_hash, created_at, updated_at, completed_at, rejected_at "
+            "FROM transactions" + where + " ORDER BY created_at DESC, id DESC LIMIT ?"
+        )
+        values.append(int(limit))
+        with self._lock:
+            rows = self._connection.execute(query, values).fetchall()
+        return tuple(self._transaction_out(row) for row in rows)
+
+    def get_transaction(self, transaction_id: str) -> dict | None:
+        items = self.list_transactions(limit=5000)
+        return next((item for item in items if item["id"] == transaction_id), None)
+
+    def update_transaction_hash(self, transaction_id: str, account_id: str, tx_hash: str) -> dict | None:
+        with self._lock:
+            cursor = self._connection.execute(
+                """UPDATE transactions SET tx_hash=?,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE id=? AND account_id=? AND type='deposit'
+                     AND status='pending'""",
+                (tx_hash, transaction_id, account_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+        return self.get_transaction(transaction_id)
+
+    def transition_transaction(self, transaction_id: str, status: str) -> dict | None:
+        if status not in {"processing", "completed", "rejected"}:
+            raise ValueError("invalid transaction status")
+        timestamp_update = (
+            ", completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')" if status == "completed"
+            else ", rejected_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')" if status == "rejected"
+            else ""
+        )
+        with self._lock:
+            cursor = self._connection.execute(
+                """UPDATE transactions SET status=?,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')""" + timestamp_update + """
+                   WHERE id=? AND status IN ('pending','processing')""",
+                (status, transaction_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+        return self.get_transaction(transaction_id)
+
+    def restore_transaction_status(self, transaction_id: str, status: str) -> None:
+        with self._lock:
+            self._connection.execute(
+                """UPDATE transactions SET status=?,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                   completed_at=NULL, rejected_at=NULL
+                   WHERE id=?""",
+                (status, transaction_id),
+            )
 
     def close(self) -> None:
         with self._lock:
