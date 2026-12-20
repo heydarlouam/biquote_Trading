@@ -914,13 +914,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.get("/admin/transactions", dependencies=[Depends(admin_authenticated)])
     def list_admin_transactions(type: Literal["deposit", "withdrawal"] | None = None,
                                 status: Literal["pending", "processing", "completed", "rejected"] | None = None,
+                                account_id: str | None = None,
                                 limit: int = 500):
         if registry is None:
             raise HTTPException(status_code=404, detail="not_found")
         if not 1 <= limit <= 1000:
             raise HTTPException(status_code=422, detail="limit_must_be_between_1_and_1000")
         items = registry.store.list_transactions(
-            transaction_type=type, status=status, limit=limit,
+            account_id=account_id, transaction_type=type, status=status, limit=limit,
         )
         return {"count": len(items), "transactions": [transaction_out(item) for item in items]}
 
