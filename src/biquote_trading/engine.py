@@ -598,8 +598,9 @@ class TradingEngine:
                        leverage=settings.leverage, stop_out_level=str(settings.stop_out_level),
                        margin_call_level=str(settings.margin_call_level), name=settings.name)
 
-    def adjust_balance(self, amount, operation: str):
-        """Apply an explicit admin credit/debit without resetting trading state."""
+    def adjust_balance(self, amount, operation: str, *, event_type: str = "balance_adjusted",
+                       event_details: Mapping[str, object] | None = None):
+        """Apply a balance mutation and persist its semantic ledger event."""
         with self._lock:
             self._ensure_active()
             value = decimal_value(amount, field="amount")
@@ -612,13 +613,12 @@ class TradingEngine:
             delta = value if operation == "credit" else -value
             self.account.balance += delta
             self.account.version += 1
-            self._emit(
-                "balance_adjusted",
-                self.account.account_id,
-                operation=operation,
-                amount=str(value),
-                balance=str(self.account.balance),
-            )
+            payload = {
+                "operation": operation, "amount": str(value),
+                "balance": str(self.account.balance),
+            }
+            payload.update(dict(event_details or {}))
+            self._emit(event_type, self.account.account_id, **payload)
             return self.account.balance
 
     def reset(self, balance=None):
