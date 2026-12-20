@@ -104,3 +104,17 @@ Authentication endpoints are rate-limited to 10 requests per source IP per minut
 
 
 Wallets are read-only reference information for customer accounts. Customers cannot create, edit, activate/deactivate or delete wallet records, and the platform does not provide customer deposit, withdrawal or transaction operations through this feature. Only administrator accounts can manage wallet records.
+
+## Funding transactions
+
+The transactions table is a permanent SQLite ledger for customer deposits and withdrawals. Each row snapshots the selected wallet details and customer/account identity so later wallet edits or removal cannot rewrite transaction history. Type is deposit or withdrawal; status is pending, processing, completed or rejected. There is no transaction deletion API.
+
+Customers can list only their own transactions, submit a deposit or withdrawal, and update only the transaction hash on their own pending deposit. Deposit submission never changes Balance. An administrator completion credits the deposit only after confirming the account has no open positions.
+
+Withdrawal submission deducts the amount immediately and stores the destination address supplied by the customer. An administrator may process or complete it; completion requires no open positions. A rejection refunds the reserved amount and is permitted only when the account has no open positions or pending orders. Ownership and status rules are enforced by the API, not only by the frontend.
+
+Customer routes: GET /transactions, POST /transactions/deposit, POST /transactions/withdrawal, PATCH /transactions/{transaction_id}/tx-hash.
+
+Administrator routes: GET /admin/transactions (type/status filters), PATCH /admin/transactions/{transaction_id} (status transitions).
+
+Wallet destinations are selected from active rows in wallets; selected wallet metadata is copied into each transaction row. No Supabase dependency is used; transactions and wallet destinations are stored in the project's SQLite database.
