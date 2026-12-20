@@ -167,6 +167,24 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         margin_call_level: StrictStr | Decimal | None = Field(default=None, alias="marginCallLevel")
         name: str | None = None
 
+    class WalletCreateBody(StrictBody):
+        name: StrictStr
+        currency: StrictStr
+        network: StrictStr
+        wallet_address: StrictStr
+        image_url: StrictStr | None = None
+        is_active: bool = True
+        display_order: int = 0
+
+    class WalletUpdateBody(StrictBody):
+        name: StrictStr | None = None
+        currency: StrictStr | None = None
+        network: StrictStr | None = None
+        wallet_address: StrictStr | None = None
+        image_url: StrictStr | None = None
+        is_active: bool | None = None
+        display_order: int | None = None
+
     app = FastAPI(title="Local Demo Trading API", version="0.1.0")
     if min(rate_limit_requests, admin_rate_limit_requests, rate_limit_window_seconds) < 1:
         raise ValueError("rate-limit settings must be positive")
@@ -210,6 +228,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             )
             admin_prefixes = (
                 "/accounts", "/api/demo/accounts", "/admin", "/api/demo/admin",
+                "/wallets", "/api/demo/wallets",
                 "/health", "/api/demo/health", "/ready",
             )
             is_admin_route = any(
@@ -260,6 +279,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "/auth/refresh", "/auth/logout",
             }
             is_identity_route = path == "/auth/me"
+            is_wallet_public_read = request.method == "GET" and path in {
+                "/wallets", "/api/demo/wallets"
+            }
             user_routes = {
                 ("GET", "/quotes"), ("GET", "/api/demo/quotes"),
                 ("GET", "/account"), ("GET", "/api/demo/account"),
@@ -321,6 +343,22 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     return JSONResponse(status_code=401, content={"detail": "unauthorized"})
                 request.state.auth_identity = identity
                 return await call_next(request)
+
+            if is_wallet_public_read:
+                if identity is not None and identity.get("role") in {"user", "admin"}:
+                    request.state.auth_identity = identity
+                    return await call_next(request)
+                if bearer:
+                    return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+                key = request.headers.get("X-API-Key") or request.headers.get("X-Demo-Key")
+                if key:
+                    try:
+                        registry.get_engine(key)
+                    except (KeyError, RuntimeError):
+                        pass
+                    else:
+                        return await call_next(request)
+                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
 
             if is_admin_route:
                 if identity is not None and identity.get("role") == "admin":
@@ -624,6 +662,105 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if identity is None:
             raise HTTPException(status_code=401, detail="unauthorized")
         return {"user": identity}
+
+
+    def _validate_wallet_payload(payload: dict, *, partial: bool = False) -> None:
+        required = ("name", "currency", "network", "wallet_address")
+        if partial:
+            missing = [
+                key for key in required
+                if key in payload and not str(payload[key] or "").strip()
+            ]
+        else:
+            missing = [
+                key for key in required
+                if not str(payload.get(key, "")).strip()
+            ]
+        if missing:
+            raise HTTPException(
+                status_code=422,
+                detail={"wallet_fields_required": missing},
+            )
+        for key, maximum in (
+            ("name", 120), ("currency", 12), ("network", 80),
+            ("wallet_address", 512),
+        ):
+            if key in payload and payload[key] is not None:
+                if len(str(payload[key]).strip()) > maximum:
+                    raise HTTPException(status_code=422, detail=f"{key}_too_long")
+        image_url = payload.get("image_url")
+        if image_url and not str(image_url).startswith(("https://", "http://")):
+            raise HTTPException(status_code=422, detail="invalid_image_url")
+        if image_url and len(str(image_url)) > 2048:
+            raise HTTPException(status_code=422, detail="image_url_too_long")
+        if "display_order" in payload:
+            if not -1000000 <= int(payload["display_order"]) <= 1000000:
+                raise HTTPException(status_code=422, detail="invalid_display_order")
+
+    @app.get("/api/demo/wallets")
+    @app.get("/wallets")
+    def list_wallets(request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        identity = getattr(request.state, "auth_identity", None)
+        # Customers see active destinations only. Admins can also inspect
+        # inactive destinations so they can reactivate or remove them.
+        items = registry.store.list_wallets(
+            active_only=not (identity is not None and identity.get("role") == "admin")
+        )
+        return {"count": len(items), "wallets": list(items)}
+
+    @app.post("/api/demo/wallets", status_code=201, dependencies=[Depends(admin_authenticated)])
+    @app.post("/wallets", status_code=201, dependencies=[Depends(admin_authenticated)])
+    def create_wallet(body: WalletCreateBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        payload = body.model_dump()
+        _validate_wallet_payload(payload)
+        item = registry.store.create_wallet(payload)
+        audit_admin("wallet_created", request, details={
+            "walletId": item["id"],
+            "currency": item["currency"],
+            "network": item["network"],
+        })
+        return item
+
+    @app.patch("/api/demo/wallets/{wallet_id}", dependencies=[Depends(admin_authenticated)])
+    @app.patch("/wallets/{wallet_id}", dependencies=[Depends(admin_authenticated)])
+    def update_wallet(wallet_id: str, body: WalletUpdateBody, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        payload = body.model_dump(exclude_unset=True)
+        _validate_wallet_payload(payload, partial=True)
+        try:
+            item = registry.store.update_wallet(wallet_id, payload)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if item is None:
+            raise HTTPException(status_code=404, detail="wallet_not_found")
+        audit_admin("wallet_updated", request, details={
+            "walletId": wallet_id,
+            "fields": sorted(payload),
+        })
+        return item
+
+    @app.delete(
+        "/api/demo/wallets/{wallet_id}",
+        status_code=204,
+        dependencies=[Depends(admin_authenticated)],
+    )
+    @app.delete(
+        "/wallets/{wallet_id}",
+        status_code=204,
+        dependencies=[Depends(admin_authenticated)],
+    )
+    def delete_wallet(wallet_id: str, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        if not registry.store.delete_wallet(wallet_id):
+            raise HTTPException(status_code=404, detail="wallet_not_found")
+        audit_admin("wallet_deleted", request, details={"walletId": wallet_id})
+        return Response(status_code=204)
 
     @app.get("/api/demo/accounts", dependencies=[Depends(admin_authenticated)])
     @app.get("/accounts", dependencies=[Depends(admin_authenticated)])
