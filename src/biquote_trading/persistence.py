@@ -138,6 +138,24 @@ class SQLiteStateStore:
                 ON transactions(status, created_at DESC, id DESC);
             CREATE INDEX IF NOT EXISTS ix_transactions_type_created
                 ON transactions(type, created_at DESC, id DESC);
+            CREATE TABLE IF NOT EXISTS tickets (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL, user_email TEXT NOT NULL,
+                subject TEXT NOT NULL CHECK(length(trim(subject)) BETWEEN 1 AND 120),
+                category TEXT NOT NULL CHECK(category IN ('general','deposit','withdrawal','verification','security','other')),
+                status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','closed')),
+                priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('normal','high','urgent')),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), closed_at TEXT, closed_by TEXT
+            );
+            CREATE INDEX IF NOT EXISTS ix_tickets_user_created ON tickets(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS ix_tickets_status_updated ON tickets(status, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS ticket_messages (
+                id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+                sender_id TEXT NOT NULL, sender_role TEXT NOT NULL CHECK(sender_role IN ('user','admin')),
+                message TEXT NOT NULL CHECK(length(trim(message)) BETWEEN 1 AND 10000),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), read_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS ix_ticket_messages_ticket_created ON ticket_messages(ticket_id, created_at, id);
         """)
         try:
             self._connection.execute("ALTER TABLE account_credentials ADD COLUMN last_used_at TEXT")
@@ -876,6 +894,78 @@ class SQLiteStateStore:
                    WHERE id=?""",
                 (status, transaction_id),
             )
+
+    @staticmethod
+    def _ticket_out(row) -> dict:
+        keys = ('id','user_id','user_email','subject','category','status','priority','created_at','updated_at','closed_at','closed_by')
+        return dict(zip(keys, row))
+
+    @staticmethod
+    def _ticket_message_out(row) -> dict:
+        keys = ('id','ticket_id','sender_id','sender_role','message','created_at','read_at')
+        return dict(zip(keys, row))
+
+    def create_ticket(self, *, user_id: str, user_email: str, subject: str, category: str, message: str) -> dict:
+        from uuid import uuid4
+        ticket_id, message_id = str(uuid4()), str(uuid4())
+        with self._lock:
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute('BEGIN IMMEDIATE')
+                cursor.execute("INSERT INTO tickets(id,user_id,user_email,subject,category,status,priority) VALUES(?,?,?,?,?,'open','normal')", (ticket_id,user_id,user_email,subject.strip(),category))
+                cursor.execute("INSERT INTO ticket_messages(id,ticket_id,sender_id,sender_role,message) VALUES(?,?,?,'user',?)", (message_id,ticket_id,user_id,message.strip()))
+                cursor.execute('COMMIT')
+            except Exception:
+                cursor.execute('ROLLBACK'); raise
+            finally:
+                cursor.close()
+        return self.get_ticket(ticket_id)
+
+    def list_tickets(self, *, user_id: str | None = None, status: str | None = None, limit: int = 200) -> tuple[dict, ...]:
+        clauses, values = [], []
+        if user_id is not None: clauses.append('user_id=?'); values.append(user_id)
+        if status is not None: clauses.append('status=?'); values.append(status)
+        where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+        query = 'SELECT id,user_id,user_email,subject,category,status,priority,created_at,updated_at,closed_at,closed_by FROM tickets' + where + ' ORDER BY updated_at DESC,id DESC LIMIT ?'
+        values.append(int(limit))
+        with self._lock: rows = self._connection.execute(query, values).fetchall()
+        return tuple(self._ticket_out(row) for row in rows)
+
+    def get_ticket(self, ticket_id: str) -> dict | None:
+        with self._lock:
+            row = self._connection.execute('SELECT id,user_id,user_email,subject,category,status,priority,created_at,updated_at,closed_at,closed_by FROM tickets WHERE id=?',(ticket_id,)).fetchone()
+        return self._ticket_out(row) if row else None
+
+    def list_ticket_messages(self, ticket_id: str, *, mark_user_read_by: str | None = None) -> tuple[dict, ...]:
+        with self._lock:
+            if mark_user_read_by is not None:
+                self._connection.execute("UPDATE ticket_messages SET read_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE ticket_id=? AND sender_role='user' AND read_at IS NULL", (ticket_id,))
+            rows = self._connection.execute('SELECT id,ticket_id,sender_id,sender_role,message,created_at,read_at FROM ticket_messages WHERE ticket_id=? ORDER BY created_at,id',(ticket_id,)).fetchall()
+        return tuple(self._ticket_message_out(row) for row in rows)
+
+    def create_ticket_message(self, ticket_id: str, *, sender_id: str, sender_role: str, message: str) -> dict | None:
+        from uuid import uuid4
+        with self._lock:
+            cursor = self._connection.cursor()
+            try:
+                cursor.execute('BEGIN IMMEDIATE')
+                ticket = cursor.execute('SELECT status FROM tickets WHERE id=?',(ticket_id,)).fetchone()
+                if ticket is None or ticket[0] == 'closed': cursor.execute('ROLLBACK'); return None
+                message_id = str(uuid4())
+                cursor.execute('INSERT INTO ticket_messages(id,ticket_id,sender_id,sender_role,message) VALUES(?,?,?,?,?)',(message_id,ticket_id,sender_id,sender_role,message.strip()))
+                cursor.execute("UPDATE tickets SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",(ticket_id,))
+                row = cursor.execute('SELECT id,ticket_id,sender_id,sender_role,message,created_at,read_at FROM ticket_messages WHERE id=?',(message_id,)).fetchone()
+                cursor.execute('COMMIT'); return self._ticket_message_out(row)
+            except Exception:
+                cursor.execute('ROLLBACK'); raise
+            finally: cursor.close()
+
+    def update_ticket_status(self, ticket_id: str, *, status: str, admin_id: str) -> dict | None:
+        if status not in {'in_progress','closed'}: raise ValueError('invalid ticket status')
+        with self._lock:
+            cursor = self._connection.execute("UPDATE tickets SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),closed_at=CASE WHEN ?='closed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,closed_by=CASE WHEN ?='closed' THEN ? ELSE NULL END WHERE id=? AND status!='closed'",(status,status,status,admin_id,ticket_id))
+            if cursor.rowcount != 1: return None
+        return self.get_ticket(ticket_id)
 
     def close(self) -> None:
         with self._lock:
