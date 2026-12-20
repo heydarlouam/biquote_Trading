@@ -880,7 +880,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             ensure_no_open_positions(target, include_pending=True)
             if amount > target.account.balance:
                 raise HTTPException(status_code=409, detail="insufficient_balance")
-            target.adjust_balance(amount, "debit")
+            target.adjust_balance(amount, "debit", event_type="withdrawal_reserved")
             try:
                 item = registry.store.create_transaction({
                     "account_id": target.account.account_id, "user_id": identity["id"],
@@ -891,7 +891,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     "destination_address": destination,
                 })
             except Exception:
-                target.adjust_balance(amount, "credit")
+                target.adjust_balance(amount, "credit", event_type="withdrawal_refunded")
                 raise
         return transaction_out(item)
 
@@ -944,7 +944,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 raise HTTPException(status_code=409, detail="transaction_already_finalized")
             try:
                 if body.status == "completed" and item["type"] == "deposit":
-                    registry.adjust_balance(item["account_id"], item["amount"], "credit")
+                    registry.adjust_balance(item["account_id"], item["amount"], "credit", event_type="deposit_completed", event_details={"transaction_id": transaction_id})
                 elif body.status == "rejected" and item["type"] == "withdrawal":
                     registry.adjust_balance(item["account_id"], item["amount"], "credit")
             except Exception:
@@ -1017,16 +1017,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 amount = initial_balance
                 label = "Account reset / opening balance"
                 direction = "positive" if amount >= 0 else "negative"
-            elif kind == "balance_adjusted":
+            elif kind in {"balance_adjusted", "deposit_completed", "withdrawal_reserved", "withdrawal_refunded"}:
                 amount = Decimal(str(payload.get("amount", "0")))
-                if payload.get("operation") == "credit":
+                operation = payload.get("operation")
+                if kind == "deposit_completed" or (kind == "balance_adjusted" and operation == "credit"):
                     deposits += amount
                     running_balance = (running_balance + amount) if running_balance is not None else None
-                    label, direction = "Deposit", "positive"
-                elif payload.get("operation") == "debit":
+                    label, direction = "Deposit completed", "positive"
+                elif kind == "withdrawal_reserved" or (kind == "balance_adjusted" and operation == "debit"):
                     withdrawals += amount
                     running_balance = (running_balance - amount) if running_balance is not None else None
-                    label, direction = "Withdrawal", "negative"
+                    label, direction = "Withdrawal reserved", "negative"
+                elif kind == "withdrawal_refunded":
+                    withdrawals -= amount
+                    running_balance = (running_balance + amount) if running_balance is not None else None
+                    label, direction = "Rejected withdrawal refunded", "positive"
             elif kind == "position_opened":
                 amount = Decimal(str(payload.get("commission", "0")))
                 commissions += amount
