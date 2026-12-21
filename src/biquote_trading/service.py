@@ -61,6 +61,18 @@ def _has_usd_conversion_path(currency: str, symbols: tuple[str, ...]) -> bool:
     return False
 
 
+def _env_bool(env: Mapping[str, str], key: str, *, default: bool = False) -> bool:
+    raw = env.get(key)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{key} must be a boolean (true/false)")
+
+
 def _cors_origins(env: Mapping[str, str]) -> tuple[str, ...]:
     origins = tuple(dict.fromkeys(
         item.strip() for item in env.get("TRADING_CORS_ORIGINS", "").split(",") if item.strip()
@@ -102,6 +114,7 @@ def create_service(
     symbols = _csv(env, "BIQUOTE_SYMBOLS", required=True)
     fx_symbols = _csv(env, "BIQUOTE_FX_SYMBOLS")
     cors_origins = _cors_origins(env)
+    cors_allow_localhost = _env_bool(env, "TRADING_CORS_ALLOW_LOCALHOST")
     trusted_proxy_cidrs = tuple(
         item.strip() for item in env.get("TRADING_TRUSTED_PROXY_CIDRS", "").split(",") if item.strip()
     )
@@ -182,6 +195,7 @@ def create_service(
             registry=registry,
             admin_key=admin_key,
             cors_origins=cors_origins,
+            cors_allow_localhost=cors_allow_localhost,
             trusted_proxy_cidrs=trusted_proxy_cidrs,
             rate_limit_requests=int(env.get("TRADING_RATE_LIMIT_REQUESTS", "300")),
             admin_rate_limit_requests=int(env.get("TRADING_ADMIN_RATE_LIMIT_REQUESTS", "60")),
