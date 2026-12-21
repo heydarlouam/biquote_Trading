@@ -334,6 +334,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 ("POST", "/positions/close-all"), ("POST", "/api/demo/positions/close-all"),
                 ("GET", "/history"), ("GET", "/api/demo/history"),
                 ("GET", "/tickets"), ("GET", "/api/demo/tickets"),
+                ("GET", "/ticket-messages"), ("GET", "/api/demo/ticket-messages"),
                 ("POST", "/tickets"), ("POST", "/api/demo/tickets"),
                 ("GET", "/tickets/{ticket_id}/messages"),
                 ("POST", "/tickets/{ticket_id}/messages"),
@@ -1015,6 +1016,19 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if not 1 <= len(message) <= 10000: raise HTTPException(status_code=422, detail='message_must_be_1_to_10000_characters')
         item = registry.store.create_ticket(user_id=identity['id'], user_email=identity['email'], subject=subject, category=body.category, message=message)
         return ticket_out(item)
+
+    @app.get('/ticket-messages', dependencies=[Depends(authenticated)])
+    @app.get('/api/demo/ticket-messages', dependencies=[Depends(authenticated)])
+    def list_user_ticket_messages(request: Request, limit: int = 5000):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        if not 1 <= limit <= 10000:
+            raise HTTPException(status_code=422, detail="invalid_ticket_message_limit")
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user":
+            raise HTTPException(status_code=403, detail="user_role_required")
+        items = registry.store.list_ticket_messages_for_user(identity["id"], limit=limit)
+        return {"count": len(items), "messages": [ticket_message_out(item) for item in items]}
 
     @app.get('/tickets/{ticket_id}/messages', dependencies=[Depends(authenticated)])
     @app.get('/api/demo/tickets/{ticket_id}/messages', dependencies=[Depends(authenticated)])
