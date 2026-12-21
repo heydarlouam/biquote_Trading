@@ -1185,7 +1185,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                     return transaction_out(item)
             else:
                 if body.status == "completed":
-                    ensure_no_open_positions(target)
+                    ensure_no_open_positions(
+                        target,
+                        include_pending=item["type"] == "withdrawal",
+                    )
                 if body.status == "rejected" and item["type"] == "withdrawal":
                     ensure_no_open_positions(target, include_pending=True)
                 changed = registry.store.transition_transaction(transaction_id, body.status)
