@@ -402,6 +402,7 @@ class TradingEngine:
                            "side": closed_trade.side.value, "volume": str(closed_trade.volume),
                            "entry_price": str(closed_trade.entry_price), "exit_price": str(closed_trade.exit_price),
                            "realized_profit": str(closed_trade.realized_profit), "reason": closed_trade.reason,
+                           "opened_at": closed_trade.opened_at.isoformat() if closed_trade.opened_at is not None else None,
                            "closed_at": closed_trade.closed_at.isoformat(), "deal_id": closed_trade.deal_id,
                            "commission": str(closed_trade.commission),
                        })
@@ -451,6 +452,7 @@ class TradingEngine:
             "side": trade.side.value, "volume": str(trade.volume),
             "entry_price": str(trade.entry_price), "exit_price": str(trade.exit_price),
             "realized_profit": str(trade.realized_profit), "reason": trade.reason,
+            "opened_at": trade.opened_at.isoformat() if trade.opened_at is not None else None,
             "closed_at": trade.closed_at.isoformat(), "deal_id": trade.deal_id,
             "commission": str(trade.commission),
         } for trade in closed]
