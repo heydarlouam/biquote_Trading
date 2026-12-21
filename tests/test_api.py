@@ -34,6 +34,53 @@ class ApiTests(unittest.TestCase):
         self.client = TestClient(app)
         self.headers = {"X-API-Key": "local-test-secret-key-at-least-24"}
 
+    def test_cors_development_mode_allows_any_origin_and_preflight(self):
+        app = create_app(
+            self.engine, self.quotes, self.catalogue,
+            api_key="local-test-secret-key-at-least-24",
+            cors_allow_all=True,
+        )
+        client = TestClient(app)
+        for origin in ("http://localhost:65204", "https://preview.example.net", "https://random.example.org"):
+            with self.subTest(origin=origin):
+                response = client.options(
+                    "/orders",
+                    headers={
+                        "Origin": origin,
+                        "Access-Control-Request-Method": "GET",
+                        "Access-Control-Request-Headers": "authorization,content-type",
+                    },
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.headers.get("access-control-allow-origin"), origin)
+
+    def test_cors_restricted_mode_only_allows_configured_origins(self):
+        app = create_app(
+            self.engine, self.quotes, self.catalogue,
+            api_key="local-test-secret-key-at-least-24",
+            cors_origins=("https://trade.tmtrustmoney.com",),
+            cors_allow_localhost=False,
+            cors_allow_all=False,
+        )
+        client = TestClient(app)
+        allowed = client.options(
+            "/orders",
+            headers={
+                "Origin": "https://trade.tmtrustmoney.com",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+        self.assertEqual(allowed.status_code, 200, allowed.text)
+        self.assertEqual(allowed.headers.get("access-control-allow-origin"), "https://trade.tmtrustmoney.com")
+        for origin in ("http://localhost:65204", "https://unlisted.example.net"):
+            with self.subTest(origin=origin):
+                denied = client.options(
+                    "/orders",
+                    headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+                )
+                self.assertEqual(denied.status_code, 403, denied.text)
+
     def test_authentication_and_health(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(self.client.get("/account").status_code, 401)
