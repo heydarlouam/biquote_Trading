@@ -334,8 +334,9 @@ class ApiTests(unittest.TestCase):
     def test_stale_open_market_quote_returns_503_not_market_closed(self):
         self.quotes.update(Quote(
             "XAUUSD", D("2000"), D("2001"),
-            datetime.now(timezone.utc) - timedelta(seconds=10),
+            datetime.now(timezone.utc),
             market_state="open",
+            stale=True,
         ))
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
