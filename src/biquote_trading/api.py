@@ -270,7 +270,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             CORSMiddleware,
             allow_origins=list(cors_origins or ()),
             allow_origin_regex=(
-                r"^http://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):[1-9][0-9]{0,4}$"
+                r"^http://(?:localhost|127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}$"
                 if cors_allow_localhost else None
             ),
             allow_credentials=False,
