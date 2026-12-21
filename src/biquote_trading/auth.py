@@ -50,6 +50,13 @@ class AuthService:
             );
             CREATE INDEX IF NOT EXISTS ix_auth_sessions_user ON auth_sessions(user_id);
             CREATE INDEX IF NOT EXISTS ix_auth_sessions_refresh ON auth_sessions(refresh_hash);
+            CREATE TABLE IF NOT EXISTS auth_rate_limits (
+                identifier_hash TEXT NOT NULL,
+                attempt_type TEXT NOT NULL,
+                window_started_at TEXT NOT NULL,
+                attempts INTEGER NOT NULL CHECK(attempts >= 0),
+                PRIMARY KEY(identifier_hash, attempt_type)
+            );
         """)
 
     @staticmethod
@@ -123,12 +130,75 @@ class AuthService:
 
     def _identity(self, user_id: str):
         row = self.db.execute(
-            "SELECT id,email,full_name,role,account_id FROM auth_users WHERE id=? AND disabled=0",
+            "SELECT id,email,full_name,role,account_id,created_at FROM auth_users WHERE id=? AND disabled=0",
             (user_id,),
         ).fetchone()
         if row is None:
             raise AuthError("unauthorized")
-        return {"id": row[0], "email": row[1], "fullName": row[2], "role": row[3], "accountId": row[4]}
+        return {
+            "id": row[0], "email": row[1], "fullName": row[2], "role": row[3],
+            "accountId": row[4], "createdAt": row[5],
+        }
+
+    def update_profile(self, user_id: str, full_name: str):
+        """Update the authenticated user's display name without changing credentials."""
+        normalized = " ".join(str(full_name).split())
+        if not 2 <= len(normalized) <= 120:
+            raise AuthError("invalid_full_name")
+        cursor = self.db.execute(
+            "UPDATE auth_users SET full_name=? WHERE id=? AND role='user' AND disabled=0",
+            (normalized, user_id),
+        )
+        if cursor.rowcount != 1:
+            raise AuthError("unauthorized")
+        return self._identity(user_id)
+
+    def check_and_increment_rate_limit(
+        self, identifier: str, attempt_type: str, max_attempts: int, window_minutes: int,
+    ) -> bool:
+        """Atomically allow up to max_attempts in a rolling fixed window.
+
+        Only a one-way digest of the supplied identifier is persisted.
+        """
+        raw_identifier = str(identifier or "").strip().lower()
+        kind = str(attempt_type or "").strip().lower()
+        if not raw_identifier or not kind or not 1 <= int(max_attempts) <= 100 or not 1 <= int(window_minutes) <= 1440:
+            raise AuthError("invalid_rate_limit_parameters")
+        digest = hashlib.sha256((kind + ":" + raw_identifier).encode("utf-8")).hexdigest()
+        cursor = self.db.cursor()
+        try:
+            cursor.execute("BEGIN IMMEDIATE")
+            row = cursor.execute(
+                """SELECT attempts,
+                          (julianday('now') - julianday(window_started_at)) * 1440.0
+                   FROM auth_rate_limits
+                   WHERE identifier_hash=? AND attempt_type=?""",
+                (digest, kind),
+            ).fetchone()
+            if row is None or row[1] is None or float(row[1]) >= int(window_minutes):
+                cursor.execute(
+                    """INSERT INTO auth_rate_limits(identifier_hash,attempt_type,window_started_at,attempts)
+                       VALUES(?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),1)
+                       ON CONFLICT(identifier_hash,attempt_type) DO UPDATE SET
+                         window_started_at=excluded.window_started_at,attempts=1""",
+                    (digest, kind),
+                )
+                allowed = True
+            elif int(row[0]) >= int(max_attempts):
+                allowed = False
+            else:
+                cursor.execute(
+                    "UPDATE auth_rate_limits SET attempts=attempts+1 WHERE identifier_hash=? AND attempt_type=?",
+                    (digest, kind),
+                )
+                allowed = True
+            cursor.execute("COMMIT")
+            return allowed
+        except Exception:
+            cursor.execute("ROLLBACK")
+            raise
+        finally:
+            cursor.close()
 
     def issue_session(self, user_id: str):
         access = secrets.token_urlsafe(32)
@@ -149,7 +219,7 @@ class AuthService:
         if not access:
             return None
         row = self.db.execute(
-            """SELECT u.id,u.email,u.full_name,u.role,u.account_id
+            """SELECT u.id,u.email,u.full_name,u.role,u.account_id,u.created_at
                FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
                WHERE s.access_hash=? AND s.revoked=0 AND u.disabled=0
                  AND julianday(s.access_expires_at)>julianday('now')""",
@@ -157,7 +227,10 @@ class AuthService:
         ).fetchone()
         if row is None:
             return None
-        return {"id": row[0], "email": row[1], "fullName": row[2], "role": row[3], "accountId": row[4]}
+        return {
+            "id": row[0], "email": row[1], "fullName": row[2], "role": row[3],
+            "accountId": row[4], "createdAt": row[5],
+        }
 
     def refresh(self, refresh_token: str):
         digest = self._token_hash(refresh_token or "")
