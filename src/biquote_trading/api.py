@@ -607,7 +607,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "stopLoss": str(req.stop_loss) if req.stop_loss is not None else None,
                 "takeProfit": str(req.take_profit) if req.take_profit is not None else None,
                 "status": order.status.value, "createdAt": order.created_at.isoformat(),
-                "estimatedCommission": str((req.volume * Decimal("40")).quantize(Decimal("0.01"))),
+                "estimatedCommission": str((req.volume * Decimal("0.40")).quantize(Decimal("0.01"))),
                 "comment": req.comment}
 
     def position_out(item, target_engine=None):
