@@ -243,7 +243,8 @@ class TradingEngine:
         validate_stops(request.side, price, request.stop_loss, request.take_profit)
         rate = self._rate_for(request.instrument.profit_currency)
         required = calculate_margin(request.instrument, request.volume, price, self.account.settings.leverage, conversion_rate=rate)
-        commission = (request.volume * self.COMMISSION_PER_LOT).quantize(self.COMMISSION_QUANTUM)
+        # Charge USD 0.40 per 0.01 volume unit; do not round small valid orders to zero.
+        commission = (request.volume / Decimal("0.01") * self.COMMISSION_PER_LOT).quantize(self.COMMISSION_QUANTUM)
         if commission < ZERO:
             raise ValueError("invalid_request: commission cannot be negative")
         available_quotes = dict(self._latest_quotes)
