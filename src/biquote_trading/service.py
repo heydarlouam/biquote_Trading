@@ -115,6 +115,8 @@ def create_service(
     fx_symbols = _csv(env, "BIQUOTE_FX_SYMBOLS")
     cors_origins = _cors_origins(env)
     cors_allow_localhost = _env_bool(env, "TRADING_CORS_ALLOW_LOCALHOST")
+    # The explicitly named development switch enables browser access from any origin.
+    cors_allow_all = cors_allow_localhost
     trusted_proxy_cidrs = tuple(
         item.strip() for item in env.get("TRADING_TRUSTED_PROXY_CIDRS", "").split(",") if item.strip()
     )
@@ -196,6 +198,7 @@ def create_service(
             admin_key=admin_key,
             cors_origins=cors_origins,
             cors_allow_localhost=cors_allow_localhost,
+            cors_allow_all=cors_allow_all,
             trusted_proxy_cidrs=trusted_proxy_cidrs,
             rate_limit_requests=int(env.get("TRADING_RATE_LIMIT_REQUESTS", "300")),
             admin_rate_limit_requests=int(env.get("TRADING_ADMIN_RATE_LIMIT_REQUESTS", "60")),
