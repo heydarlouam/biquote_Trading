@@ -64,6 +64,13 @@ class TicketApiTests(unittest.TestCase):
 
         reply = self.client.post(f"/admin/tickets/{ticket['id']}/messages", headers=self.admin, json={'message':'We are checking this for you.'})
         self.assertEqual(reply.status_code, 201, reply.text)
+        self.assertIsNone(reply.json()['readAt'])
+        marked = self.client.post(f"/tickets/{ticket['id']}/messages/read", headers=self.user)
+        self.assertEqual(marked.status_code, 200, marked.text)
+        self.assertEqual(marked.json()['markedCount'], 1)
+        customer_messages = self.client.get(f"/tickets/{ticket['id']}/messages", headers=self.user).json()['messages']
+        support_reply = next(message for message in customer_messages if message['id'] == reply.json()['id'])
+        self.assertIsNotNone(support_reply['readAt'])
         progress = self.client.patch(f"/admin/tickets/{ticket['id']}", headers=self.admin, json={'status':'in_progress'})
         self.assertEqual(progress.status_code, 200, progress.text)
         self.assertEqual(progress.json()['status'], 'in_progress')
