@@ -123,6 +123,15 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     class AuthLogoutBody(StrictBody):
         refresh_token: StrictStr | None = Field(default=None, alias="refreshToken")
 
+    class AuthRateLimitBody(StrictBody):
+        p_identifier: StrictStr
+        p_type: StrictStr
+        p_max_attempts: int
+        p_window_minutes: int
+
+    class ProfileUpdateBody(StrictBody):
+        full_name: StrictStr
+
     class CreateAccountBody(StrictBody):
         balance: StrictStr | Decimal | None = None
         leverage: int = 300
@@ -308,7 +317,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             )
             is_auth_route = path in {
                 "/auth/register", "/auth/admin/register", "/auth/login",
-                "/auth/refresh", "/auth/logout",
+                "/auth/refresh", "/auth/logout", "/auth/rate-limit",
             }
             is_identity_route = path == "/auth/me"
             is_wallet_public_read = request.method == "GET" and path in {
@@ -317,6 +326,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             user_routes = {
                 ("GET", "/quotes"), ("GET", "/api/demo/quotes"),
                 ("GET", "/account"), ("GET", "/api/demo/account"),
+                ("GET", "/profile"), ("PATCH", "/profile"),
                 ("GET", "/instruments"), ("GET", "/api/demo/instruments"),
                 ("GET", "/orders"), ("GET", "/api/demo/orders"),
                 ("POST", "/orders"), ("POST", "/api/demo/orders"),
@@ -342,7 +352,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             ) or (
                 request.method in {"GET", "POST"}
                 and (path.startswith("/tickets/") or path.startswith("/api/demo/tickets/"))
-                and path.endswith("/messages")
+                and (path.endswith("/messages") or path.endswith("/messages/read"))
             ) or (
                 request.method == "PATCH"
                 and (path.startswith("/transactions/") or path.startswith("/api/demo/transactions/"))
@@ -700,6 +710,18 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             auth_service.logout(body.refresh_token)
         return Response(status_code=204)
 
+    @app.post("/auth/rate-limit")
+    def check_auth_rate_limit(body: AuthRateLimitBody):
+        if auth_service is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            allowed = auth_service.check_and_increment_rate_limit(
+                body.p_identifier, body.p_type, body.p_max_attempts, body.p_window_minutes,
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"allowed": allowed}
+
     @app.get("/auth/me")
     def current_identity(request: Request):
         identity = getattr(request.state, "auth_identity", None)
@@ -710,6 +732,45 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if identity is None:
             raise HTTPException(status_code=401, detail="unauthorized")
         return {"user": identity}
+
+
+    def profile_payload(request: Request):
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user":
+            raise HTTPException(status_code=403, detail="user_role_required")
+        target = engine.current
+        summary = account_out(target)
+        return {
+            "id": identity["id"],
+            "email": identity["email"],
+            "full_name": identity["fullName"],
+            "balance": summary["balance"],
+            "role": identity["role"],
+            "created_at": identity.get("createdAt") or summary.get("createdAt"),
+            "liquidated": str(summary.get("status", "")).lower() == "liquidated",
+            "equity": summary.get("equity"),
+            "used_margin": summary.get("margin"),
+            "free_margin": summary.get("freeMargin"),
+            "margin_level": summary.get("marginLevel"),
+        }
+
+    @app.get("/profile", dependencies=[Depends(authenticated)])
+    def get_user_profile(request: Request):
+        return profile_payload(request)
+
+    @app.patch("/profile", dependencies=[Depends(authenticated)])
+    def update_user_profile(body: ProfileUpdateBody, request: Request):
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user":
+            raise HTTPException(status_code=403, detail="user_role_required")
+        try:
+            auth_service.update_profile(identity["id"], body.full_name)
+        except AuthError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        updated = dict(identity)
+        updated["fullName"] = " ".join(body.full_name.split())
+        request.state.auth_identity = updated
+        return profile_payload(request)
 
 
     def _validate_wallet_payload(payload: dict, *, partial: bool = False) -> None:
@@ -965,6 +1026,20 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if not is_admin and ticket['user_id'] != identity.get('id'): raise HTTPException(status_code=404, detail='ticket_not_found')
         messages = registry.store.list_ticket_messages(ticket_id, mark_user_read_by=identity['id'] if is_admin else None)
         return {'ticket':ticket_out(ticket),'messages':[ticket_message_out(item) for item in messages]}
+
+    @app.post('/tickets/{ticket_id}/messages/read', dependencies=[Depends(authenticated)])
+    @app.post('/api/demo/tickets/{ticket_id}/messages/read', dependencies=[Depends(authenticated)])
+    def mark_user_ticket_messages_read(ticket_id: str, request: Request):
+        if registry is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        identity = getattr(request.state, "auth_identity", None) or {}
+        if identity.get("role") != "user":
+            raise HTTPException(status_code=403, detail="user_role_required")
+        ticket = registry.store.get_ticket(ticket_id)
+        if ticket is None or ticket["user_id"] != identity.get("id"):
+            raise HTTPException(status_code=404, detail="ticket_not_found")
+        marked = registry.store.mark_ticket_messages_read(ticket_id, sender_role="user")
+        return {"ticketId": ticket_id, "markedCount": marked}
 
     @app.post('/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(authenticated)])
     @app.post('/api/demo/tickets/{ticket_id}/messages', status_code=201, dependencies=[Depends(authenticated)])
