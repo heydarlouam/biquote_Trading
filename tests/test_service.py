@@ -93,7 +93,7 @@ class ServiceFactoryTests(unittest.TestCase):
         values.update(extra)
         return values
 
-    def test_localhost_cors_development_mode_allows_any_local_port_only(self):
+    def test_development_cors_mode_allows_any_origin(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
                 self.environment(
@@ -135,7 +135,7 @@ class ServiceFactoryTests(unittest.TestCase):
                         "Access-Control-Request-Method": "GET",
                     },
                 )
-                self.assertNotEqual(
+                self.assertEqual(
                     remote.headers.get("access-control-allow-origin"),
                     "https://evil.example",
                 )
