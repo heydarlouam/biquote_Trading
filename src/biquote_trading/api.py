@@ -645,7 +645,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "volume": str(trade.volume), "openPrice": str(trade.entry_price),
                 "closePrice": str(trade.exit_price), "profit": str(trade.realized_profit),
                 "commission": str(trade.commission), "netProfit": str(trade.net_profit),
-                "reason": trade.reason, "closeTime": trade.closed_at.isoformat()}
+                "reason": trade.reason,
+                "openTime": trade.opened_at.isoformat() if trade.opened_at is not None else None,
+                "closeTime": trade.closed_at.isoformat()}
 
     def account_out(target_engine):
         snapshot = quote_snapshot()
