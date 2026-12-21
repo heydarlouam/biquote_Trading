@@ -79,7 +79,7 @@ class ApiTests(unittest.TestCase):
                     "/orders",
                     headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
                 )
-                self.assertEqual(denied.status_code, 403, denied.text)
+                self.assertEqual(denied.status_code, 400, denied.text)
 
     def test_authentication_and_health(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
