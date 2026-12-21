@@ -992,6 +992,9 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             raise HTTPException(status_code=404, detail="active_wallet_not_found")
         target = engine.current
         with target._lock:
+            # Withdrawals are only allowed when the trading account is flat:
+            # both open positions and unfilled pending orders must be cleared.
+            ensure_no_open_positions(target, include_pending=True)
             if amount > target.account.balance:
                 raise HTTPException(status_code=409, detail="insufficient_balance")
             target.adjust_balance(amount, "debit", event_type="withdrawal_reserved")
