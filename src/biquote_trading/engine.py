@@ -59,7 +59,7 @@ class TradingEngine:
 
     MAX_OPEN_POSITIONS = 200
     MAX_PENDING_ORDERS = 200
-    COMMISSION_PER_LOT = Decimal("40")
+    COMMISSION_PER_LOT = Decimal("0.40")
     COMMISSION_QUANTUM = Decimal("0.01")
 
     def __init__(self, account: TradingAccount, *, conversion_rates=None, store=None, max_open_positions=200, max_pending_orders=200):
