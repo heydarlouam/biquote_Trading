@@ -163,6 +163,15 @@ class SignalRClientTests(unittest.TestCase):
         self.assertEqual(len(self.received), 1)
         self.assertEqual(self.quotes.get("XAUUSD").bid, D("2000"))
 
+    def test_invalid_live_quote_is_reported_until_a_valid_tick_recovers(self):
+        self.client.start()
+        invalid = tick(timestamp=datetime.now(timezone.utc).isoformat(), bid="2002", ask="2001")
+        self.connection.handlers["ReceiveTick"](([invalid],))
+        self.assertTrue(self.client.quote_status("XAUUSD")["invalid"])
+        valid = tick(timestamp=datetime.now(timezone.utc).isoformat(), bid="2000", ask="2001")
+        self.connection.handlers["ReceiveTick"](([valid],))
+        self.assertFalse(self.client.quote_status("XAUUSD")["invalid"])
+
     def test_receive_tick_accepts_nested_batch_with_multiple_symbols(self):
         self.client.start()
         self.connection.handlers["ReceiveTick"](([[tick(), tick(symbol="BTCUSD")]],))

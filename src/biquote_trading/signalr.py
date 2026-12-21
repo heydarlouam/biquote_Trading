@@ -173,6 +173,9 @@ class BiquoteTickClient:
         self._subscription_confirmed: set[str] = set()
         self._last_subscription_error: str | None = None
         self._last_tick_monotonic: dict[str, float] = {}
+        # Remember the latest malformed live tick per symbol so order intake
+        # can report invalid upstream data instead of mislabelling it missing.
+        self._invalid_quotes: dict[str, str] = {}
 
     def start(self) -> None:
         with self._lock:
@@ -466,8 +469,17 @@ class BiquoteTickClient:
         for payload in payloads:
             try:
                 self._accept_tick(payload, source="signalr")
-            except Exception:
-                logger.exception("Ignoring malformed Biquote ReceiveTick item")
+            except Exception as exc:
+                symbol = payload.get("symbol")
+                if isinstance(symbol, str) and symbol.upper() in self.symbols:
+                    with self._lock:
+                        self._invalid_quotes[symbol.upper()] = f"{type(exc).__name__}: {exc}"
+                    logger.warning(
+                        "Rejected invalid Biquote tick: symbol=%s reason=%s",
+                        symbol.upper(), f"{type(exc).__name__}: {exc}",
+                    )
+                else:
+                    logger.exception("Ignoring malformed Biquote ReceiveTick item")
 
     def _accept_tick(self, payload: Mapping[str, Any], *, source: str) -> bool:
         symbol = payload.get("symbol")
@@ -496,6 +508,8 @@ class BiquoteTickClient:
                     tick_payload["marketState"] = normalized_state
             quote = normalize_tick(tick_payload)
             result = self.quotes.update(quote)
+            if result.accepted:
+                self._invalid_quotes.pop(symbol, None)
             if result.accepted and source == "signalr":
                 self._last_tick_monotonic[symbol] = monotonic()
                 # A live tick proves that this symbol's subscription is active,
@@ -591,6 +605,11 @@ class BiquoteTickClient:
     def subscription_confirmed(self) -> bool:
         with self._lock:
             return self._connected and not self._subscription_pending and set(self.symbols).issubset(self._subscription_confirmed)
+
+    def quote_status(self, symbol: str) -> dict[str, Any]:
+        with self._lock:
+            error = self._invalid_quotes.get(symbol.upper())
+            return {"invalid": error is not None, "last_error": error}
 
     def subscription_status(self) -> dict[str, Any]:
         with self._lock:

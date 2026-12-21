@@ -379,6 +379,24 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertTrue(response.json()["detail"].startswith("feed_disconnected:"))
 
+    def test_invalid_upstream_quote_returns_specific_502(self):
+        feed = SimpleNamespace(
+            connected=True,
+            subscription_confirmed=True,
+            quote_status=lambda _symbol: {
+                "invalid": True, "last_error": "ValueError: bid must be below ask"
+            },
+            subscription_status=lambda: {
+                "connected": True, "confirmed_symbols": ["XAUUSD"], "missing_symbols": []
+            },
+        )
+        self.app.state.trading_runtime = SimpleNamespace(client=feed)
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 502)
+        self.assertTrue(response.json()["detail"].startswith("invalid_quote:"))
+
     def test_unconfirmed_symbol_subscription_returns_specific_503(self):
         feed = SimpleNamespace(
             connected=True,

@@ -1579,6 +1579,21 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         runtime = getattr(app.state, "trading_runtime", None)
         feed_client = getattr(runtime, "client", None) if runtime is not None else None
         if feed_client is not None and body.type == "market":
+            quote_status_reader = getattr(feed_client, "quote_status", None)
+            if callable(quote_status_reader):
+                try:
+                    quote_status = quote_status_reader(body.symbol.upper())
+                except Exception as exc:
+                    logger.exception("Could not read quote validation status for order %s", body.symbol)
+                    raise HTTPException(
+                        status_code=503,
+                        detail="quote_status_unavailable: market quote validation status is unavailable",
+                    ) from exc
+                if isinstance(quote_status, dict) and quote_status.get("invalid"):
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"invalid_quote: the latest upstream quote for {body.symbol.upper()} failed validation",
+                    )
             if not getattr(feed_client, "connected", False):
                 raise HTTPException(
                     status_code=503,
