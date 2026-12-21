@@ -93,6 +93,83 @@ class ServiceFactoryTests(unittest.TestCase):
         values.update(extra)
         return values
 
+    def test_localhost_cors_development_mode_allows_any_local_port_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(
+                    directory,
+                    TRADING_CORS_ORIGINS="https://trade.tmtrustmoney.com",
+                    TRADING_CORS_ALLOW_LOCALHOST="true",
+                ),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                allowed = client.options(
+                    "/account",
+                    headers={
+                        "Origin": "http://localhost:53523",
+                        "Access-Control-Request-Method": "GET",
+                        "Access-Control-Request-Headers": "X-Demo-Key",
+                    },
+                )
+                self.assertEqual(allowed.status_code, 200, allowed.text)
+                self.assertEqual(
+                    allowed.headers.get("access-control-allow-origin"),
+                    "http://localhost:53523",
+                )
+
+                loopback_ip = client.options(
+                    "/account",
+                    headers={
+                        "Origin": "http://127.0.0.1:61001",
+                        "Access-Control-Request-Method": "GET",
+                    },
+                )
+                self.assertEqual(loopback_ip.status_code, 200, loopback_ip.text)
+
+                remote = client.options(
+                    "/account",
+                    headers={
+                        "Origin": "https://evil.example",
+                        "Access-Control-Request-Method": "GET",
+                    },
+                )
+                self.assertNotEqual(
+                    remote.headers.get("access-control-allow-origin"),
+                    "https://evil.example",
+                )
+
+                response = client.get(
+                    "/account",
+                    headers={"Origin": "http://localhost:53523"},
+                )
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(
+                    response.headers.get("access-control-allow-origin"),
+                    "http://localhost:53523",
+                )
+
+    def test_localhost_cors_is_disabled_by_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_service(
+                self.environment(directory),
+                provider=FakeProvider(),
+                runtime_factory=RuntimeStub,
+            )
+            with TestClient(app) as client:
+                response = client.options(
+                    "/account",
+                    headers={
+                        "Origin": "http://localhost:53523",
+                        "Access-Control-Request-Method": "GET",
+                    },
+                )
+                self.assertNotEqual(
+                    response.headers.get("access-control-allow-origin"),
+                    "http://localhost:53523",
+                )
+
     def test_builds_authenticated_app_and_lifecycle_hooks(self):
         with tempfile.TemporaryDirectory() as directory:
             app = create_service(
