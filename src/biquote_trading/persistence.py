@@ -943,6 +943,20 @@ class SQLiteStateStore:
             rows = self._connection.execute('SELECT id,ticket_id,sender_id,sender_role,message,created_at,read_at FROM ticket_messages WHERE ticket_id=? ORDER BY created_at,id',(ticket_id,)).fetchall()
         return tuple(self._ticket_message_out(row) for row in rows)
 
+    def mark_ticket_messages_read(self, ticket_id: str, *, sender_role: str) -> int:
+        """Mark unread messages from the opposite party as read for this viewer."""
+        if sender_role not in {"user", "admin"}:
+            raise ValueError("invalid ticket reader role")
+        incoming_role = "admin" if sender_role == "user" else "user"
+        with self._lock:
+            cursor = self._connection.execute(
+                """UPDATE ticket_messages
+                   SET read_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE ticket_id=? AND sender_role=? AND read_at IS NULL""",
+                (ticket_id, incoming_role),
+            )
+            return int(cursor.rowcount)
+
     def create_ticket_message(self, ticket_id: str, *, sender_id: str, sender_role: str, message: str) -> dict | None:
         from uuid import uuid4
         with self._lock:
