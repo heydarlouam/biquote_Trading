@@ -136,8 +136,22 @@ def pending_triggered(request: OrderRequest, quote: Quote) -> bool:
 
 
 def opening_price(side: Side, quote: Quote) -> Decimal:
-    if quote.stale or quote.market_state != "open":
-        raise ValueError("market_closed: market is closed or quote is stale")
+    # Keep market-session, quote-freshness and data-integrity failures distinct.
+    # A closed market may legitimately retain an old last-known quote.
+    if (
+        not quote.bid.is_finite()
+        or not quote.ask.is_finite()
+        or quote.bid <= ZERO
+        or quote.ask <= ZERO
+        or quote.bid > quote.ask
+    ):
+        raise ValueError("invalid_quote: bid/ask values are invalid or crossed")
+    if quote.market_state == "closed":
+        raise ValueError("market_closed: the market session is closed")
+    if quote.market_state != "open":
+        raise ValueError("market_state_unknown: the market session state is not confirmed")
+    if quote.stale:
+        raise ValueError("stale_quote: the latest market quote is older than the allowed freshness window")
     return quote.ask if side is Side.BUY else quote.bid
 
 

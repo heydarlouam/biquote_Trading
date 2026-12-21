@@ -3,6 +3,7 @@ from decimal import Decimal as D
 import unittest
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 
 try:
     from fastapi.testclient import TestClient
@@ -31,6 +32,7 @@ class ApiTests(unittest.TestCase):
         self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"), datetime.now(timezone.utc)))
         self.engine = TradingEngine(TradingAccount(D("1000")))
         app = create_app(self.engine, self.quotes, self.catalogue, api_key="local-test-secret-key-at-least-24")
+        self.app = app
         self.client = TestClient(app)
         self.headers = {"X-API-Key": "local-test-secret-key-at-least-24"}
 
@@ -320,13 +322,76 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("invalid_stops", response.json()["detail"])
 
-    def test_market_closed_returns_409(self):
+    def test_market_closed_returns_specific_409(self):
         self.quotes.update(Quote("XAUUSD", D("2000"), D("2001"),
                                  datetime.now(timezone.utc), market_state="closed"))
         response = self.client.post("/orders", headers=self.headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
         })
         self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "market_closed: the market session is closed")
+
+    def test_stale_open_market_quote_returns_503_not_market_closed(self):
+        self.quotes.update(Quote(
+            "XAUUSD", D("2000"), D("2001"),
+            datetime.now(timezone.utc) - timedelta(seconds=10),
+            market_state="open",
+        ))
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json()["detail"].startswith("stale_quote:"))
+
+    def test_unknown_market_state_returns_specific_503(self):
+        self.quotes.update(Quote(
+            "XAUUSD", D("2000"), D("2001"),
+            datetime.now(timezone.utc), market_state="unknown",
+        ))
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json()["detail"].startswith("market_state_unknown:"))
+
+    def test_missing_quote_returns_specific_503(self):
+        with self.quotes._lock:
+            self.quotes._quotes.clear()
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json()["detail"].startswith("quote_missing:"))
+
+    def test_disconnected_feed_returns_specific_503_before_quote_validation(self):
+        feed = SimpleNamespace(
+            connected=False,
+            subscription_confirmed=False,
+            subscription_status=lambda: {
+                "connected": False, "confirmed_symbols": [], "missing_symbols": ["XAUUSD"]
+            },
+        )
+        self.app.state.trading_runtime = SimpleNamespace(client=feed)
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json()["detail"].startswith("feed_disconnected:"))
+
+    def test_unconfirmed_symbol_subscription_returns_specific_503(self):
+        feed = SimpleNamespace(
+            connected=True,
+            subscription_confirmed=False,
+            subscription_status=lambda: {
+                "connected": True, "confirmed_symbols": [], "missing_symbols": ["XAUUSD"]
+            },
+        )
+        self.app.state.trading_runtime = SimpleNamespace(client=feed)
+        response = self.client.post("/orders", headers=self.headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.1"
+        })
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json()["detail"].startswith("feed_subscription_unconfirmed:"))
 
     def test_invalid_decimal_string_returns_400(self):
         response = self.client.post("/orders", headers=self.headers, json={

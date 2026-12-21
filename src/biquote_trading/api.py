@@ -548,6 +548,10 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 status = 400
             elif message.startswith(("market_closed:", "insufficient_margin:", "instrument_not_tradable:", "limit_reached:", "idempotency_key_conflict", "account_not_liquidated:")):
                 status = 409
+            elif message.startswith(("feed_disconnected:", "feed_subscription_unconfirmed:", "quote_missing:", "stale_quote:", "market_state_unknown:")):
+                status = 503
+            elif message.startswith("invalid_quote:"):
+                status = 502
             else:
                 status = 422
             raise HTTPException(status_code=status, detail=message) from exc
@@ -1569,6 +1573,39 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
             decimal_value(body.stop_loss, field="stop_loss") if body.stop_loss is not None else None,
             decimal_value(body.take_profit, field="take_profit") if body.take_profit is not None else None, body.comment,
         ))
+
+        # A market order requires a connected feed and a confirmed subscription
+        # for its own symbol. Pending orders retain their existing placement rules.
+        runtime = getattr(app.state, "trading_runtime", None)
+        feed_client = getattr(runtime, "client", None) if runtime is not None else None
+        if feed_client is not None and body.type == "market":
+            if not getattr(feed_client, "connected", False):
+                raise HTTPException(
+                    status_code=503,
+                    detail="feed_disconnected: market-data connection to the broker is unavailable",
+                )
+            status_reader = getattr(feed_client, "subscription_status", None)
+            if callable(status_reader):
+                try:
+                    feed_status = status_reader()
+                except Exception as exc:
+                    logger.exception("Could not read market-data subscription status for order %s", body.symbol)
+                    raise HTTPException(
+                        status_code=503,
+                        detail="feed_subscription_unconfirmed: market-data subscription status is unavailable",
+                    ) from exc
+                confirmed_symbols = set(feed_status.get("confirmed_symbols", ())) if isinstance(feed_status, dict) else set()
+                if body.symbol.upper() not in confirmed_symbols:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=f"feed_subscription_unconfirmed: live quote subscription is not confirmed for {body.symbol.upper()}",
+                    )
+            elif not getattr(feed_client, "subscription_confirmed", False):
+                raise HTTPException(
+                    status_code=503,
+                    detail="feed_subscription_unconfirmed: market-data subscriptions are not confirmed",
+                )
+
         result = guarded(lambda: engine.place_order(request, quote_snapshot(), idempotency_key=idempotency_key))
         if hasattr(result, "request"):
             return {"order": order_out(result), "position": None, "account": account_summary()}

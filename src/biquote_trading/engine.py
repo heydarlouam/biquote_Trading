@@ -211,7 +211,7 @@ class TradingEngine:
             self._latest_quotes.update(quotes)
             quote = quotes.get(request.instrument.symbol)
             if quote is None:
-                raise ValueError("missing market quote")
+                raise ValueError("quote_missing: no market quote is available for this symbol")
             if request.order_type is not OrderType.MARKET:
                 validate_pending_price(request, quote)
                 if len(self._pending) >= self.max_pending_orders:
