@@ -639,14 +639,15 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 "takeProfit": str(item.take_profit) if item.take_profit is not None else None,
                 "openTime": item.opened_at.isoformat(), "commissionRemaining": str(item.commission_remaining), "comment": None}
 
-    def trade_out(trade):
+    def trade_out(trade, opened_at=None):
+        entry_time = trade.opened_at or opened_at
         return {"id": trade.deal_id, "positionId": trade.position_id,
                 "symbol": trade.symbol, "side": trade.side.value,
                 "volume": str(trade.volume), "openPrice": str(trade.entry_price),
                 "closePrice": str(trade.exit_price), "profit": str(trade.realized_profit),
                 "commission": str(trade.commission), "netProfit": str(trade.net_profit),
                 "reason": trade.reason,
-                "openTime": trade.opened_at.isoformat() if trade.opened_at is not None else None,
+                "openTime": entry_time.isoformat() if entry_time is not None else None,
                 "closeTime": trade.closed_at.isoformat()}
 
     def account_out(target_engine):
@@ -1698,12 +1699,22 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         if not 1 <= limit <= 500:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
         history = list(engine.history)
+        # Older persisted deals may predate the openTime history field. Recover
+        # their entry time from the original position_opened event when available.
+        opened_at_by_position = {
+            event.aggregate_id: event.occurred_at
+            for event in engine.events
+            if event.event_type == "position_opened"
+        }
         if before is not None:
             index = next((i for i, trade in enumerate(history) if trade.deal_id == before), None)
             if index is None:
                 raise HTTPException(status_code=404, detail="not_found")
             history = history[:index]
-        return [trade_out(x) for x in reversed(history[-limit:])]
+        return [
+            trade_out(x, opened_at_by_position.get(x.position_id))
+            for x in reversed(history[-limit:])
+        ]
 
     @app.websocket("/api/demo/ws/events")
     @app.websocket("/ws/events")
