@@ -1579,6 +1579,11 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         runtime = getattr(app.state, "trading_runtime", None)
         feed_client = getattr(runtime, "client", None) if runtime is not None else None
         if feed_client is not None and body.type == "market":
+            if not getattr(feed_client, "connected", False):
+                raise HTTPException(
+                    status_code=503,
+                    detail="feed_disconnected: market-data connection to the broker is unavailable",
+                )
             quote_status_reader = getattr(feed_client, "quote_status", None)
             if callable(quote_status_reader):
                 try:
@@ -1594,11 +1599,6 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                         status_code=502,
                         detail=f"invalid_quote: the latest upstream quote for {body.symbol.upper()} failed validation",
                     )
-            if not getattr(feed_client, "connected", False):
-                raise HTTPException(
-                    status_code=503,
-                    detail="feed_disconnected: market-data connection to the broker is unavailable",
-                )
             status_reader = getattr(feed_client, "subscription_status", None)
             if callable(status_reader):
                 try:
