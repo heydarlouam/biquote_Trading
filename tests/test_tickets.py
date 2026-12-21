@@ -61,6 +61,11 @@ class TicketApiTests(unittest.TestCase):
         self.assertIsNotNone(viewed.json()['messages'][0]['readAt'])
         customer_view = self.client.get(f"/tickets/{ticket['id']}/messages", headers=self.user)
         self.assertIsNotNone(customer_view.json()['messages'][0]['readAt'])
+        aggregated = self.client.get("/ticket-messages", headers=self.user)
+        self.assertEqual(aggregated.status_code, 200, aggregated.text)
+        self.assertEqual({m["ticketId"] for m in aggregated.json()["messages"]}, {ticket["id"]})
+        forbidden_aggregate = self.client.get("/ticket-messages", headers=self.admin)
+        self.assertEqual(forbidden_aggregate.status_code, 403)
 
         reply = self.client.post(f"/admin/tickets/{ticket['id']}/messages", headers=self.admin, json={'message':'We are checking this for you.'})
         self.assertEqual(reply.status_code, 201, reply.text)
