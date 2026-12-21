@@ -58,7 +58,8 @@ def _idempotency_out(value):
                 "volume": str(value.volume), "entry_price": str(value.entry_price), "exit_price": str(value.exit_price),
                 "realized_profit": str(value.realized_profit), "reason": value.reason,
                 "closed_at": value.closed_at.isoformat(), "deal_id": value.deal_id,
-                "commission": str(value.commission)}
+                "commission": str(value.commission),
+                "opened_at": value.opened_at.isoformat() if value.opened_at is not None else None}
     raise TypeError("unsupported idempotency result")
 
 
@@ -122,7 +123,9 @@ def restore_engine(engine, data, event_rows):
     engine._history = [ClosedTrade(x["position_id"], x["symbol"], Side(x["side"]), Decimal(x["volume"]),
                                    Decimal(x["entry_price"]), Decimal(x["exit_price"]), Decimal(x["realized_profit"]),
                                    x["reason"], datetime.fromisoformat(x["closed_at"]), x.get("deal_id"),
-                                   Decimal(x.get("commission", "0"))) for x in data.get("history", ())]
+                                   Decimal(x.get("commission", "0")),
+                                   datetime.fromisoformat(x["opened_at"]) if x.get("opened_at") else None)
+                    for x in data.get("history", ())]
     engine._latest_quotes = {x["symbol"]: Quote(x["symbol"], Decimal(x["bid"]), Decimal(x["ask"]),
                                                 datetime.fromisoformat(x["timestamp"]), x["market_state"], bool(x["stale"]))
                              for x in data["quotes"]}
@@ -161,4 +164,5 @@ def restore_engine(engine, data, event_rows):
                 Decimal(descriptor["exit_price"]), Decimal(descriptor["realized_profit"]),
                 descriptor["reason"], datetime.fromisoformat(descriptor["closed_at"]), descriptor.get("deal_id"),
                 Decimal(descriptor.get("commission", "0")),
+                datetime.fromisoformat(descriptor["opened_at"]) if descriptor.get("opened_at") else None,
             )
