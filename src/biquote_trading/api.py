@@ -52,6 +52,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                api_key: str | None = None, registry=None, admin_key: str | None = None,
                cors_origins: tuple[str, ...] | None = (),
                cors_allow_localhost: bool = False,
+               cors_allow_all: bool = False,
                trusted_proxy_cidrs: tuple[str, ...] = (),
                rate_limit_requests: int = 300,
                admin_rate_limit_requests: int = 60,
@@ -71,6 +72,8 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     )
 
     def is_allowed_origin(origin: str) -> bool:
+        if cors_allow_all:
+            return True
         if origin in (cors_origins or ()):
             return True
         if not cors_allow_localhost:
@@ -265,13 +268,15 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         except Exception:
             # Never include credentials in audit details or fallback logs.
             logger.exception("Could not persist administrator audit event: action=%s", action)
-    if cors_origins or cors_allow_localhost:
+    if cors_origins or cors_allow_localhost or cors_allow_all:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(cors_origins or ()),
             allow_origin_regex=(
-                r"^http://(?:localhost|127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}$"
-                if cors_allow_localhost else None
+                ".*" if cors_allow_all else (
+                    r"^http://(?:localhost|127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}$"
+                    if cors_allow_localhost else None
+                )
             ),
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
