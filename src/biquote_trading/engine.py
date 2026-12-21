@@ -48,6 +48,7 @@ class ClosedTrade:
     closed_at: datetime
     deal_id: str = field(default_factory=lambda: str(uuid4()))
     commission: Decimal = ZERO
+    opened_at: datetime | None = None
 
     @property
     def net_profit(self) -> Decimal:
@@ -372,7 +373,8 @@ class TradingEngine:
         commission = min(commission, opened.commission_remaining)
         self._history.append(ClosedTrade(position_id, opened.position.instrument.symbol, opened.position.side,
                                          closed_volume, opened.position.entry_price, exit_price, pnl, reason,
-                                         datetime.now(timezone.utc), commission=commission))
+                                         datetime.now(timezone.utc), commission=commission,
+                                         opened_at=opened.opened_at))
         if full:
             del self._positions[position_id]
         else:
