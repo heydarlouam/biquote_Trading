@@ -931,6 +931,24 @@ class SQLiteStateStore:
         with self._lock: rows = self._connection.execute(query, values).fetchall()
         return tuple(self._ticket_out(row) for row in rows)
 
+    def list_ticket_messages_for_user(
+        self, user_id: str, *, limit: int = 5000,
+    ) -> tuple[dict, ...]:
+        """Return recent messages for tickets owned by one customer."""
+        if not 1 <= int(limit) <= 10000:
+            raise ValueError("ticket message limit must be between 1 and 10000")
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT m.id,m.ticket_id,m.sender_id,m.sender_role,m.message,m.created_at,m.read_at
+                   FROM ticket_messages m
+                   JOIN tickets t ON t.id=m.ticket_id
+                   WHERE t.user_id=?
+                   ORDER BY m.created_at DESC,m.id DESC
+                   LIMIT ?""",
+                (user_id, int(limit)),
+            ).fetchall()
+        return tuple(self._ticket_message_out(row) for row in reversed(rows))
+
     def get_ticket(self, ticket_id: str) -> dict | None:
         with self._lock:
             row = self._connection.execute('SELECT id,user_id,user_email,subject,category,status,priority,created_at,updated_at,closed_at,closed_by FROM tickets WHERE id=?',(ticket_id,)).fetchone()
