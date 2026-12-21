@@ -51,6 +51,7 @@ class _EngineProxy:
 def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, *,
                api_key: str | None = None, registry=None, admin_key: str | None = None,
                cors_origins: tuple[str, ...] | None = (),
+               cors_allow_localhost: bool = False,
                trusted_proxy_cidrs: tuple[str, ...] = (),
                rate_limit_requests: int = 300,
                admin_rate_limit_requests: int = 60,
@@ -68,6 +69,31 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     trusted_proxy_networks = tuple(
         ipaddress.ip_network(value, strict=False) for value in trusted_proxy_cidrs
     )
+
+    def is_allowed_origin(origin: str) -> bool:
+        if origin in (cors_origins or ()):
+            return True
+        if not cors_allow_localhost:
+            return False
+        from urllib.parse import urlsplit
+        try:
+            parsed = urlsplit(origin)
+            # Only plain HTTP loopback origins are enabled in development.
+            # Reject credentials, paths, query strings, fragments and bad ports.
+            return (
+                parsed.scheme == "http"
+                and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+                and parsed.username is None
+                and parsed.password is None
+                and parsed.path == ""
+                and parsed.query == ""
+                and parsed.fragment == ""
+                and parsed.port is not None
+                and 1 <= parsed.port <= 65535
+                and origin == f"http://{parsed.netloc}"
+            )
+        except ValueError:
+            return False
 
     def resolve_client_ip(request):
         peer = request.client.host if request.client is not None else None
@@ -239,10 +265,14 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
         except Exception:
             # Never include credentials in audit details or fallback logs.
             logger.exception("Could not persist administrator audit event: action=%s", action)
-    if cors_origins:
+    if cors_origins or cors_allow_localhost:
         app.add_middleware(
             CORSMiddleware,
-            allow_origins=list(cors_origins),
+            allow_origins=list(cors_origins or ()),
+            allow_origin_regex=(
+                r"^http://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):[1-9][0-9]{0,4}$"
+                if cors_allow_localhost else None
+            ),
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=[
@@ -284,7 +314,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
                 origin = request.headers.get("origin")
                 if not origin:
                     return await call_next(request)
-                if origin not in (cors_origins or ()):
+                if not is_allowed_origin(origin):
                     return Response(status_code=403)
                 allowed_methods = {"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
                 requested_method = request.headers.get("access-control-request-method", "").upper()
@@ -1614,7 +1644,7 @@ def create_app(engine, quote_store: QuoteStore, catalogue: InstrumentCatalogue, 
     @app.websocket("/ws/events")
     async def account_event_stream(websocket: WebSocket, after: int = 0):
         origin = websocket.headers.get("origin")
-        if origin and origin not in (cors_origins or ()):
+        if origin and not is_allowed_origin(origin):
             await websocket.close(code=1008)
             return
         key = websocket.headers.get("X-API-Key") or websocket.headers.get("X-Demo-Key")
