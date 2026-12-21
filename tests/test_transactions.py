@@ -171,37 +171,55 @@ class TransactionApiTests(unittest.TestCase):
             f"/admin/transactions/{item['id']}", headers=self.admin_headers
         ).status_code, 405)
 
-    def test_withdrawal_cannot_be_completed_or_rejected_while_positions_are_open(self):
+    def test_withdrawal_creation_requires_no_open_positions_or_pending_orders(self):
+        initial = D(self.client.get("/account", headers=self.user_headers).json()["balance"])
+
         opened = self.client.post("/orders", headers=self.user_headers, json={
             "symbol": "XAUUSD", "side": "buy", "type": "market", "volume": "0.01",
         })
         self.assertEqual(opened.status_code, 201, opened.text)
-        created = self.client.post("/transactions/withdrawal", headers=self.user_headers, json={
-            "wallet_id": self.wallet_id, "amount": "25",
-            "destination_address": "TMyPersonalWalletAddress",
-        })
-        self.assertEqual(created.status_code, 201, created.text)
-        transaction_id = created.json()["id"]
-
-        completed = self.client.patch(
-            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
-            json={"status": "completed"},
+        blocked_position = self.client.post(
+            "/transactions/withdrawal", headers=self.user_headers, json={
+                "wallet_id": self.wallet_id, "amount": "25",
+                "destination_address": "TMyPersonalWalletAddress",
+            },
         )
-        self.assertEqual(completed.status_code, 409, completed.text)
-        rejected = self.client.patch(
-            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
-            json={"status": "rejected"},
+        self.assertEqual(blocked_position.status_code, 409, blocked_position.text)
+        self.assertEqual(blocked_position.json()["detail"], "open_positions_must_be_closed")
+        self.assertEqual(
+            D(self.client.get("/account", headers=self.user_headers).json()["balance"]),
+            initial,
         )
-        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertEqual(
+            self.client.get("/transactions", headers=self.user_headers).json()["transactions"],
+            [],
+        )
 
         closed = self.client.post("/positions/close-all", headers=self.user_headers, json={})
         self.assertEqual(closed.status_code, 200, closed.text)
-        rejected = self.client.patch(
-            f"/admin/transactions/{transaction_id}", headers=self.admin_headers,
-            json={"status": "rejected"},
+
+        pending = self.client.post("/orders", headers=self.user_headers, json={
+            "symbol": "XAUUSD", "side": "buy", "type": "limit",
+            "volume": "0.01", "price": "1900",
+        })
+        self.assertEqual(pending.status_code, 201, pending.text)
+        self.assertIsNotNone(pending.json()["order"])
+        blocked_pending = self.client.post(
+            "/transactions/withdrawal", headers=self.user_headers, json={
+                "wallet_id": self.wallet_id, "amount": "25",
+                "destination_address": "TMyPersonalWalletAddress",
+            },
         )
-        self.assertEqual(rejected.status_code, 200, rejected.text)
-        self.assertEqual(rejected.json()["status"], "rejected")
+        self.assertEqual(blocked_pending.status_code, 409, blocked_pending.text)
+        self.assertEqual(blocked_pending.json()["detail"], "pending_orders_must_be_cancelled")
+        self.assertEqual(
+            D(self.client.get("/account", headers=self.user_headers).json()["balance"]),
+            initial,
+        )
+        self.assertEqual(
+            self.client.get("/transactions", headers=self.user_headers).json()["transactions"],
+            [],
+        )
 
     def test_customer_cannot_change_transaction_status_or_other_fields(self):
         created = self.client.post("/transactions/deposit", headers=self.user_headers, json={
